@@ -8,8 +8,10 @@ import type { SignalStatus } from './signalling'
 import { RailTraffic } from './traffic'
 import type { TrafficSnapshot } from './traffic'
 import { mustIntervene, protectionWarning, supervisedSpeed } from './protection'
+import { TimetableProgress } from './timetable'
+import type { TimetableDiagram, TimetableStatus } from './timetable'
 
-export type Notice = 'doorsLocked' | 'holdBrake' | 'waitDwell' | 'emergencyOn' | 'emergencyOff' | 'signalHold' | 'protectionReset' | 'protectionWait'
+export type Notice = 'doorsLocked' | 'holdBrake' | 'waitDwell' | 'emergencyOn' | 'emergencyOff' | 'signalHold' | 'protectionReset' | 'protectionWait' | 'waitSchedule'
 export type Phase = 'ready' | 'running' | 'approach' | 'berth' | 'dwelling' | 'overrun' | 'complete'
 export type Action = 'powerUp' | 'powerDown' | 'brakeUp' | 'brakeDown' | 'doors' | 'emergency' | 'acknowledge'
 export interface Snapshot {
@@ -25,6 +27,8 @@ export interface Snapshot {
   protection: 'normal' | 'warning' | 'intervening'
   signalPassed: boolean
   traffic: TrafficSnapshot | null
+  timetable: TimetableStatus | null
+  energyKWh: number
   elapsed: number
   remaining: number
   limit: number
@@ -70,10 +74,16 @@ export class TrainSimulation {
   private signalPassed = false
   readonly signalling: BlockSignalling
   private readonly traffic: RailTraffic | null
+  private readonly timetable: TimetableProgress | null
+  private pendingDeparture: number | null = null
+  private energyKWh = 0
 
-  constructor(readonly route: Route, startIndex = 0, readonly vehicle: VehicleSpec = erlVehicle, trafficEnabled = true) {
+  constructor(readonly route: Route, startIndex = 0, readonly vehicle: VehicleSpec = erlVehicle, trafficEnabled = true, diagram: TimetableDiagram | null = null) {
     const call = route.calls.indexOf(startIndex)
     if (call < 0 || call >= route.calls.length - 1) throw new RangeError('Invalid starting station')
+    if (diagram && call !== 0) throw new RangeError('Timetabled runs must start at the origin')
+    this.timetable = diagram ? new TimetableProgress(route, diagram) : null
+    if (diagram) this.pendingDeparture = startIndex
     this.stationIndex = route.calls[call + 1]
     this.position = route.stations[startIndex].position
     this.signalling = new BlockSignalling(route.signals)
@@ -94,6 +104,7 @@ export class TrainSimulation {
       : Math.abs(remaining) <= stopTolerance && speed <= stopSpeed ? 'berth'
       : remaining < 1050 ? 'approach' : this.started ? 'running' : 'ready'
     return { position, speed, acceleration, throttle, brake, doors, emergency, signals, permitted, protection, signalPassed: this.signalPassed, traffic: this.traffic?.snapshot(position) ?? null, elapsed, remaining, limit, phase,
+      timetable: this.timetable?.read(this.clock, doors && !this.completed ? stationIndex : this.pendingDeparture) ?? null, energyKWh: this.energyKWh,
       nextLimit: upcoming?.limit ?? null, limitDistance: upcoming ? upcoming.from - position : 0, stationIndex, scores, dwellRemaining }
   }
 
@@ -121,9 +132,10 @@ export class TrainSimulation {
     }
     if (this.emergency) return 'emergencyOn'
     if (action === 'powerDown') this.throttle = Math.max(0, this.throttle - 1)
-    if (action === 'brakeDown') this.brake = Math.max(this.doors ? 1 : 0, this.brake - 1)
+    if (action === 'brakeDown') this.brake = Math.max(this.doors || this.departureWait() > 0 ? 1 : 0, this.brake - 1)
     if (action === 'powerUp') {
       if (this.doors) return 'doorsLocked'
+      if (this.departureWait() > 0) return 'waitSchedule'
       if (this.intervention) return 'protectionWait'
       if (this.permittedSpeed(this.route.speedLimit(this.position), this.signalling.read(this.position, this.clock)) === 0) return 'signalHold'
       this.brake = 0
@@ -141,6 +153,7 @@ export class TrainSimulation {
       if (this.dwellRemaining > 0) return 'waitDwell'
       this.doors = false
       if (!this.completed) {
+        if (this.timetable) this.pendingDeparture = this.stationIndex
         this.signalling.holdDeparture(this.stationIndex, this.clock + 16)
         this.stationIndex = this.route.calls[this.route.calls.indexOf(this.stationIndex) + 1]
         this.overspeed = 0
@@ -162,6 +175,7 @@ export class TrainSimulation {
     this.throttle = 0
     this.doors = true
     this.completed = this.stationIndex === this.route.stations.length - 1
+    if (this.completed) this.timetable?.record(this.clock, this.stationIndex, 'arrival')
     this.dwellRemaining = this.completed ? 0 : destination.dwellSeconds
   }
 
@@ -175,6 +189,10 @@ export class TrainSimulation {
 
   private permittedSpeed(limit: number, signals: SignalStatus) {
     return supervisedSpeed(this.position, limit, this.route.speedZones, this.signalling.dangerPosition(signals))
+  }
+
+  private departureWait() {
+    return this.pendingDeparture === null ? 0 : this.timetable?.waitForDeparture(this.clock, this.pendingDeparture) ?? 0
   }
 
   private step(dt: number) {
@@ -211,7 +229,13 @@ export class TrainSimulation {
     const nextSpeed = Math.max(0, v + acceleration * dt)
     this.speed = nextSpeed
     this.acceleration = nextSpeed === 0 ? 0 : acceleration
-    this.position += (v + nextSpeed) * 0.5 * dt
+    const distance = (v + nextSpeed) * 0.5 * dt
+    this.position += distance
+    this.energyKWh += traction * distance / 3600000
+    if (this.pendingDeparture !== null && nextSpeed >= 0.25) {
+      this.timetable?.record(this.clock, this.pendingDeparture, 'departure')
+      this.pendingDeparture = null
+    }
     if (v * 3.6 > this.route.speedLimit(this.position) + 2) this.overspeed += dt
     if (v > 1.5 && (acceleration < -0.95 || Math.abs(change / dt) > 0.9)) this.harshTime += dt
     if (signals.aspect === 'danger' && signals.next && this.position > signals.next.position) this.signalPassed = true

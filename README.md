@@ -70,6 +70,14 @@ npm run preview
 
 开启右上角声音按钮即可听到“马来语在前、英语在后”的车内广播。欢迎、下一站、进站换乘提示、停稳开门和终点广播与驾驶事件联动，字幕可在静音时显示。下一站卡片提供重播。广播稿参考公开实录列出的报站场景与运营方换乘资料，文字为游戏改写，语音使用 eSpeak NG 离线合成。 [KLIA Transit 车内报站实录索引](https://www.youtube.com/watch?v=U_O6CHkDhh4) · [ERL 换乘图](https://www.kliaekspres.com/media/uznlush5/erl_kv-integrated-transit-map_updated-0726.pdf) · [MRT Corp Putrajaya Sentral 换乘信息](https://www.mymrt.com.my/ms/awam/laluan-putrajaya/stesen/putrajaya-sentral/) · [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
 
+## 时刻表与驾驶记录
+
+在页面顶部选择「时刻表」，再选班次。Transit 和 Ekspres 各有两个方向，每个方向可选两个公开班次，一共八个。Transit 使用 2026 年 3 月 21 日生效的工作日表，Ekspres 使用 2026 年 2 月 13 日的公开班次。数据在本地随游戏提供。 [Transit 时刻表](https://kliaekspres.com/media/rojb45mf/kt-train-schedule_effective-21-mar-2026.pdf) · [Ekspres 时刻表](https://www.kliaekspres.com/media/bizcdmqv/klia-ekspres-cny-train-schedule-13-feb-26.pdf)
+
+模拟时钟从首班计划发车前 30 秒开始。起点及中途站首次实际移动时记发车，终点停准并开门时记到达。发车前仍须满足停站时长、车门及信号条件。下方表格显示公布时间、实际时间与偏差。时刻表总评分由驾驶评分占 75%、准点评分占 25% 组成。班次时刻取自公开资料，停车判定、AI 调度和评分使用模拟规则。
+
+右上角的驾驶记录可查看最近 24 次完成或失败的运行。记录保存于当前浏览器，包含总分、准点评分和牵引做功。牵引做功为模型估算的轮端输出，不含辅助耗电和制动能量回收。自由驾驶仍可选择沿线发车站。
+
 ## 信号与列车保护
 
 驾驶界面显示前方信号、距离和监控速度。绿灯表示区间可通行，黄灯提示下一架信号为红灯，红灯要求停车。发车及部分停站后，出站信号会短暂保持红灯，并显示调度倒计时。保护系统根据前方红灯和限速变化计算监控速度，超出容差会切除牵引并施加制动。速度恢复到许可范围后按 R 确认缓解，若停在红灯的限制区内，须等待信号开放。越过红灯会施加紧急制动并结束本次运行。
@@ -85,6 +93,7 @@ npm run preview
 | 模块 | 内容 |
 | --- | --- |
 | `src/track-data.ts`、`src/route.ts` | 双向轨迹、站点、停站时间、模拟限速和区段类型 |
+| `src/timetable.ts`、`src/run-history.ts` | 公开班次样本、准点结算与浏览器运行记录 |
 | `src/traffic.ts`、`src/emu-model.ts` | AI 运行、道岔占用与四节编组外部模型 |
 | `src/signalling.ts`、`src/protection.ts` | 信号布局、区间占用、出站联锁与速度保护曲线 |
 | `src/physics.ts` | 120 Hz 固定步长牵引、惰行、制动、车门联锁和逐站评分 |

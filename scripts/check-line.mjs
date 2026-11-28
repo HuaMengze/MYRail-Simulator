@@ -3,9 +3,9 @@ import { readFileSync, statSync } from 'node:fs'
 import { Group } from 'three'
 import { createServer } from 'vite'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun
 try {
-  const [physics, announcements, railway, geography, scenery, traffic, trainModel] = await Promise.all([
+  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records] = await Promise.all([
     vite.ssrLoadModule('/src/physics.ts'),
     vite.ssrLoadModule('/src/announcements.ts'),
     vite.ssrLoadModule('/src/route.ts'),
@@ -13,6 +13,8 @@ try {
     vite.ssrLoadModule('/src/corridor-mesh.ts'),
     vite.ssrLoadModule('/src/traffic.ts'),
     vite.ssrLoadModule('/src/emu-model.ts'),
+    vite.ssrLoadModule('/src/timetable.ts'),
+    vite.ssrLoadModule('/src/run-history.ts'),
   ])
   TrainSimulation = physics.TrainSimulation
   AnnouncementCues = announcements.AnnouncementCues
@@ -23,6 +25,8 @@ try {
   makeMappedScenery = scenery.makeMappedScenery
   ;({ RailTraffic, trainLength, sidingOffsetAt } = traffic)
   EmuModel = trainModel.EmuModel
+  ;({ diagramsFor, timetableCalls, formatServiceClock } = schedule)
+  ;({ readRuns, storeRun } = records)
 } finally {
   await vite.close()
 }
@@ -41,8 +45,10 @@ const setControl = (sim, desiredPower, desiredBrake) => {
   }
   while (state.brake < desiredBrake) { sim.apply('brakeUp'); state = sim.state }
 }
-function run(direction, startIndex = 0, service = 'transit') {
-  const route = serviceRoutes[service][direction], sim = new TrainSimulation(route, startIndex)
+function run(direction, startIndex = 0, service = 'transit', scheduled = false) {
+  const route = serviceRoutes[service][direction]
+  const diagram = scheduled ? diagramsFor(service, direction)[0] : null
+  const sim = new TrainSimulation(route, startIndex, undefined, true, diagram)
   const cues = new AnnouncementCues(route.stations, startIndex, service)
   const calls = route.calls.slice(route.calls.indexOf(startIndex) + 1)
   const variant = service === 'express' ? 'express-' : ''
@@ -52,6 +58,11 @@ function run(direction, startIndex = 0, service = 'transit') {
   assert.equal(sim.state.phase, 'ready')
   assert.equal(sim.state.position, route.stations[startIndex].position)
   assert.equal(sim.apply('doors'), 'doorsLocked')
+  if (scheduled) {
+    assert.equal(sim.apply('powerUp'), 'waitSchedule')
+    assert.equal(sim.state.timetable.waitRemaining, 30)
+    assert.equal(sim.state.throttle, 0)
+  }
   for (let iteration = 0; iteration < 180000; iteration++) {
     const state = sim.state
     const cue = cues.cue(state)
@@ -84,6 +95,9 @@ function run(direction, startIndex = 0, service = 'transit') {
       }
     } else if (state.phase === 'dwelling') {
       if (state.dwellRemaining === 0) sim.apply('doors')
+    } else if ((state.timetable?.waitRemaining ?? 0) > 0) {
+      assert.equal(sim.apply('powerUp'), 'waitSchedule')
+      assert.equal(state.speed, 0)
     } else {
       const decel = 1.035 + (2850 + 105 * speed + 9 * speed * speed) / 186000 +
         9.81 * (route.elevation(position + 0.5) - route.elevation(position - 0.5))
@@ -112,7 +126,14 @@ function run(direction, startIndex = 0, service = 'transit') {
   assert.equal(ids[0], variant + 'welcome-' + route.stations.at(-1).id)
   assert.equal(ids.at(-1), variant + 'terminal-' + route.stations.at(-1).id)
   assert.equal(ids.length, 1 + s.scores.length * 3)
-  console.log(service, direction, { startIndex, minutes: +(s.elapsed / 60).toFixed(2), km: +(route.length / 1000).toFixed(2),
+  if (diagram) {
+    const calls = timetableCalls(route, diagram)
+    assert.deepEqual(s.timetable.timings.map(({ stationIndex, kind, planned }) => ({ stationIndex, kind, planned })), calls)
+    assert(s.timetable.timings.filter(call => call.kind === 'departure').every(call => call.actual >= call.planned))
+    assert(s.timetable.punctuality > 0 && s.timetable.punctuality <= 100)
+  }
+  assert(s.energyKWh > 0 && Number.isFinite(s.energyKWh))
+  console.log(service, direction, { scheduled, startIndex, minutes: +(s.elapsed / 60).toFixed(2), km: +(route.length / 1000).toFixed(2),
     dwellChecks, scores: s.scores.map(score => score.total), errors: s.scores.map(score => +score.error.toFixed(2)), announcements: ids.length })
 }
 run('airport')
@@ -120,6 +141,7 @@ run('city')
 run('airport', 4)
 run('airport', 0, 'express')
 run('city', 0, 'express')
+for (const service of ['transit', 'express']) for (const direction of ['airport', 'city']) run(direction, 0, service, true)
 const missed = new TrainSimulation(routes.airport, 4)
 for (let i = 0; i < 14000 && missed.state.phase !== 'overrun'; i++) {
   const state = missed.state
@@ -134,6 +156,30 @@ assert.equal(missed.state.speed, 0)
 assert.equal(missed.apply('doors'), undefined)
 assert.equal(missed.state.doors, false)
 console.log('Missed stop and forced emergency stop passed.')
+
+const midnight = timetableCalls(serviceRoutes.express.airport, {
+  id: 'fixture', service: 'express', direction: 'airport', times: ['23:45', '00:15', '00:18'],
+})
+assert(midnight[2].planned > midnight[1].planned && midnight[1].planned > midnight[0].planned)
+assert.equal(formatServiceClock(midnight[2].planned), '00:18')
+assert.equal(formatServiceClock(-15, true), '23:59:45')
+assert.throws(() => timetableCalls(routes.airport, diagramsFor('express', 'airport')[0]), RangeError)
+const properties = new Map()
+const store = { getItem: key => properties.get(key) ?? null, setItem: (key, value) => properties.set(key, value) }
+const record = { id: 'test', endMs: 0, service: 'express', direction: 'city', origin: 'KLIA T2', diagram: 'ke-c-0455',
+  departure: '04:55', outcome: 'complete', score: 81, punctuality: 78, energyKWh: 245.1 }
+storeRun(store, record)
+storeRun(store, record)
+assert.deepEqual(readRuns(store), [record])
+for (let i = 0; i < 30; i++) storeRun(store, { ...record, id: String(i), endMs: i + 1 })
+assert.equal(readRuns(store).length, 24)
+assert.equal(readRuns(store)[0].id, '29')
+assert.deepEqual(readRuns({ getItem: () => '[{"invalid":true}]' }), [])
+assert.deepEqual(readRuns({ getItem: () => 'bad-json' }), [])
+const unavailable = { getItem() { throw Error('unavailable') }, setItem() { throw Error('unavailable') } }
+assert.equal(storeRun(unavailable, { ...record, id: 'new' }, [record]).length, 2)
+console.log('Timetable rollover, validation, persisted history, de-duplication and retention passed.')
+
 
 const drive = new TrainSimulation(routes.airport)
 const duplicate = new TrainSimulation(routes.airport)

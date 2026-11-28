@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, AudioLines, ChevronsDown, Layers3,
-  CircleHelp, Clock3, DoorClosed, DoorOpen, Gauge, Globe, Keyboard, MapPin, Megaphone, Play,
+  CircleHelp, Clock3, History, DoorClosed, DoorOpen, Gauge, Globe, Keyboard, MapPin, Megaphone, Play,
   Maximize, Minimize, RotateCcw, Route as RouteIcon, ScanEye, Sun, TrainFront,
   TriangleAlert, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
@@ -18,11 +18,17 @@ import { loadCorridor } from './corridor'
 import { TrainAudio } from './audio'
 import { lineText, locales, messages } from './i18n'
 import { signalText } from './signal-text'
+import { diagramsFor, formatServiceClock, timetableCalls, timetableSources } from './timetable'
+import { timetableText } from './timetable-text'
+import { readRuns, storeRun } from './run-history'
+import type { RunRecord } from './run-history'
 import type { Locale, Message } from './i18n'
 import { AnnouncementCues } from './announcements'
 import type { Announcement } from './announcements'
 
 type Feedback = Message | Notice
+
+function createRunId() { return crypto.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) }
 
 function savedLocale(): Locale {
   try {
@@ -110,6 +116,11 @@ export function App() {
   const [startIndex, setStartIndex] = useState(0)
   const [service, setService] = useState<ServiceId>('transit')
   const route = serviceRoutes[service][direction]
+  const [diagramId, setDiagramId] = useState<string | null>(null)
+  const diagrams = diagramsFor(service, direction)
+  const diagram = diagrams.find(item => item.id === diagramId)
+  const [runId, setRunId] = useState(createRunId)
+  const [history, setHistory] = useState(() => { try { return readRuns(localStorage) } catch { return [] } })
   const [state, setState] = useState(() => new TrainSimulation(routes.airport).state)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [currentAnnouncement, setCurrentAnnouncement] = useState<Announcement | null>(null)
@@ -127,19 +138,25 @@ export function App() {
   const hostRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const helpRef = useRef<HTMLDialogElement>(null)
+  const historyRef = useRef<HTMLDialogElement>(null)
+  const savedRun = useRef<string | null>(null)
   const feedbackTimer = useRef(0)
   const subtitleTimer = useRef(0)
   const t = messages[locale]
   const line = lineText[locale]
   const signal = signalText[locale]
+  const schedule = timetableText[locale]
   const origin = route.stations[startIndex]
   const destination = route.stations.at(-1)!
   const next = route.stations[state.stationIndex]
   const lastScore = state.scores.at(-1)
-  const runScore = state.scores.length ? Math.round(state.scores.reduce((sum, score) => sum + score.total, 0) / state.scores.length) : null
+  const drivingScore = state.scores.length ? state.scores.reduce((sum, score) => sum + score.total, 0) / state.scores.length : null
+  const punctuality = state.timetable?.punctuality ?? null
+  const runScore = drivingScore === null ? null : Math.round(punctuality === null ? drivingScore : drivingScore * 0.75 + punctuality * 0.25)
   const ended = state.phase === 'complete' || state.phase === 'overrun'
   const underground = route.structures.some(([from, to, kind]) => kind === 'tunnel' && state.position >= from && state.position < to)
   const hint = state.signalPassed ? signal.signalFailed
+    : feedback === 'waitSchedule' || (state.timetable && state.timetable.waitRemaining > 0 && state.phase === 'ready') ? schedule.waitSchedule
     : feedback === 'waitDwell' ? line.waitDwell
     : feedback === 'signalHold' || feedback === 'protectionWait' || feedback === 'protectionReset' ? signal[feedback]
     : feedback ? t[feedback]
@@ -150,6 +167,19 @@ export function App() {
     document.documentElement.lang = locale
     try { localStorage.setItem('myrail-language', locale) } catch { /* storage is optional */ }
   }, [locale])
+
+  useEffect(() => {
+    if (!ended || savedRun.current === runId) return
+    savedRun.current = runId
+    const outcome = state.phase === 'complete' ? 'complete' : state.signalPassed ? 'red' : 'overrun'
+    const record: RunRecord = {
+      id: runId, endMs: Date.now(), service, direction, origin: origin.name,
+      diagram: diagram?.id ?? null, departure: diagram?.times[0] ?? null,
+      outcome, score: outcome === 'complete' ? runScore : null, punctuality, energyKWh: state.energyKWh,
+    }
+    try { setHistory(storeRun(localStorage, record, history)) }
+    catch { setHistory(history => [record, ...history].slice(0, 24)) }
+  }, [ended, runId, service, direction, origin.name, diagram, runScore, punctuality, state.phase, state.signalPassed, state.energyKWh, history])
 
   useEffect(() => {
     const sound = new TrainAudio()
@@ -215,6 +245,7 @@ export function App() {
           cached.elapsed !== lastPublished.elapsed || cached.phase !== lastPublished.phase ||
           cached.signals.aspect !== lastPublished.signals.aspect || cached.protection !== lastPublished.protection ||
           cached.traffic?.occupyingAhead !== lastPublished.traffic?.occupyingAhead ||
+          Math.floor(cached.timetable?.time ?? 0) !== Math.floor(lastPublished.timetable?.time ?? 0) ||
           Math.ceil(cached.signals.releaseIn ?? 0) !== Math.ceil(lastPublished.signals.releaseIn ?? 0)) setState(cached)
         if (cached.protection !== 'normal' && cached.protection !== lastPublished.protection) sound?.protectionAlarm(cached.protection === 'intervening')
         const signalKey = cached.signals.restrictive.join(',')
@@ -270,13 +301,18 @@ export function App() {
     setState(simRef.current.state)
     notify(result ?? null)
   }
-  function configure(nextDirection: Direction, index: number, nextService = service) {
+  function configure(nextDirection: Direction, index: number, nextService = service, selection = diagramId) {
     const nextRoute = serviceRoutes[nextService][nextDirection]
+    const options = diagramsFor(nextService, nextDirection)
+    const nextDiagram = selection === null ? null : options.find(option => option.id === selection) ?? options[0]
+    const start = nextDiagram ? nextRoute.calls[0] : index
     setService(nextService)
-    simRef.current = new TrainSimulation(nextRoute, index)
-    cuesRef.current = new AnnouncementCues(nextRoute.stations, index, nextService)
+    setDiagramId(nextDiagram?.id ?? null)
+    setRunId(createRunId())
+    simRef.current = new TrainSimulation(nextRoute, start, undefined, true, nextDiagram)
+    cuesRef.current = new AnnouncementCues(nextRoute.stations, start, nextService)
     setDirection(nextDirection)
-    setStartIndex(index)
+    setStartIndex(start)
     setState(simRef.current.state)
     if (nextRoute === route && viewRef.current) {
       viewRef.current.draw(simRef.current.state)
@@ -316,7 +352,7 @@ export function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || helpRef.current?.open) return
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || helpRef.current?.open || historyRef.current?.open) return
       const key = event.key.toLowerCase()
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
       if (key === ' ' && event.target instanceof HTMLElement && event.target.closest('button') && event.target.matches(':focus-visible')) return
@@ -336,6 +372,7 @@ export function App() {
         <div className="header-actions">
           <label className="language"><Globe size={16} /><select aria-label={t.language} value={locale} onChange={event => setLocale(event.target.value as Locale)}>{Object.entries(locales).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           <button type="button" className="header-button icon-only" onClick={toggleAudio} aria-label={audio ? t.audioOn : t.audioOff} title={audio ? t.audioOn : t.audioOff}>{audio ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
+          <button type="button" className="header-button icon-only" onClick={() => historyRef.current?.showModal()} aria-label={schedule.history} title={schedule.history}><History size={17} /></button>
           <button type="button" className="header-button help-button" onClick={() => helpRef.current?.showModal()}><CircleHelp size={17} /><span>{t.help}</span></button>
         </div>
       </div>
@@ -355,9 +392,20 @@ export function App() {
             <option value="airport">KL Sentral → KLIA T2</option>
             <option value="city">KLIA T2 → KL Sentral</option>
           </select></label>
+          <label className="route-select"><Clock3 size={15} /><select aria-label={schedule.mode} value={diagram ? 'scheduled' : 'free'} onChange={event => configure(direction, 0, service, event.target.value === 'free' ? null : diagrams[0].id)}>
+            <option value="free">{schedule.free}</option><option value="scheduled">{schedule.timetable}</option>
+          </select></label>
           <div className={'run-state ' + state.phase}><span></span><span>{state.phase === 'dwelling' ? line.dwelling : t[state.phase]}</span></div>
         </div>
       </div>
+      {diagram && state.timetable && <section className="schedule-strip" aria-label={schedule.timetable}>
+        <label className="route-select"><span>{schedule.working}</span><select aria-label={schedule.working} value={diagram.id} onChange={event => configure(direction, 0, service, event.target.value)}>
+          {diagrams.map(option => <option key={option.id} value={option.id}>{option.times[0]} → {option.times.at(-1)}</option>)}
+        </select></label>
+        <div className="schedule-item"><span>{schedule.clock}</span><strong data-testid="service-clock">{formatServiceClock(state.timetable.time, true)}</strong></div>
+        {state.timetable.next && <div className="schedule-item"><span>{route.stations[state.timetable.next.stationIndex].name} · {schedule[state.timetable.next.kind]}</span><strong>{formatServiceClock(state.timetable.next.planned)}</strong></div>}
+        {state.timetable.waitRemaining > 0 && <div className="schedule-item schedule-hold"><span>{schedule.opensIn}</span><strong data-testid="timetable-hold">{formatClock(Math.ceil(state.timetable.waitRemaining))}</strong></div>}
+      </section>}
       <div className="drive-layout">
         <section className="viewport" aria-label={t.viewport}>
           <div className="scene" ref={hostRef} data-testid="scene" />
@@ -386,6 +434,8 @@ export function App() {
               {state.phase === 'complete' && runScore !== null && <>
                 <div className="total" data-testid="score">{runScore}<span> / 100</span></div>
                 <dl>
+                  {punctuality !== null && <div><dt>{schedule.punctuality}</dt><dd>{punctuality} / 100</dd></div>}
+                  <div><dt>{schedule.energy}</dt><dd>{state.energyKWh.toFixed(1)} kWh</dd></div>
                   {state.scores.map(score => <div key={score.stationIndex}><dt>{route.stations[score.stationIndex].name}</dt><dd>{score.total} / 100 · {score.error.toFixed(1)} m</dd></div>)}
                 </dl>
               </>}
@@ -434,7 +484,7 @@ export function App() {
           <GeographicMap route={route} position={state.position} locale={locale} />
           <div className="line-detail">
             <div className="line-meta"><span><strong>{formatDistance(route.length, locale)}</strong> · {line.stationCount}</span>
-              <label className="route-select"><span>{line.departFrom}</span><select aria-label={line.departFrom} value={startIndex} onChange={event => configure(direction, Number(event.target.value))}>
+              <label className="route-select"><span>{line.departFrom}</span><select aria-label={line.departFrom} disabled={Boolean(diagram)} value={startIndex} onChange={event => configure(direction, Number(event.target.value))}>
                 {route.calls.slice(0, -1).map(index => <option key={route.stations[index].id} value={index}>{route.stations[index].name}</option>)}
               </select></label>
             </div>
@@ -449,7 +499,30 @@ export function App() {
           </div>
         </div>
       </section>
+      {diagram && state.timetable && <section className="route-panel schedule-sheet">
+        <div className="section-line"><div className="panel-heading"><Clock3 size={17} /><h2>{schedule.timetable}</h2></div>
+          <a className="osm-credit" href={timetableSources[service]} target="_blank" rel="noreferrer">{schedule.source}</a></div>
+        <table className="schedule-table"><thead><tr><th>{schedule.station}</th><th>{schedule.event}</th><th>{schedule.planned}</th><th>{schedule.actual}</th><th>{schedule.delta}</th></tr></thead>
+          <tbody>{timetableCalls(route, diagram).map(call => {
+            const actual = state.timetable?.timings.find(item => item.stationIndex === call.stationIndex)
+            return <tr key={call.stationIndex}><td>{route.stations[call.stationIndex].name}</td><td>{schedule[call.kind]}</td><td>{formatServiceClock(call.planned)}</td>
+              <td>{actual ? formatServiceClock(actual.actual, true) : '—'}</td><td>{actual ? (actual.delay > 0 ? '+' : actual.delay < 0 ? '−' : '') + formatClock(Math.abs(actual.delay)) : '—'}</td></tr>
+          })}</tbody>
+        </table>
+      </section>}
     </main>
+    <dialog className="help-dialog history-dialog" ref={historyRef} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
+      <div className="help-content">
+        <div className="section-line"><div className="panel-heading"><History size={20} /><h2>{schedule.history}</h2></div><button className="header-button icon-only" onClick={() => historyRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
+        {history.length === 0 ? <p>{schedule.empty}</p> : <ol className="history-runs">
+          {history.map(entry => <li key={entry.id}>
+            <div><strong>{services[entry.service].name}</strong><small>{entry.origin} → {entry.direction === 'airport' ? 'KLIA T2' : 'KL Sentral'}</small><small>{entry.departure ?? schedule.free} · {new Date(entry.endMs).toLocaleDateString(locale)}</small></div>
+            <div><strong>{entry.score === null ? schedule[entry.outcome === 'complete' ? 'completed' : entry.outcome] : entry.score + ' / 100'}</strong>
+              <small>{entry.energyKWh.toFixed(1)} kWh</small>{entry.punctuality !== null && <small>{schedule.punctuality} {entry.punctuality} / 100</small>}</div>
+          </li>)}
+        </ol>}
+      </div>
+    </dialog>
     <dialog className="help-dialog" ref={helpRef} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
       <div className="help-content">
         <div className="section-line"><div className="panel-heading"><Keyboard size={20} /><h2>{t.keyboard}</h2></div><button className="header-button icon-only" onClick={() => helpRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>

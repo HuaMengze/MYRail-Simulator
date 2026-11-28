@@ -136,6 +136,15 @@ try {
     }
   }
   console.log('All station-to-station cruise limits and downhill vehicle speed governor passed.')
+  const { passengerDisplayFor } = await vite.ssrLoadModule('/src/gameplay/passenger-display.ts')
+  const airportExpress = serviceRoutes.express.airport
+  assert.deepEqual(passengerDisplayFor(airportExpress, { phase: 'ready', stationIndex: 4 }), { status: 'destination', station: 'KLIA T2' })
+  assert.deepEqual(passengerDisplayFor(airportExpress, { phase: 'running', stationIndex: 4 }), { status: 'next', station: 'KLIA T1' })
+  assert.deepEqual(passengerDisplayFor(airportExpress, { phase: 'dwelling', stationIndex: 4 }), { status: 'arrived', station: 'KLIA T1' })
+  assert.deepEqual(passengerDisplayFor(airportExpress, { phase: 'complete', stationIndex: 5 }), { status: 'terminus', station: 'KLIA T2' })
+  assert.deepEqual(passengerDisplayFor(airportExpress, { phase: 'overrun', stationIndex: 5 }), { status: 'interrupted', station: '' })
+  const cityTransit = serviceRoutes.transit.city
+  assert.deepEqual(passengerDisplayFor(cityTransit, { phase: 'approach', stationIndex: 3 }), { status: 'next', station: 'Putrajaya & Cyberjaya' })
   const { GeographicMap } = await vite.ssrLoadModule('/src/ui/geographic-map.tsx')
   for (const route of [routes.airport, routes.city, serviceRoutes.express.airport, serviceRoutes.express.city]) {
     const mini = position => renderToStaticMarkup(createElement(GeographicMap, { route, position, locale: 'en', next: route.calls[1] }))
@@ -845,6 +854,15 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
     assert.deepEqual(model.observation.coaches, [0, 1, 2, 3])
     assert.equal(ai.observation, undefined)
     assert(ai.cars.every(car => !car.getObjectByName('passenger-interior')))
+    const displayMaterials = new Set()
+    for (const car of model.cars) {
+      const displayFaces = car.getObjectsByProperty('name', 'onboard-display-face')
+      assert.equal(displayFaces.length, 4)
+      assert.deepEqual(displayFaces.map(face => Math.sign(new Vector3(0, 0, 1).applyQuaternion(face.quaternion).z)), [-1, 1, -1, 1])
+      for (const face of displayFaces) displayMaterials.add(face.material)
+    }
+    assert.equal(displayMaterials.size, 1)
+    assert(ai.cars.every(car => !car.getObjectByName('onboard-displays')))
     const glazings = model.cars.map(car => car.getObjectByName('clear-glazing'))
     assert(glazings.every(glass => glass.material.transparent && glass.material === glazings[0].material))
     for (const car of model.cars) {

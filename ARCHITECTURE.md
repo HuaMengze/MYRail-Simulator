@@ -28,6 +28,7 @@
 | 新车站、线路或时刻表 | `routes/erl.ts`、`routes/services.ts`、`gameplay/timetable.ts` | `pnpm test:line` |
 | 站台穿模、桥面或建筑 | `rendering/station-clearance.ts`、`rendering/corridor-mesh.ts`、`rendering/road-surface.ts` | `pnpm test:scenery` |
 | 车体、车厢和连接 | `trains/emu-model.ts`、`trains/erl-livery.ts`、`trains/passenger-coach.ts`、`rendering/train-placement.ts` | `pnpm test:line` |
+| 车内信息屏 | `gameplay/passenger-display.ts`、`trains/onboard-display.ts` | `pnpm test:line` 与客厢过道视角 |
 | HUD、线路图、设置 | `ui/driver-hud.tsx`、`ui/geographic-map.tsx`、`ui/route-dialog.tsx`、`ui/drive-preferences.tsx` 按界面选读 | 构建与浏览器 |
 | 存档、记录、操作说明 | `ui/run-record-dialogs.tsx`、`ui/controls-dialog.tsx`。存档格式见 `engine/run-save.ts` | `pnpm test:line` 与浏览器 |
 | 模块依赖 | `tests/module-boundaries.mjs` | `pnpm test:architecture` |

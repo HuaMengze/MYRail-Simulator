@@ -19,6 +19,7 @@ import { TrainPlacement } from './train-placement'
 import { CabDesk } from './cab-desk'
 import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
+import { passengerDisplayFor } from '../gameplay/passenger-display'
 
 const cameraModes = ['cab', 'window', 'overview', 'chase', 'passenger'] as const
 export type CameraMode = typeof cameraModes[number]
@@ -754,6 +755,7 @@ export class RailwayView {
     }
     this.playerTrain.root.visible = !!this.photo || this.mode === 'chase' || this.mode === 'overview' || this.mode === 'passenger'
     if (this.playerTrain.root.visible) {
+      if (this.playerTrain.updatePassengerDisplay) this.playerTrain.updatePassengerDisplay(passengerDisplayFor(this.route, state))
       this.placeTrain(this.playerTrain, { front: position, direction: 1 }, null)
       const now = performance.now()
       const rate = this.photo ? 0 : Math.min(0.12, (now - (this.lastDraw || now)) / 850)

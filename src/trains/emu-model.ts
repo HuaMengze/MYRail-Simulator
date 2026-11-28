@@ -1,9 +1,11 @@
 import * as T from 'three'
+import { services } from '../routes/services'
 import type { ServiceId } from '../routes/services'
 import { erlConsist } from './consist'
-import type { TrainModel } from './model'
+import type { PassengerDisplayState, TrainModel } from './model'
 import { buildPassengerCoach, doorCenters, observationCar, observationDoor, seatCameras, windowCenters } from './passenger-coach'
 import { erlLivery, erlSideMarking } from './erl-livery'
+import { OnboardDisplay } from './onboard-display'
 
 function bodyShell(front: boolean, rear: boolean, openSides: boolean) {
   const sections = [
@@ -41,6 +43,7 @@ export class EmuModel implements TrainModel {
   readonly root = new T.Group()
   readonly cars: T.Group[] = []
   readonly connections: T.Mesh[] = []
+  private readonly display?: OnboardDisplay
   private readonly doors: { mesh: T.Object3D; center: number; sign: number; side: number }[] = []
 
   constructor(service: ServiceId, withInterior = false) {
@@ -53,6 +56,10 @@ export class EmuModel implements TrainModel {
     const band = new T.MeshStandardMaterial({ color: erlLivery[service], roughness: 0.56 })
     const marking = erlSideMarking(service)
     const interior = withInterior ? buildPassengerCoach(box, band, service === 'express') : null
+    if (interior) {
+      this.display = new OnboardDisplay(box, services[service].name, erlLivery[service])
+      interior.add(this.display.root)
+    }
     const trim = new T.MeshStandardMaterial({ color: '#212630', roughness: 0.66 })
     const glass = new T.MeshStandardMaterial({ color: '#243846', roughness: 0.31, metalness: 0.19 })
     const roof = new T.MeshStandardMaterial({ color: '#69767a', roughness: 0.78 })
@@ -128,4 +135,6 @@ export class EmuModel implements TrainModel {
   animateDoors(amount: number) {
     for (const door of this.doors) door.mesh.position.z = door.center + door.sign * amount * (door.side < 0 ? .70 : 0)
   }
+
+  updatePassengerDisplay(display: PassengerDisplayState) { this.display?.update(display) }
 }

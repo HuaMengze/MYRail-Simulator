@@ -12,6 +12,8 @@ import { makeMappedScenery } from './corridor-mesh'
 import { StationClearance, stationShoulder } from './station-clearance'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
+import { defaultQuality, qualityPresets, renderRatio } from './quality'
+import type { Quality } from './quality'
 import { CabDesk } from './cab-desk'
 import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
@@ -93,6 +95,7 @@ export class RailwayView {
   private chunks = new Map<number, T.Group>()
   private signalHeads = new Map<number, { chunk: number; lenses: Record<SignalAspect, T.MeshBasicMaterial>; aspect?: SignalAspect }>()
   private lastChunk = Number.NaN
+  private quality: Quality
   private sampleCache?: Map<number, { x: number; y: number; z: number; nx: number; nz: number }>
   private mode: CameraMode = 'cab'
   private photo: PhotoCamera | null = null
@@ -106,14 +109,15 @@ export class RailwayView {
   private doorAmount = 0
   private lastDraw = 0
 
-  constructor(private host: HTMLElement, private route: Route, private corridor: ScenerySource, models: FleetModels) {
+  constructor(private host: HTMLElement, private route: Route, private corridor: ScenerySource, models: FleetModels, quality = defaultQuality) {
+    this.quality = quality
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6))
     this.renderer.toneMapping = T.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.14
     this.renderer.domElement.setAttribute('aria-hidden', 'true')
     host.append(this.renderer.domElement)
     this.atmosphere = new Atmosphere(this.scene, this.rig, this.cab)
+    this.applyQuality()
     this.stationClearance = new StationClearance(route, s => this.track(s))
     this.fleet = { preceding: models.preceding, opposing: models.opposing }
     this.playerTrain = models.player
@@ -170,15 +174,16 @@ export class RailwayView {
     const current = Math.floor(position / chunkSize)
     if (current === this.lastChunk) return
     this.lastChunk = current
+    const ahead = qualityPresets[this.quality].ahead
     for (const [index, group] of this.chunks) {
-      if (index >= current - 1 && index <= current + 2) continue
+      if (index >= current - 1 && index <= current + ahead) continue
       if (this.switchBlades?.parent === group) this.switchBlades = null
       this.scene.remove(group)
       this.disposeMeshes(group)
       this.chunks.delete(index)
       for (const [id, head] of this.signalHeads) if (head.chunk === index) this.signalHeads.delete(id)
     }
-    for (const index of [current, current + 1, current + 2, current - 1]) {
+    for (let index = current - 1; index <= current + ahead; index++) {
       if (this.chunks.has(index)) continue
       const start = index * chunkSize
       const end = start + chunkSize
@@ -571,9 +576,25 @@ export class RailwayView {
     this.cab.add(this.desk.root, this.wiper)
   }
 
+  setQuality(quality: Quality) {
+    if (quality === this.quality) return
+    this.quality = quality
+    this.lastChunk = Number.NaN
+    this.applyQuality()
+    this.resize()
+  }
+
+  private applyQuality() {
+    const { range, rainDensity } = qualityPresets[this.quality]
+    this.camera.far = range
+    this.atmosphere.setRenderRange(range, rainDensity)
+  }
+
   private resize() {
     const { clientWidth: width, clientHeight: height } = this.host
     if (!width || !height) return
+    const ratio = Math.min(renderRatio(this.quality, devicePixelRatio), this.renderer.capabilities.maxTextureSize / Math.max(width, height))
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio)
     this.camera.aspect = width / height
     const horizontalFov = 2 * Math.atan((this.mode === 'overview' ? 1.43 : this.mode === 'passenger' ? 1.91 : 1.8) / 2.02)
     const verticalFov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(horizontalFov / 2) / this.camera.aspect))

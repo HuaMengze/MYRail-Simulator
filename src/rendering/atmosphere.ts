@@ -151,6 +151,7 @@ export class Atmosphere {
   private cabLight = new T.PointLight('#98c1c7', 0, 3.3, 1.8)
   readonly headlight = new T.SpotLight('#fff4d7', 0, 110, .37, .64, 1.6)
   private scratchColor = new T.Color()
+  private fogScale = 1
 
   constructor(scene: T.Scene, rig: T.Group, cab: T.Group) {
     scene.fog = this.fog
@@ -158,6 +159,13 @@ export class Atmosphere {
     rig.add(this.rain)
     this.cabLight.position.set(.22, .24, -.86)
     cab.add(this.glass, this.cabLight)
+  }
+
+  setRenderRange(range: number, rainDensity: number) {
+    this.sky.scale.setScalar(Math.min(1, (range - 60) / 1380))
+    this.fogScale = Math.max(1, 1550 / range)
+    const capacity = this.rain.geometry.getAttribute('position').count / 2
+    this.rain.geometry.setDrawRange(0, Math.round(capacity * rainDensity) * 2)
   }
 
   update(environment: EnvironmentFrame, speed: number, covered: boolean, inCab: boolean) {
@@ -174,7 +182,7 @@ export class Atmosphere {
     sky.clock.value = seconds
     sky.fogAmount.value = fog
     this.fog.color.copy(sky.horizon.value)
-    this.fog.density = covered ? .0017 : .00118 + fog*.0062
+    this.fog.density = covered ? .0017 : .00118 * this.fogScale + fog*.0062
     this.fill.intensity = covered ? .40 + daylight*.15 : .16 + daylight*(1.78 - clouds*.53)
     this.sun.intensity = covered ? .04 : daylight*Math.max(0, environment.sunY) * (2.48 - clouds*2.25)
     this.sun.color.copy(this.scratchColor.copy(whiteSun).lerp(warmSun, twilight))

@@ -30,6 +30,12 @@ try {
     vite.ssrLoadModule('/src/rendering/photo-camera.ts'),
   ])
   TrainSimulation = physics.TrainSimulation
+  const { qualityPresets, parseQuality, renderRatio } = await vite.ssrLoadModule('/src/rendering/quality.ts')
+  assert.equal(parseQuality(null), 'high')
+  assert.equal(parseQuality('constructor'), 'high')
+  assert.deepEqual(Object.keys(qualityPresets).map(level => parseQuality(level)), ['low', 'medium', 'high', 'ultra'])
+  assert.deepEqual(Object.keys(qualityPresets).map(level => renderRatio(level, 1)), [.65, .85, 1, 1.15])
+  assert.deepEqual(Object.keys(qualityPresets).map(level => renderRatio(level, 3)), [1, 1.25, 1.6, 2])
   AnnouncementCues = announcements.AnnouncementCues
   routes = railway.routes
   serviceRoutes = railway.serviceRoutes
@@ -536,6 +542,18 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert(rig.children[0].visible && cab.children[0].visible)
   assert.equal(sky.update(rain, 0, true, true), dryWiperAngle)
   assert(!rig.children[0].visible && !cab.children[0].visible)
+  const rainGeometry = rig.children[0].geometry
+  sky.setRenderRange(770, .38)
+  sky.update(rain, 10, false, true)
+  assert(sky.sky.scale.x < 1)
+  assert.equal(rainGeometry.drawRange.count % 2, 0)
+  assert(rainGeometry.drawRange.count < rainGeometry.getAttribute('position').count)
+  const shortFog = scene.fog.density
+  sky.setRenderRange(1550, 1)
+  sky.update(rain, 10, false, true)
+  assert.equal(sky.sky.scale.x, 1)
+  assert.equal(rainGeometry.drawRange.count, rainGeometry.getAttribute('position').count)
+  assert(scene.fog.density < shortFog)
   const dryVisibility = scene.fog.density
   const fog = environmentAt({ ...defaultEnvironment, weather: 'fog' }, 2.3)
   sky.update(fog, 10, false, false)

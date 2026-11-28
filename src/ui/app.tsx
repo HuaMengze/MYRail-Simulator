@@ -50,6 +50,9 @@ import { GeographicMap } from './geographic-map'
 import { RunSetup } from './run-setup'
 import type { RunSetupValues } from './run-setup'
 import { sessionText } from '../locales/session'
+import { qualityText } from '../locales/quality'
+import { defaultQuality, parseQuality, qualityPresets } from '../rendering/quality'
+import type { Quality } from '../rendering/quality'
 
 type Feedback = Message | Notice
 
@@ -66,8 +69,18 @@ function savedLocale(): Locale {
   } catch { return 'en' }
 }
 
+const qualityStorage = 'myrail-graphics-quality'
+
+function savedQuality(): Quality {
+  try { return parseQuality(localStorage.getItem(qualityStorage)) }
+  catch { return defaultQuality }
+}
+
 export function App() {
   const [locale, setLocale] = useState<Locale>(savedLocale)
+  const [quality, setQuality] = useState(savedQuality)
+  const qualityRef = useRef(quality)
+  const graphics = qualityText[locale]
   const [direction, setDirection] = useState<Direction>('airport')
   const [startIndex, setStartIndex] = useState(0)
   const [service, setService] = useState<ServiceId>('transit')
@@ -214,7 +227,7 @@ export function App() {
     void loadCorridor().then(corridor => {
       if (cancelled) return
       try {
-        const view = new RailwayView(host, route, corridor, createErlFleet(route.serviceId))
+        const view = new RailwayView(host, route, corridor, createErlFleet(route.serviceId), qualityRef.current)
         if (passengerRef.current) view.setView('passenger')
         viewRef.current = view
         needsFrame = true
@@ -347,6 +360,15 @@ export function App() {
   function drawScene(snapshot: Snapshot) {
     viewRef.current?.draw(snapshot, environmentFor(snapshot))
   }
+  function changeQuality(next: Quality) {
+    qualityRef.current = next
+    setQuality(next)
+    try { localStorage.setItem(qualityStorage, next) } catch { /* storage is optional */ }
+    if (simRef.current.route !== route) return
+    viewRef.current?.setQuality(next)
+    drawScene(simRef.current.state)
+  }
+
   function changeEnvironment(settings: EnvironmentSettings) {
     environmentRef.current = settings
     setEnvironment(settings)
@@ -666,6 +688,9 @@ export function App() {
           const [hours, minutes] = value.split(':').map(Number)
           changeEnvironment({ ...environment, startMinute: hours * 60 + minutes })
         }} /></label>}
+        <label><span>{graphics.label}</span><select value={quality} onChange={event => changeQuality(parseQuality(event.target.value))}>
+          {(Object.keys(qualityPresets) as Quality[]).map(level => <option key={level} value={level}>{graphics[level]}</option>)}
+        </select></label>
         <label><span>{climate.wipers}</span><select aria-label={climate.wipers} value={environment.wipers} onChange={event => changeEnvironment({ ...environment, wipers: event.target.value as WiperMode })}>
           {wiperModes.map(mode => <option key={mode} value={mode}>{climate[mode]}</option>)}
         </select><kbd>F</kbd></label>

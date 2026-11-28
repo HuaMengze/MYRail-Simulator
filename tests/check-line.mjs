@@ -87,6 +87,11 @@ try {
     audio.doors(false, 'outside')
     assert.equal(buffers.length, 2, 'Muted doors add no audio sources')
     audio.dispose()
+    const pending = new TrainAudio()
+    const activation = pending.setEnabled(true)
+    await pending.setEnabled(false)
+    assert.equal(await activation, false, 'Muting during browser activation keeps sound off')
+    pending.dispose()
   } finally {
     if (nativeAudio === undefined) delete globalThis.AudioContext
     else globalThis.AudioContext = nativeAudio
@@ -101,6 +106,25 @@ try {
   AnnouncementCues = announcements.AnnouncementCues
   routes = railway.routes
   serviceRoutes = railway.serviceRoutes
+  const { integrateMotion } = await vite.ssrLoadModule('/src/physics/motion.ts')
+  assert.equal(rollingStock.erlVehicle.maximumSpeedKmh, 140)
+  let sampleMotion = { speed: 130 / 3.6, acceleration: 0, throttle: 4, brake: 0, emergency: false, intervention: false, grade: -.025 }
+  for (let tick = 0; tick < 2400; tick++) {
+    const motion = integrateMotion(rollingStock.erlVehicle, sampleMotion, 1 / 120)
+    sampleMotion = { ...sampleMotion, speed: motion.nextSpeed, acceleration: motion.acceleration }
+    assert(sampleMotion.speed * 3.6 <= 140.01, 'The governor respects 140 km/h on a descent')
+  }
+  assert(sampleMotion.speed * 3.6 >= 139.9)
+  for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
+    assert.equal(route.designSpeed, 140)
+    assert(route.speedZones.every(zone => zone.limit <= 140))
+    for (const [index, stop] of route.calls.slice(1).entries()) {
+      const departure = route.stations[route.calls[index]].position
+      const arrival = route.stations[stop].position
+      assert.equal(route.speedLimit((departure + arrival) / 2), 140)
+    }
+  }
+  console.log('All station-to-station cruise limits and downhill vehicle speed governor passed.')
   const { GeographicMap } = await vite.ssrLoadModule('/src/ui/geographic-map.tsx')
   for (const route of [routes.airport, routes.city, serviceRoutes.express.airport, serviceRoutes.express.city]) {
     const mini = position => renderToStaticMarkup(createElement(GeographicMap, { route, position, locale: 'en', next: route.calls[1] }))
@@ -117,6 +141,34 @@ try {
   erlVehicle = rollingStock.erlVehicle
   defineRoute = routeModel.defineRoute
   drivePassengerTrain = passenger.drivePassengerTrain
+  const { TrainPlacement } = await vite.ssrLoadModule('/src/rendering/train-placement.ts')
+  const { exposedWalkway } = await vite.ssrLoadModule('/src/rendering/footprint-clearance.ts')
+  const portal = [10, 1, 'station', 'Test terminal', 14, 0, 0, 0, [-5, -4, 5, -4, 5, 4, -5, 4], []]
+  assert.deepEqual(exposedWalkway([-10, 2, 0], [10, 2, 0], [portal], () => [0, 14]), [[0, .25], [.75, 1]])
+  assert.deepEqual(exposedWalkway([-10, 15, 0], [10, 15, 0], [portal], () => [0, 14]), [[0, 1]])
+  assert.deepEqual(exposedWalkway([-10, 2, 5], [10, 2, 5], [portal], () => [0, 14], 2), [[0, .25], [.75, 1]])
+  const placement = new TrainPlacement()
+  for (const direction of [1, -1]) {
+    const model = new trainModel.EmuModel('transit', false)
+    const sample = s => new Vector3(s * .6, 3 * Math.sin(s / 28), s * .8)
+    placement.place(model, 120, direction, sample)
+    const halfWheelbase = model.layout.bogieSpacing / 2
+    for (const [index, car] of model.cars.entries()) {
+      const nominal = 120 - direction * (model.layout.carLength / 2 + index * model.layout.carPitch)
+      const head = sample(nominal + direction * halfWheelbase)
+      const rear = sample(nominal - direction * halfWheelbase)
+      assert(car.position.distanceTo(head.clone().lerp(rear, .5)) < 1e-8)
+      assert(new Vector3(0, 0, -1).applyQuaternion(car.quaternion).dot(head.sub(rear).normalize()) > .999999)
+    }
+    assert.equal(model.connections.length, model.cars.length - 1)
+    for (const [index, connection] of model.connections.entries()) {
+      const a = new Vector3(0, 1.49, model.layout.carLength / 2).applyMatrix4(model.cars[index].matrix)
+      const b = new Vector3(0, 1.49, -model.layout.carLength / 2).applyMatrix4(model.cars[index + 1].matrix)
+      assert(connection.position.distanceTo(a.clone().lerp(b, .5)) < 1e-8)
+      assert(Math.abs(connection.scale.z - a.distanceTo(b) - .09) < 1e-8)
+    }
+  }
+  console.log('Elevated walkway clearance and bidirectional grade/connector placement passed.')
   PhotoCamera = camera.PhotoCamera
   ;({ StationClearance, stationShoulder } = await vite.ssrLoadModule('/src/rendering/station-clearance.ts'))
   Corridor = geography.Corridor
@@ -701,6 +753,26 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
       assert(!sim.state.signalPassed)
     }
   }
+  const ride = routes.airport
+  const start = ride.stations.length - 2
+  const tripAt = rate => {
+    const instance = new TrainSimulation(ride, start, erlVehicle)
+    let frames = 0
+    while (instance.state.phase !== 'complete' && frames < 14_000) {
+      instance.advance(.05, drivePassengerTrain, rate)
+      frames++
+    }
+    assert.equal(instance.state.phase, 'complete', 'Terminal ride at ' + rate + '×')
+    return { frames, position: instance.state.position, scores: instance.state.scores }
+  }
+  const normal = tripAt(1)
+  for (const rate of [1.5, 2, 4, 8]) {
+    const faster = tripAt(rate)
+    assert.equal(faster.position, normal.position)
+    assert.deepEqual(faster.scores, normal.scores)
+    assert(Math.abs(faster.frames * rate - normal.frames) <= rate)
+  }
+  console.log('All four sightseeing time scales preserve the fixed-step arrival and score.')
   const model = new EmuModel('transit', true)
   const car = model.cars[model.observation.car]
   assert.equal(car.getObjectByName('twenty-seat-saloon').count, 60)

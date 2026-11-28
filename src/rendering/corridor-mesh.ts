@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { tagWetSurface } from './atmosphere'
 import { insideRing } from './corridor'
+import { exposedWalkway } from './footprint-clearance'
 import type { StationClearance } from './station-clearance'
 import type { Area, Building, BuildingStyle, Path, Region } from './corridor'
 
@@ -141,11 +142,16 @@ function patternedRoof(batch: MeshBatch, ring: number[], level: number, tile: nu
   }
 }
 
-function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: Label, track: (s: number) => { x: number; z: number }) {
-  const [reference, id, style, name, storeys, minHeight, x, z, outline, holes] = row
+function buildingLevel(row: Building, height: Height): readonly [number, number] {
+  const [reference, , , , storeys, minHeight, x, z] = row
   const ground = height(reference, x, z)
   const base = (minHeight ? Math.max(ground.ground + minHeight, ground.covered ? ground.rail + 8 : -Infinity) : ground.ground) - 0.28
-  const top = Math.max(base + 0.45, ground.ground + storeys)
+  return [base, Math.max(base + 0.45, ground.ground + storeys)]
+}
+
+function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: Label, track: (s: number) => { x: number; z: number }) {
+  const [reference, id, style, name, , minHeight, x, z, outline, holes] = row
+  const [base, top] = buildingLevel(row, height)
   const color = new T.Color(wallColors[style]).multiplyScalar(0.85 + (id % 21) / 100)
   const roof = color.clone().lerp(new T.Color('#728083'), 0.36)
   const accent = accentColors[style] ? new T.Color(accentColors[style]!) : null
@@ -236,7 +242,7 @@ function makeArea(batch: MeshBatch, waterBatch: MeshBatch, area: Area, height: H
   const mesh = style === 'lake' ? waterBatch : batch
   mesh.plane(ring, [], (px, pz) => {
     const h = height(reference, px, pz)
-    return style === 'lake' ? center.ground + 0.12 : h.ground + 0.26
+    return style === 'lake' ? center.ground + 0.12 : h.ground + 0.075
   }, color)
 }
 
@@ -258,7 +264,7 @@ function bridgeClearance(row: Path, height: Height, cache: Map<Path, number>) {
   return floor
 }
 
-function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: Height, region: Region, clearance: Map<Path, number>) {
+function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: Height, region: Region, clearance: Map<Path, number>, buildingLevels: (row: Building) => readonly [number, number]) {
   const [, style, layer, width, lanes, vertices] = row
   const street = style === 'road' || style === 'street'
   const startKey = street ? roadEndKey(vertices, false) : ''
@@ -289,7 +295,7 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
   for (let i = 0; i < points.length; i += 3) {
     const x = points[i], z = points[i + 1], h = height(points[i + 2], x, z)
     // The separate ERL main-track mesh owns the running envelope.
-    omit.push(railway && layer === 0 && h.gap < 7)
+    omit.push(railway && h.gap < 7 && (layer === 0 || (layer < 0 && h.covered)))
     const surface = elevated > 0 ? Math.max(h.ground + 4.6 * elevated + 0.24, bridgeFloor)
       : h.ground + (style === 'river' ? 0.11 : 0.24) + Math.min(layer, 0) * 2.6
     deck.push([x, surface, z])
@@ -322,8 +328,20 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
       strip(waterBatch, width, 0, 0, water)
       continue
     }
-    const surfaceColor = walk ? concrete : railway ? ballastColor : style === 'street' ? softAsphalt : asphalt
-    const decked = !walk && (elevated > 0 || (street && Math.max(a[1] - ground[i - 1], b[1] - ground[i]) > 1.15))
+    if (walk) {
+      for (const [from, to] of exposedWalkway(a, b, region.nearbyBuildings, buildingLevels, width / 2 + .35)) {
+        if ((from > 0 || to < 1) && (to - from) * length < .8) continue
+        strip(batch, width, .115, 0, concrete, 0, from, to)
+        strip(batch, width + .33, .23, 0, concrete, 2.85, from, to)
+        for (const side of [-1, 1]) {
+          strip(batch, .075, 1.95, side * (width / 2 - .04), glazings[2], 2.48, from, to)
+          strip(batch, .18, .7, side * (width / 2 - .04), concrete, .68, from, to)
+        }
+      }
+      continue
+    }
+    const surfaceColor = railway ? ballastColor : style === 'street' ? softAsphalt : asphalt
+    const decked = elevated > 0 || (street && Math.max(a[1] - ground[i - 1], b[1] - ground[i]) > 1.15)
     if (decked) strip(batch, width, 0.61, 0, concrete, -0.005)
     strip(batch, decked ? width - 0.10 : width, 0, 0, surfaceColor)
     const visibleStart = Math.max(0, paintStart - offsetsAlong[i - 1])
@@ -338,13 +356,6 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
         boxBetween(batch, [p[0] - 0.9, p[1] - 0.4, p[2]], [p[0] + 0.9, p[1] - 0.4, p[2]],
           1.55, p[1] - base.ground, 0, concrete)
         lastPier = paintedMetres
-      }
-    }
-    if (walk) {
-      strip(batch, width + 0.33, 0.23, 0, concrete, 2.85)
-      for (const side of [-1, 1]) {
-        strip(batch, 0.075, 1.95, side * (width / 2 - 0.04), glazings[2], 2.48)
-        strip(batch, 0.18, 0.7, side * (width / 2 - 0.04), concrete, 0.68)
       }
     }
     if (railway) for (const side of [-1, 1]) strip(batch, 0.07, 0.12, side * 0.76, railColor, 0.18)
@@ -455,7 +466,13 @@ export function makeMappedScenery(group: T.Group, region: Region, height: Height
   }
   for (const area of region.areas) makeArea(groundFeatures, waterFeatures, area, height)
   const clearance = new Map<Path, number>()
-  for (const path of region.paths) makePath(groundFeatures, waterFeatures, path, height, region, clearance)
+  const cachedLevels = new Map<Building, readonly [number, number]>()
+  const levels = (row: Building) => {
+    let level = cachedLevels.get(row)
+    if (!level) { level = buildingLevel(row, height); cachedLevels.set(row, level) }
+    return level
+  }
+  for (const path of region.paths) makePath(groundFeatures, waterFeatures, path, height, region, clearance, levels)
   placeCoaches(groundFeatures, region, height)
   placeAircraft(groundFeatures, region, height)
   if (buildings.add(group)) group.children.at(-1)!.name = 'Mapped buildings'

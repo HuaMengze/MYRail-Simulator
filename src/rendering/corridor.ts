@@ -13,6 +13,7 @@ interface TerrainAsset { x0: number; z0: number; width: number; height: number; 
 export interface Region extends MapGeometry {
   masks: FootprintMask[]
   nearbyPaths: Path[]
+  nearbyBuildings: Building[]
   roadBridges: ReadonlyMap<string, readonly Path[]>
   roadJunctions: ReadonlySet<string>
 }
@@ -157,7 +158,7 @@ export class Corridor {
       ...maskBuildings.map(building => this.mask(building, building[8], 'solid')),
       ...maskAreas.map(area => this.mask(area, area[4], area[1])),
     ]
-    return { buildings, areas, paths, masks, nearbyPaths: forRange(this.paths, from - 235, to + 235), roadBridges: this.roadBridges, roadJunctions: this.roadJunctions }
+    return { buildings, areas, paths, masks, nearbyBuildings: maskBuildings, nearbyPaths: forRange(this.paths, from - 235, to + 235), roadBridges: this.roadBridges, roadJunctions: this.roadJunctions }
   }
 
   private mask(feature: Building | Area, ring: number[], kind: FootprintMask['kind']) {
@@ -183,7 +184,7 @@ export class Corridor {
     if (cover === 'solid' || cover === 'lake' || cover === 'lot' || cover === 'apron') return true
     for (const [, style, layer, width, , points] of region.nearbyPaths) {
       if (layer !== 0 || style === 'walk') continue
-      const margin = width / 2 + 2.5
+      const margin = width / 2 + 4
       for (let i = 3; i < points.length; i += 3) {
         const a = points[i - 3], b = points[i - 2], c = points[i], d = points[i + 1]
         if (x < Math.min(a, c) - margin || x > Math.max(a, c) + margin || z < Math.min(b, d) - margin || z > Math.max(b, d) + margin) continue

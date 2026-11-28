@@ -40,8 +40,8 @@ export function DriverHud({ state, route, locale, passenger, controls, routeDeta
     </section>}
     <aside className="drive-hud" aria-label={t.speed}>
       <div className="hud-top">
-        <div className={'hud-speed' + (speed > state.limit + 0.5 ? ' is-fast' : '')}><strong data-testid="speed">{Math.round(speed)}</strong><small>km/h</small></div>
-        <strong className="hud-limit" data-testid="limit" aria-label={t.limit + ' ' + state.limit + ' km/h'}>{state.limit}</strong>
+        <div className={'hud-speed' + (speed > state.limit + 0.5 ? ' is-fast' : '')}><strong data-testid="speed">{Math.round(speed)}</strong><small>{t.speedUnit}</small></div>
+        <strong className="hud-limit" data-testid="limit" aria-label={t.limit + ' ' + state.limit + ' ' + t.speedUnit}>{state.limit}</strong>
         <div className="hud-stop">
           <small>{stopped ? line.dwell : t.next}</small><strong data-testid="station">{route.stations[state.stationIndex].name}</strong>
           <span data-testid="remaining">{stopped ? formatClock(Math.ceil(state.dwellRemaining)) : formatDistance(state.remaining, locale)}</span>
@@ -52,7 +52,7 @@ export function DriverHud({ state, route, locale, passenger, controls, routeDeta
           <i aria-hidden="true" /><strong data-testid="signal-aspect">{state.signals.aspect ? signal[state.signals.aspect] : '—'}</strong>
           {state.signals.next && <span>{formatDistance(state.signals.distance, locale)}</span>}
         </span>
-        <span title={signal.supervised}>{Math.floor(state.permitted)} km/h</span>
+        <span title={signal.supervised}>{Math.floor(state.permitted)} {t.speedUnit}</span>
         {state.nextLimit !== null && !state.doors && <span title={t.upcoming}>↘ {state.nextLimit} · {formatDistance(state.limitDistance, locale)}</span>}
       </div>
       {(state.traffic?.occupyingAhead || state.signals.releaseIn !== null || state.protection !== 'normal') && <div className="hud-status" aria-live="polite">

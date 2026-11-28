@@ -132,7 +132,7 @@ kbd { background: #0d1420; border: 1px solid #35445c; border-radius: 4px; paddin
 .map-train { fill: var(--accent); stroke: #51361d; stroke-width: 1.2; }
 .line-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #9facbf; }
 .line-meta strong { color: #ebedf4; }
-.station-list { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; list-style: none; padding: 0; margin: 6px 0; }
+.station-list { display: grid; grid-template-columns: repeat(var(--station-count, 6), minmax(0, 1fr)); gap: 0; list-style: none; padding: 0; margin: 6px 0; }
 .station-list li { min-width: 0; position: relative; display: flex; align-items: center; text-align: center; flex-direction: column; gap: 3px; padding: 2px 3px 0; color: #9aaac0; }
 .station-list li:not(:last-child)::before { content: ""; position: absolute; top: 7px; left: 50%; width: 100%; height: 2px; background: #34455b; }
 .station-list li.served:not(:last-child)::before { background: #3b796e; }
@@ -173,10 +173,10 @@ kbd { background: #0d1420; border: 1px solid #35445c; border-radius: 4px; paddin
 .checkpoint-actions button:disabled { opacity: 0.45; }
 .help-content p { margin: 13px 0; color: #aebace; font-size: 13px; line-height: 1.55; }
 .help-content ul { padding: 0; margin: 0; list-style: none; }
-.help-content li { padding: 10px 0; border-top: 1px solid #2b3749; display: flex; gap: 8px; align-items: center; font-size: 13px; }
-.help-content li svg { color: var(--accent); }
-.help-content li span { margin-left: auto; display: flex; gap: 5px; }
-.help-content li kbd { font-size: 11px; }
+.help-content ul li { padding: 10px 0; border-top: 1px solid #2b3749; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.help-content ul li svg { color: var(--accent); }
+.help-content ul li span { margin-left: auto; display: flex; gap: 5px; }
+.help-content ul li kbd { font-size: 11px; }
 .layout:fullscreen { overflow: auto; padding: 16px clamp(13px, 3vw, 44px); background: #0b1018; }
 .layout:fullscreen .viewport { height: clamp(395px, calc(100dvh - 278px), 900px); }
 @media (max-width: 1000px) {

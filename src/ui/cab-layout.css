@@ -14,6 +14,7 @@ body { overflow: hidden; }
 .drive-dock { position: absolute; inset: auto 14px 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 315px); align-items: end; column-gap: 14px; pointer-events: none; }
 .scene-bottom { display: grid; justify-items: start; padding: 0; gap: 6px; }
 .camera-actions { margin: 0; }
+.ride-speed { min-width: 58px; font-size: 12px; padding: 0 6px; color: #edf2f8; background: #0d1622ed; border: 1px solid #8898a544; border-radius: 6px; }
 .hint { min-height: 0; max-width: 390px; }
 .drive-dock .announcement { position: static; max-width: min(480px, 100%); }
 .viewport:has(.finish-overlay) .announcement { max-width: min(450px, calc(100% - 20px)); }
@@ -91,5 +92,12 @@ body { overflow: hidden; }
 @media (max-width: 690px) and (orientation: portrait), (max-width: 460px) {
   .drive-dock { grid-template-columns: minmax(0, 1fr); row-gap: 5px; }
   .drive-stack { justify-self: end; width: min(315px, 100%); }
+}
+@media (max-width: 540px) {
+  .route-dialog .station-list { grid-template-columns: minmax(0, 1fr); }
+  .route-dialog .station-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr) minmax(6ch, auto); min-height: 30px; align-items: center; gap: 9px; text-align: left; }
+  .route-dialog .station-list li:not(:last-child)::before { top: 50%; left: 11px; width: 2px; height: 100%; }
+  .route-dialog .station-node { justify-self: center; }
+  .route-dialog .station-list small { text-align: right; }
 }
 @media (max-width: 370px) { .run-setup { grid-template-columns: minmax(0, 1fr); } }

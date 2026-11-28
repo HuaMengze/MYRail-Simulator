@@ -82,6 +82,11 @@ export class StationClearance {
       this.addSections(track, from, to, platformEdges)
       this.addSections(track, to, to + 160, trackEdges)
     }
+    for (const [from, to, type] of route.structures) {
+      if (type === 'tunnel' && route.stations.some(station => from <= station.position + 750 && to >= station.position - 750)) {
+        this.addSections(track, from - 30, to + 30, trackEdges)
+      }
+    }
   }
 
   private addSections(track: (s: number) => Vector3, from: number, to: number, { left, right }: typeof platformEdges) {

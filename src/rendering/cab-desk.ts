@@ -6,7 +6,7 @@ function surface(color: string, roughness = .74, metalness = .05) {
   return new T.MeshStandardMaterial({ color, roughness, metalness })
 }
 
-function speedDial() {
+function speedDial(unit: string, limit: number, dialMaximum: number) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 512
   const pen = canvas.getContext('2d')!
@@ -14,14 +14,14 @@ function speedDial() {
   pen.fillRect(0, 0, 512, 512)
   pen.textAlign = 'center'
   pen.textBaseline = 'middle'
-  for (let speed = 0; speed <= 180; speed += 10) {
-    const angle = (speed / 180 * 260 + 140) * Math.PI / 180
+  for (let speed = 0; speed <= dialMaximum; speed += 10) {
+    const angle = (speed / dialMaximum * 260 + 140) * Math.PI / 180
     const x = Math.cos(angle), y = Math.sin(angle)
     const major = speed % 20 === 0
     pen.beginPath()
     pen.moveTo(256 + x * (major ? 181 : 195), 256 + y * (major ? 181 : 195))
     pen.lineTo(256 + x * 216, 256 + y * 216)
-    pen.strokeStyle = speed > 160 ? '#e8a273' : '#d8dfcf'
+    pen.strokeStyle = speed > limit ? '#e8a273' : '#d8dfcf'
     pen.lineWidth = major ? 7 : 3
     pen.stroke()
     if (major) {
@@ -32,7 +32,7 @@ function speedDial() {
   }
   pen.font = '600 28px sans-serif'
   pen.fillStyle = '#bacdca'
-  pen.fillText('km/h', 256, 366)
+  pen.fillText(unit, 256, 366)
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
   return new T.MeshBasicMaterial({ map: texture, toneMapped: false })
@@ -49,10 +49,14 @@ export class CabDesk {
   private power: T.Group
   private brake: T.Group
   private needle = new T.Group()
+  private dial: T.MeshBasicMaterial
+  private readonly dialMaximum: number
   private doorLamp = new T.MeshBasicMaterial({ color: '#40514d' })
   private brakeLamp = new T.MeshBasicMaterial({ color: '#593f35' })
 
-  constructor() {
+  constructor(private readonly limit: number, private unit = 'km/h') {
+    this.dialMaximum = Math.ceil((limit + 10) / 20) * 20
+    this.dial = speedDial(unit, limit, this.dialMaximum)
     this.root.position.set(0, -.62, -1.49)
     this.root.rotation.x = .16
 
@@ -123,7 +127,7 @@ export class CabDesk {
     this.cylinder(holder, this.steel, 0, .025, .044, .126, .022).rotation.x = Math.PI / 2
     this.cylinder(holder, this.grip, 0, .025, .057, .118, .016).rotation.x = Math.PI / 2
 
-    const face = new T.Mesh(new T.CircleGeometry(.109, 40), speedDial())
+    const face = new T.Mesh(new T.CircleGeometry(.109, 40), this.dial)
     face.position.set(0, .025, .066)
     holder.add(face)
     this.needle.position.copy(face.position)
@@ -153,11 +157,20 @@ export class CabDesk {
     this.cylinder(this.root, surface('#a54f47', .58), .64, .056, .164, .045, .050)
   }
 
+  setUnit(unit: string) {
+    if (unit === this.unit) return
+    const next = speedDial(unit, this.limit, this.dialMaximum)
+    this.dial.map?.dispose()
+    this.dial.map = next.map
+    next.dispose()
+    this.unit = unit
+  }
+
   update(state: Snapshot) {
     const forcedBrake = state.emergency || state.protection === 'intervening'
     this.power.rotation.x = -.54 * state.throttle / powerNotches
     this.brake.rotation.x = .54 * (forcedBrake ? 1 : state.brake / brakeNotches)
-    this.needle.rotation.z = T.MathUtils.degToRad(-140 - T.MathUtils.clamp(state.speed * 3.6 / 180, 0, 1) * 260)
+    this.needle.rotation.z = T.MathUtils.degToRad(-140 - T.MathUtils.clamp(state.speed * 3.6 / this.dialMaximum, 0, 1) * 260)
     this.doorLamp.color.set(state.doors ? '#83dccd' : '#40514d')
     this.brakeLamp.color.set(forcedBrake ? '#ff9380' : '#593f35')
   }

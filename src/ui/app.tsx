@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import {
   ArrowLeftRight, ChevronsDown, Cloud, CloudFog, CloudRain, Layers3, Moon, Menu,
   Camera, CircleHelp, Clock3, History, Globe, HardDrive, Keyboard, MapPin, Megaphone, Play, Armchair, AudioLines,
@@ -39,7 +40,7 @@ import type { RunRecord } from '../gameplay/run-history'
 import type { Locale, Message } from '../locales/messages'
 import { AnnouncementCues } from '../audio/announcements'
 import type { Announcement } from '../audio/announcements'
-import { drivePassengerTrain } from '../gameplay/passenger'
+import { drivePassengerTrain, parseRideSpeed, rideSpeeds } from '../gameplay/passenger'
 import { passengerText } from '../locales/passenger'
 import type { SeatView } from '../trains/model'
 import { photoKeys } from '../rendering/photo-camera'
@@ -71,6 +72,7 @@ function savedLocale(): Locale {
 }
 
 const qualityStorage = 'myrail-graphics-quality'
+const rideSpeedStorage = 'myrail-ride-speed'
 
 function savedQuality(): Quality {
   try { return parseQuality(localStorage.getItem(qualityStorage)) }
@@ -103,7 +105,9 @@ export function App() {
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [currentAnnouncement, setCurrentAnnouncement] = useState<Announcement | null>(null)
   const [lastAnnouncement, setLastAnnouncement] = useState<Announcement | null>(null)
-  const [audio, setAudio] = useState(false)
+  const [audio, setAudio] = useState(true)
+  const audioWanted = useRef(true)
+  const unitRef = useRef(messages[locale].speedUnit)
   const [photo, setPhoto] = useState(false)
   const [photoClean, setPhotoClean] = useState(false)
   const [photoFailed, setPhotoFailed] = useState(false)
@@ -113,6 +117,11 @@ export function App() {
   const photoEntry = useRef<HTMLButtonElement>(null)
   const [cameraMode, setCameraMode] = useState<CameraMode>('cab')
   const [passenger, setPassenger] = useState(false)
+  const [rideSpeed, setRideSpeed] = useState(() => {
+    try { return parseRideSpeed(localStorage.getItem(rideSpeedStorage)) }
+    catch { return 1 as const }
+  })
+  const rideSpeedRef = useRef(rideSpeed)
   const passengerRef = useRef(false)
   const [seat, setSeat] = useState<SeatView>('leftSeat')
   const [inspection, setInspection] = useState<string | null>(null)
@@ -171,6 +180,9 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.lang = locale
+    unitRef.current = messages[locale].speedUnit
+    viewRef.current?.setSpeedUnit(unitRef.current)
+    if (simRef.current.route === route) drawScene(simRef.current.state)
     try { localStorage.setItem('myrail-language', locale) } catch { /* storage is optional */ }
   }, [locale])
 
@@ -191,7 +203,20 @@ export function App() {
   useEffect(() => {
     const sound = new TrainAudio()
     audioRef.current = sound
+    const removeActivation = () => {
+      window.removeEventListener('pointerdown', activate, true)
+      window.removeEventListener('keydown', activate, true)
+    }
+    const activate = () => {
+      if (!audioWanted.current) return
+      void sound.setEnabled(true).then(enabled => {
+        if (enabled) removeActivation()
+      }).catch(() => {})
+    }
+    window.addEventListener('pointerdown', activate, true)
+    window.addEventListener('keydown', activate, true)
     return () => {
+      removeActivation()
       clearTimeout(feedbackTimer.current)
       clearTimeout(subtitleTimer.current)
       sound.dispose()
@@ -230,7 +255,7 @@ export function App() {
     void loadCorridor().then(corridor => {
       if (cancelled) return
       try {
-        const view = new RailwayView(host, route, corridor, createErlFleet(route.serviceId), qualityRef.current)
+        const view = new RailwayView(host, route, corridor, createErlFleet(route.serviceId), qualityRef.current, unitRef.current)
         if (passengerRef.current) view.setView('passenger')
         viewRef.current = view
         needsFrame = true
@@ -272,7 +297,10 @@ export function App() {
         sound?.update(speed, throttle, brake, listening)
         paused = false
       }
-      if (previous && viewRef.current) simRef.current.advance((now - previous) / 1000, passengerRef.current ? drivePassengerTrain : undefined)
+      if (previous && viewRef.current) {
+        const riding = passengerRef.current
+        simRef.current.advance((now - previous) / 1000, riding ? drivePassengerTrain : undefined, riding ? rideSpeedRef.current : 1)
+      }
       previous = now
       const publish = now - lastPublish >= 65
       if (publish) {
@@ -397,7 +425,11 @@ export function App() {
   function playHorn() {
     const { phase } = simRef.current.state
     if (passengerRef.current || photoRef.current || phase === 'complete' || phase === 'overrun') return
-    audioRef.current?.horn(viewRef.current?.listeningPosition ?? 'cab')
+    if (!audioWanted.current) return
+    const sound = audioRef.current
+    if (sound) void sound.setEnabled(true).then(enabled => {
+      if (enabled) sound.horn(viewRef.current?.listeningPosition ?? 'cab')
+    }).catch(() => notify('audioError'))
   }
 
   function apply(action: Action) {
@@ -554,15 +586,18 @@ export function App() {
   }
   async function toggleAudio() {
     try {
-      const enabled = await audioRef.current?.toggle() ?? false
-      setAudio(enabled)
-      if (enabled && currentAnnouncement) present(currentAnnouncement)
+      const next = !audioWanted.current
+      audioWanted.current = next
+      setAudio(next)
+      if (await audioRef.current?.setEnabled(next) && currentAnnouncement) present(currentAnnouncement)
     } catch { notify('audioError') }
   }
   async function replay() {
     if (!lastAnnouncement) return
     try {
-      if (!audio) setAudio(await audioRef.current?.toggle() ?? false)
+      audioWanted.current = true
+      setAudio(true)
+      await audioRef.current?.setEnabled(true)
       present(lastAnnouncement)
     } catch { notify('audioError') }
   }
@@ -645,6 +680,14 @@ export function App() {
               {!ended && announcement}
               {(feedback || state.signalPassed || (!lessonStep && !passenger && (state.phase === 'berth' || state.phase === 'dwelling'))) && <div className="hint" aria-live="polite"><span className="hint-icon">{feedback || state.phase === 'overrun' ? <TriangleAlert size={16} /> : <MapPin size={16} />}</span>{hint}</div>}
               <div className="camera-actions">
+                {passenger && !ended && <select className="ride-speed" aria-label={riding.speed} title={riding.speed} value={rideSpeed} onChange={event => {
+                  const next = parseRideSpeed(event.target.value)
+                  rideSpeedRef.current = next
+                  setRideSpeed(next)
+                  try { localStorage.setItem(rideSpeedStorage, String(next)) } catch { /* storage is optional */ }
+                }}>
+                  {rideSpeeds.map(rate => <option key={rate} value={rate}>{rate}×</option>)}
+                </select>}
                 {cameraMode === 'passenger' && <button className="glass-button" onClick={changeSeat} aria-label={riding.changeSeat} title={riding.changeSeat + ' (C)'}><Armchair size={17} /></button>}
                 <button className="glass-button" ref={ended ? undefined : photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)} aria-label={photography.title} title={photography.title + ' (P)'}><Camera size={17} /></button>
                 <button className="glass-button" onClick={toggleView} disabled={loading || Boolean(sceneError)} aria-label={t.view} title={t.view + ' (V)'}><ScanEye size={17} /></button>
@@ -724,7 +767,7 @@ export function App() {
           <div className="line-detail">
             <div className="line-meta"><span><strong>{formatDistance(route.length, locale)}</strong> · {line.stationCount}</span>
             </div>
-            <ol className="station-list">
+            <ol className="station-list" style={{ '--station-count': route.stations.length } as CSSProperties}>
               {route.stations.map((station, index) => <li key={station.id} className={!route.calls.includes(index) ? 'bypassed' : index >= startIndex && (index < state.stationIndex || state.scores.some(score => score.stationIndex === index)) ? 'served' : index === state.stationIndex ? 'target' : ''} aria-current={index === state.stationIndex ? 'step' : undefined}>
                 <span className="station-node" aria-hidden="true" />
                 <strong>{station.name}</strong>

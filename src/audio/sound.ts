@@ -21,18 +21,24 @@ export class TrainAudio {
   private noiseBuffer?: AudioBuffer
   private hornUntil = 0
   private enabled = false
+  private wantsSound = false
   private announcementSource?: AudioBufferSourceNode
   private announcementRequest?: AbortController
 
-  async toggle() {
-    if (this.enabled) {
+  toggle() { return this.setEnabled(!this.wantsSound) }
+
+  async setEnabled(enabled: boolean) {
+    this.wantsSound = enabled
+    if (!enabled) {
       this.enabled = false
       this.stopAnnouncement()
       this.output?.gain.setTargetAtTime(0, this.context!.currentTime, 0.03)
       return false
     }
+    if (this.enabled && this.context?.state === 'running') return true
     this.context ??= new AudioContext()
     await this.context.resume()
+    if (!this.wantsSound) return false
     if (!this.output) this.build(this.context)
     this.enabled = true
     this.output!.gain.setTargetAtTime(0.35, this.context.currentTime, 0.05)
@@ -213,6 +219,7 @@ export class TrainAudio {
   }
 
   dispose() {
+    this.wantsSound = false
     this.stopAnnouncement()
     void this.context?.close()
   }

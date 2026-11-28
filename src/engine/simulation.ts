@@ -238,8 +238,9 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     this.dwellRemaining = this.completed ? 0 : destination.dwellSeconds
   }
 
-  advance(delta: number, driver?: (train: TrainSimulation) => void) {
-    this.accumulator += Math.min(0.12, Math.max(0, delta))
+  advance(delta: number, driver?: (train: TrainSimulation) => void, timeScale = 1) {
+    const scale = Number.isFinite(timeScale) ? Math.min(8, Math.max(1, timeScale)) : 1
+    this.accumulator += Math.min(0.12, Math.max(0, delta)) * scale
     while (this.accumulator >= fixedStep) {
       if (driver && Math.round(this.clock / fixedStep) % 12 === 0 && !this.completed && !this.missed) driver(this)
       this.step(fixedStep)

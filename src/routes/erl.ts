@@ -19,6 +19,8 @@ const stationProfiles = [
   { id: 'terminal2', name: 'KLIA T2', platformLength: 215, dwellSeconds: 0 },
 ] as const
 
+const cruiseLimit = 140
+
 function speedProfile(stations: readonly Station[]) {
   const zones: { from: number; limit: number }[] = []
   for (const [index, station] of stations.slice(0, -1).entries()) {
@@ -26,17 +28,11 @@ function speedProfile(stations: readonly Station[]) {
     const from = station.position
     const to = next.position
     const short = to - from < 3000
-    const city = station.id === 'sentral' || next.id === 'sentral'
-    const airport = station.id === 'terminal1' || next.id === 'terminal1'
-    const suburban = !city && !airport && (station.id === 'salak' || next.id === 'salak')
-    const trunk = to - from > 30000
-    const cruise = trunk ? 160 : city || airport ? 110 : suburban ? 140 : 160
     const stages: [number, number][] = short
-      ? [[from, 50], [from + 190, 70], [from + 370, 90], [to - 570, 70], [to - 210, 50]]
-      : trunk ? [[from, 50], [from + 470, 85], [from + 950, 110], [from + 5350, 160],
-        [to - 5200, 110], [to - 670, 85], [to - 230, 50]]
-      : [[from, 50], [from + (station.id === 'sentral' ? 470 : 220), 85], [from + 720, Math.min(120, cruise)],
-        [from + 1500, cruise], [to - 1180, Math.min(120, cruise)], [to - 670, 85], [to - 230, 50]]
+      ? [[from, 50], [from + 190, 70], [from + 370, 100], [from + 650, cruiseLimit],
+        [to - 690, 100], [to - 365, 70], [to - 165, 50]]
+      : [[from, 50], [from + (station.id === 'sentral' ? 470 : 220), 85], [from + 720, 115],
+        [from + 1500, cruiseLimit], [to - 1180, 115], [to - 670, 85], [to - 230, 50]]
     for (const [position, limit] of stages) {
       if (zones.at(-1)?.limit !== limit) zones.push({ from: position, limit })
     }
@@ -57,7 +53,7 @@ function makeRoute(trace: Trace, direction: Direction, serviceId: ServiceId): Ro
   if (toAirport) structures[0] = [-210, structures[0][1], 'tunnel']
   else structures.push([length, length + 150, 'tunnel'])
   return defineRoute({
-    id: service.id, direction, service: service.name, serviceId, calls, stations, length, designSpeed: 160, speedZones, structures, trace: trace.points,
+    id: service.id, direction, service: service.name, serviceId, calls, stations, length, designSpeed: cruiseLimit, speedZones, structures, trace: trace.points,
     elevation: position => {
       const s = cityChain(position)
       return 4.3 * Math.sin(s / 475) + 7.2 * Math.sin(s / 1380) + 5 * Math.sin(s / 2630)

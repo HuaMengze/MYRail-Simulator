@@ -1,6 +1,8 @@
-# MYRail Simulator · Beta 1
+# MYRail Simulator · Alpha 16
 
-在浏览器中驾驶马来西亚机场铁路 ERL 7。支持 KLIA Transit 和 KLIA Ekspres 双服务、KL Sentral 至 KLIA T2 全线双向运行、从沿线车站发车练习、马来语和英语车内广播，以及简体中文、繁體中文、English 和 Bahasa Melayu 界面。沿线场景由真实建筑轮廓、道路和开源地形高程驱动。
+在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
+
+支持 KLIA Transit 和 KLIA Ekspres 双服务、KL Sentral 至 KLIA T2 全线双向运行、从沿线车站发车练习、马来语和英语车内广播，以及简体中文、繁體中文、English 和 Bahasa Melayu 界面。沿线场景由真实建筑轮廓、道路和开源地形高程驱动。
 
 ## 单文件网页版
 
@@ -29,7 +31,7 @@ npm run preview
 
 ## KLIA Ekspres
 
-在「驾驶菜单」中选择 KLIA Ekspres。常规快车服务只停 KL Sentral、KLIA T1 和 KLIA T2，三座沿线中途站显示为「通过不停」。两个方向使用独立的地图线路关系，并播放对应服务的马来语和英语广播。限速为游戏设定。 [ERL 常规服务资料](https://www.kliaekspres.com/products-fares/klia-ekspres/) · [机场方向地图关系](https://www.openstreetmap.org/relation/8119878) · [市区方向地图关系](https://www.openstreetmap.org/relation/8119879)
+在「驾驶菜单」中选择 KLIA Ekspres。常规快车服务只停 KL Sentral、KLIA T1 和 KLIA T2，三座沿线中途站显示为「通过不停」。两个方向使用独立的地图线路关系，并播放对应服务的马来语和英语广播。本版本列车与各站间巡航段上限设为 140 km/h。站口和信号保护仍可要求更低速度。 [ERL 常规服务资料](https://www.kliaekspres.com/products-fares/klia-ekspres/) · [机场方向地图关系](https://www.openstreetmap.org/relation/8119878) · [市区方向地图关系](https://www.openstreetmap.org/relation/8119879)
 
 ## 站序与里程
 
@@ -52,7 +54,7 @@ npm run preview
 | --- | --- |
 | KL Sentral 至 Mid Valley | Stesen Sentral、NU Sentral、单轨站、KTM Mid Valley 站台雨棚、Mid Valley Megamall 与 The Gardens。Mid Valley 为沿途地标，ERL 在此不停站。 [KL Sentral 开发方资料](https://www.klsentral.com.my/overview.aspx) · [Mid Valley 换乘图](https://midvalley.com.my/locate/by-train/) |
 | Bandar Tasik Selatan | Terminal Bersepadu Selatan 长途巴士总站、步行天桥、ERL／KTM／LRT 站区。 [ERL 换乘图](https://www.kliaekspres.com/media/uznlush5/erl_kv-integrated-transit-map_updated-0726.pdf) · [Railway Assets Corporation 站区资料](https://rac.gov.my/sites/default/files/2025-12/12.%20PRESS%20STATEMENT%20RAC-%20LACK%20OF%20BASIC%20FACILITIES%20%28THE%20STAR%29.pdf) |
-| Putrajaya & Cyberjaya | ERL 站、MRT 站及高架、停车楼、Putrajaya Sentral 巴士总站，以及按 OSM 标注区分的 Terminal A–D 设施。 [MRT Corp 站点](https://www.mymrt.com.my/projects/putrajaya-line/stations/putrajaya-sentral/) · [站区及邻近道路图](https://www.mymrt.com.my/wp-content/uploads/2019/05/MAKLUMAN-TERKINI-PELAN-PENGURUSAN-TRAFIK-UNTUK-PEMBINAAN-MRT-SSP-SEPANJANG-JALAN-KUALA-SELANGOR-DAN-JALAN-P7D_03Mei2019.pdf) |
+| Putrajaya & Cyberjaya | ERL 站、MRT 站及高架、停车楼、Putrajaya Sentral 巴士总站，以及按 OSM 标注区分的 Terminal A–D 设施。 [MRT Corp 站点](https://www.mymrt.com.my/projects/putrajaya-line/stations/putrajaya-sentral/) · [站区及邻近道路图](https://www.mymrt.com.my/wp-content/uploads/2019/05/MAKLUMAN-TERKINI-PELAN-PENGURUSAN-TRAFIK-UNTUK-PEMBINAAN-MRT-SSP-SEPANJANG-JALAN-KUALA-SELANGOR-DAN-JALAN-P7D_03Mei2019.pdf) · [PLANMalaysia 卫星底图，第 3.43 图](https://myplan.planmalaysia.gov.my/admin/uploads_publication/pdf_20240612103840_4.pdf) |
 | Salak Tinggi | ERL 车站、Park & Ride 多层停车场，以及北侧的 Air-Rail Complex 车厂。 [ERL 停车资料](https://www.kliaekspres.com/help-centre/) · [ERL 维护中心资料](https://www.kliaekspres.com/careers/technicians/) |
 | KLIA T1 | 主航站楼与模块化树形屋顶、卫星楼、东塔台、Sama-Sama 酒店及有盖天桥、Terminal Bunga Raya，以及部分跑道和停机坪。东塔台按 OSM 建筑分件的相对高度、轮廓和玻璃层拼合。 [航站楼建筑设计方](https://www.ajm.com.my/projects/airport/klia.html) · [Malaysia Airports 航站楼资料](https://airports.malaysiaairports.com.my/index.p/klia1/air-travel/facilities) · [酒店与天桥](https://www.samasamahotels.com/location-map/) · [马来西亚民航局机场资料](https://aip.caam.gov.my/aip/eAIP/2026-11-03/html/eAIP/WM-AD-2.WMKK-en-MS.html) |
 | KLIA T2 | 主航站楼、J 与 K／L 登机指廊、卫星楼、gateway@klia2、交通换乘区、停车楼和部分机坪。 [J 指廊轮廓](https://www.openstreetmap.org/way/1033454803) · [K／L 指廊轮廓](https://www.openstreetmap.org/way/1033454802) · [WCT 项目资料](https://www.wct.com.my/our_businesses/engineering_and_construction/buildings/details.aspx?p=2&pj=56) · [Gateway 交通资料](https://gatewayklia2.com.my/directory/floors.aspx?c=5&f=2) |
@@ -94,7 +96,7 @@ npm run preview
 
 ## 乘客观光
 
-在「驾驶模式」选择「乘客观光」。两项服务均可双向乘坐，并可选择服务停靠的任一发车站。自动司机通过常规牵引、制动和信号保护行车，到站后自动开关站台侧车门。观光可以用驾驶存档恢复。
+在「驾驶模式」选择「乘客观光」。两项服务均可双向乘坐，并可选择服务停靠的任一发车站。自动司机通过常规牵引、制动和信号保护行车，到站后自动开关站台侧车门。观光可以用驾驶存档恢复。观光时可在左下方选择正常、1.5×、2×、4×、8×。各倍率使用同样的固定物理步长。
 
 按 `V` 在驾驶室、前窗、沿线俯瞰、车外追踪和客厢间切换。客厢按 `C` 或点击座椅按钮，在左窗、过道和右窗之间切换。手动驾驶中也可切换至客厢观察。当前四节车组中有一节可进入的程序化客厢。
 
@@ -116,7 +118,7 @@ npm run preview
 
 ## 驾驶音效
 
-在驾驶菜单的设置中启用声音。驾驶时按 `H` 或点击屏幕控制区的鸣笛键。车门动作和运行制动会发声，驾驶室、客厢和车外视角采用不同的音量与滤波设置。鸣笛、车门和制动声通过 Web Audio 程序化合成。
+声音默认打开。浏览器在首次点击或按键后开始播放，可在驾驶菜单静音。驾驶时按 `H` 或点击屏幕控制区的鸣笛键。车门动作和运行制动会发声，驾驶室、客厢和车外视角采用不同的音量与滤波设置。鸣笛、车门和制动声通过 Web Audio 程序化合成。
 
 ## 昼夜与天气
 

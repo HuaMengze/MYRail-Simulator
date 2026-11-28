@@ -39,11 +39,12 @@ export class EmuModel implements TrainModel {
   readonly observation?: TrainModel['observation']
   readonly root = new T.Group()
   readonly cars: T.Group[] = []
+  readonly connections: T.Mesh[] = []
   private readonly doors: { mesh: T.Object3D; center: number; sign: number; side: number }[] = []
 
   constructor(service: ServiceId, withInterior = false) {
     if (withInterior) this.observation = { car: observationCar, seats: seatCameras }
-    const { carCount, carLength } = this.layout
+    const { carCount } = this.layout
     const box = new T.BoxGeometry()
     const wheel = new T.CylinderGeometry(0.38, 0.38, 0.145, 10)
     wheel.rotateZ(Math.PI / 2)
@@ -111,7 +112,7 @@ export class EmuModel implements TrainModel {
         add(car, glass, 0, 1.98, edge * 11.035, 1.74, 0.64, 0.07)
         for (const side of [-1, 1]) add(car, front ? frontLight : rearLight, side * 0.72, 1.32, edge * 11.08, 0.31, 0.16, 0.04)
       }
-      if (!rear) add(car, trim, 0, 1.49, carLength / 2 + 0.24, 1.74, 1.6, 0.5)
+      if (!rear) this.connections.push(add(this.root, trim, 0, 0, 0, 1.74, 1.6 * car.scale.y, 1))
       if (index === 1 || index === 2) {
         const arm = add(car, roof, 0, 3.85, 1.55, 0.11, 1.87, 0.11)
         arm.rotation.x = index === 1 ? 0.59 : -0.59

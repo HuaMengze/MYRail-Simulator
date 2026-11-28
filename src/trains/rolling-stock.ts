@@ -7,6 +7,7 @@ export interface VehicleSpec {
   readonly massKg: number
   readonly tractionN: number
   readonly powerW: number
+  readonly maximumSpeedKmh?: number
   readonly resistance: readonly [constantN: number, linear: number, quadratic: number]
   readonly serviceDeceleration: number
   readonly emergencyDeceleration: number
@@ -21,6 +22,7 @@ export const erlVehicle: VehicleSpec = {
   massKg: 186000,
   tractionN: 165000,
   powerW: 2900000,
+  maximumSpeedKmh: 140,
   resistance: [2850, 105, 9],
   serviceDeceleration: 1.035,
   emergencyDeceleration: 1.43,

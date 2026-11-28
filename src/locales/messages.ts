@@ -1,7 +1,8 @@
-export const locales = { en: 'English', 'zh-CN': '简体中文', 'zh-TW': '繁體中文', ms: 'Bahasa Melayu' }
+export const locales = { en: 'English', ms: 'Bahasa Melayu', 'zh-CN': '简体中文', 'zh-TW': '繁體中文' }
 export type Locale = keyof typeof locales
 
 const en = {
+  speedUnit: 'km/h',
   service: 'AIRPORT RAIL LINK', route: 'Route progress', compressed: 'Compressed route', distance: 'Distance to stop', limit: 'Speed limit',
   speed: 'Speedometer', next: 'Next stop', overspeed: 'Overspeed', elapsed: 'Run time', controls: 'Driving controls',
   power: 'Traction', brake: 'Service brake', doors: 'Passenger doors', coast: 'Coast', released: 'Released',
@@ -30,6 +31,7 @@ const en = {
 type Dictionary = Record<keyof typeof en, string>
 
 const cn: Dictionary = {
+  speedUnit: 'km/h',
   service:'机场铁路', route:'线路进度', compressed:'压缩线路', distance:'距停车标', limit:'当前限速',
   speed:'速度表', next:'下一站', overspeed:'超速', elapsed:'运行时间', controls:'驾驶控制',
   power:'牵引', brake:'常用制动', doors:'客室车门', coast:'惰行', released:'已缓解',
@@ -55,6 +57,7 @@ const cn: Dictionary = {
   viewport:'第一人称铁路驾驶画面',
 }
 const tw: Dictionary = {
+  speedUnit: 'km/h',
   service:'機場鐵路', route:'路線進度', compressed:'壓縮路線', distance:'距停車標', limit:'目前限速',
   speed:'速度表', next:'下一站', overspeed:'超速', elapsed:'行駛時間', controls:'駕駛控制',
   power:'牽引', brake:'常用煞車', doors:'客室車門', coast:'惰行', released:'已釋放',
@@ -80,6 +83,7 @@ const tw: Dictionary = {
   viewport:'第一人稱鐵路駕駛畫面',
 }
 const ms: Dictionary = {
+  speedUnit: 'km/j',
   service:'REL LAPANGAN TERBANG', route:'Kemajuan laluan', compressed:'Laluan dipendekkan', distance:'Baki ke hentian', limit:'Had laju',
   speed:'Meter laju', next:'Stesen seterusnya', overspeed:'Melebihi had', elapsed:'Masa perjalanan', controls:'Kawalan pemanduan',
   power:'Daya tarikan', brake:'Brek servis', doors:'Pintu penumpang', coast:'Luncur', released:'Dilepaskan',

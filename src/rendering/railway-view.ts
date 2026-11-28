@@ -15,6 +15,7 @@ import type { EnvironmentFrame } from '../environment/weather'
 import type { ListeningPosition } from '../audio/sound'
 import { defaultQuality, qualityPresets, renderRatio } from './quality'
 import type { Quality } from './quality'
+import { TrainPlacement } from './train-placement'
 import { CabDesk } from './cab-desk'
 import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
@@ -85,7 +86,7 @@ export class RailwayView {
   private camera = new T.PerspectiveCamera(56, 1, 0.14, 1550)
   private rig = new T.Group()
   private cab = new T.Group()
-  private desk = new CabDesk()
+  private desk: CabDesk
   private renderer: T.WebGLRenderer
   private observer: ResizeObserver
   private atmosphere: Atmosphere
@@ -109,9 +110,11 @@ export class RailwayView {
   private playerTrain: TrainModel
   private doorAmount = 0
   private lastDraw = 0
+  private trainPlacement = new TrainPlacement()
 
-  constructor(private host: HTMLElement, private route: Route, private corridor: ScenerySource, models: FleetModels, quality = defaultQuality) {
+  constructor(private host: HTMLElement, private route: Route, private corridor: ScenerySource, models: FleetModels, quality = defaultQuality, speedUnit = 'km/h') {
     this.quality = quality
+    this.desk = new CabDesk(route.designSpeed, speedUnit)
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.renderer.toneMapping = T.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.14
@@ -164,11 +167,15 @@ export class RailwayView {
   }
 
   private terrainAt(reference: number, x: number, z: number) {
-    const s = this.corridor.position(this.route, reference)
+    const estimate = this.corridor.position(this.route, reference)
+    const anchor = this.frame(estimate)
+    const along = (x - anchor.x) * anchor.nz - (z - anchor.z) * anchor.nx
+    const s = estimate + T.MathUtils.clamp(along, -95, 95)
     const center = this.frame(s)
+    const lateral = (x - center.x) * center.nx + (z - center.z) * center.nz
     const gap = Math.hypot(x - center.x, z - center.z)
     const covered = this.route.structures.some(([start, end, kind]) => kind === 'tunnel' && s >= start && s < end)
-    return { ground: center.y + this.groundOffset(s, gap, x, z), rail: center.y, gap, covered }
+    return { ground: center.y + this.groundOffset(s, lateral, x, z), rail: center.y, gap, covered }
   }
 
   private updateChunks(position: number) {
@@ -577,6 +584,8 @@ export class RailwayView {
     this.cab.add(this.desk.root, this.wiper)
   }
 
+  setSpeedUnit(unit: string) { this.desk.setUnit(unit) }
+
   setQuality(quality: Quality) {
     if (quality === this.quality) return
     this.quality = quality
@@ -695,17 +704,8 @@ export class RailwayView {
   }
 
   private placeTrain(model: TrainModel, train: { front: number; direction: 1 | -1 }, siding: Siding | null) {
-    const { carLength, carPitch } = model.layout
     const offset = (s: number) => train.direction === -1 ? oppositeTrack : siding ? sidingOffsetAt(siding, s) : 0
-    for (const [index, car] of model.cars.entries()) {
-      const distance = train.front - train.direction * (carLength / 2 + index * carPitch)
-      const center = this.track(distance, offset(distance), 0.13)
-      const back = this.track(distance - train.direction * 7.6, offset(distance - train.direction * 7.6), 0.13)
-      const front = this.track(distance + train.direction * 7.6, offset(distance + train.direction * 7.6), 0.13)
-      car.position.copy(center)
-      car.rotation.y = Math.atan2(back.x - front.x, back.z - front.z)
-      car.rotation.x = Math.atan2(front.y - back.y, Math.hypot(front.x - back.x, front.z - back.z))
-    }
+    this.trainPlacement.place(model, train.front, train.direction, s => this.track(s, offset(s), 0.13))
   }
 
   draw(state: Snapshot, environment: EnvironmentFrame) {

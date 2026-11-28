@@ -1,4 +1,4 @@
-import type { Group } from 'three'
+import type { Group, Object3D } from 'three'
 import type { ConsistLayout } from './consist'
 
 export const seatViews = ['leftSeat', 'aisleSeat', 'rightSeat'] as const
@@ -9,6 +9,7 @@ export interface TrainModel {
   readonly root: Group
   readonly cars: readonly Group[]
   readonly layout: ConsistLayout
+  readonly connections?: readonly Object3D[]
   readonly observation?: { readonly car: number; readonly seats: SeatCameras }
   animateDoors(amount: number): void
 }

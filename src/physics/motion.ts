@@ -25,9 +25,12 @@ export function serviceStoppingDistance(vehicle: VehicleSpec, speed: number, acc
 export function integrateMotion(vehicle: VehicleSpec, input: MotionInput, dt: number) {
   const { speed, acceleration, throttle, brake, emergency, intervention, grade } = input
   const { massKg, tractionN, powerW, serviceDeceleration, emergencyDeceleration, comfortJerk, emergencyJerk } = vehicle
-  const traction = Math.min(tractionN, powerW / Math.max(1, speed)) * throttle / powerNotches
+  const resistanceAndSlope = runningResistance(vehicle, speed) / massKg + 9.81 * grade
+  const speedGovernor = vehicle.maximumSpeedKmh === undefined ? Infinity : Math.max(-.8, (vehicle.maximumSpeedKmh / 3.6 - speed) * .7)
+  const requestedTraction = Math.min(tractionN, powerW / Math.max(1, speed)) * throttle / powerNotches
+  const traction = Math.min(requestedTraction, Math.max(0, (speedGovernor + resistanceAndSlope) * massKg))
   const braking = emergency ? emergencyDeceleration : serviceDeceleration * (intervention ? 1 : brake / brakeNotches)
-  const target = (traction - runningResistance(vehicle, speed)) / massKg - 9.81 * grade - braking
+  const target = Math.min(traction / massKg - resistanceAndSlope - braking, speedGovernor)
   const maxChange = (emergency ? emergencyJerk : comfortJerk) * dt
   const change = Math.max(-maxChange, Math.min(maxChange, target - acceleration))
   const nextAcceleration = acceleration + change

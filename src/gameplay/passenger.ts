@@ -1,6 +1,13 @@
 import type { TrainSimulation } from '../engine/simulation'
 import { serviceStoppingDistance } from '../physics/motion'
 
+export const rideSpeeds = [1, 1.5, 2, 4, 8] as const
+export type RideSpeed = typeof rideSpeeds[number]
+
+export function parseRideSpeed(value: string | null): RideSpeed {
+  return rideSpeeds.find(rate => String(rate) === value) ?? 1
+}
+
 function setNotches(train: TrainSimulation, power: number, brake: number) {
   let { throttle, brake: applied } = train.state
   while (throttle > power) { train.apply('powerDown'); throttle-- }

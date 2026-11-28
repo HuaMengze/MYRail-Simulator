@@ -1,9 +1,10 @@
 import type { Vector3 } from 'three'
-import type { RailRoute, Station } from '../routes/model'
+import type { RailRoute, Station, TrackStructure } from '../routes/model'
 import type { Point } from './road-surface'
 
 type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number }
 type Plane = (point: Point) => number
+type Section = Bounds & { bottom: number; top: number; planes: Plane[] }
 
 const platformEdges = { left: -8.65, right: 10.75 }
 const trackEdges = { left: -2.6, right: 6.6 }
@@ -71,9 +72,14 @@ function subtract(polygon: Point[], sides: Plane[]) {
 }
 
 export class StationClearance {
-  private sections: Array<Bounds & { bottom: number; top: number; planes: Plane[] }> = []
+  private sections: Section[] = []
+  private surfaceSections: Section[] = []
 
-  constructor(route: RailRoute, track: (s: number) => Vector3) {
+  constructor(route: RailRoute, track: (s: number) => Vector3, structures: readonly TrackStructure[] = route.structures) {
+    const protectedSpans: Array<[number, number]> = []
+    const sentral = route.stations.find(station => station.id === 'sentral')
+    const bandar = route.stations.find(station => station.id === 'bandar')
+    if (sentral && bandar) protectedSpans.push([Math.min(sentral.position, bandar.position) - 40, Math.max(sentral.position, bandar.position) + 40])
     for (const station of route.stations) {
       const from = station.position - station.platformLength / 2 - 3
       const to = station.position + station.platformLength / 2 + 3
@@ -81,23 +87,36 @@ export class StationClearance {
       this.addSections(track, from - 160, from, trackEdges)
       this.addSections(track, from, to, platformEdges)
       this.addSections(track, to, to + 160, trackEdges)
-    }
-    for (const [from, to, type] of route.structures) {
-      if (type === 'tunnel' && route.stations.some(station => from <= station.position + 750 && to >= station.position - 750)) {
-        this.addSections(track, from - 30, to + 30, trackEdges)
+      if (station.id === 'putrajaya') {
+        protectedSpans.push([from - 650, to + 650])
       }
+    }
+    for (const [from, to, type] of structures) {
+      if (type !== 'tunnel') continue
+      this.addSections(track, from - 30, to + 30, trackEdges)
+      protectedSpans.push([from - 30, to + 30])
+    }
+    const merged: Array<[number, number]> = []
+    for (const [from, to] of protectedSpans.sort((a, b) => a[0] - b[0])) {
+      const previous = merged.at(-1)
+      if (previous && from <= previous[1]) previous[1] = Math.max(previous[1], to)
+      else merged.push([from, to])
+    }
+    for (const [from, to] of merged) {
+      this.addSections(track, from, to, trackEdges, this.surfaceSections, -.18, 7.09)
     }
   }
 
-  private addSections(track: (s: number) => Vector3, from: number, to: number, { left, right }: typeof platformEdges) {
+  private addSections(track: (s: number) => Vector3, from: number, to: number, { left, right }: typeof platformEdges,
+    sections = this.sections, bottomOffset = -.75, topOffset = roofClearance) {
     for (let s = from; s < to; s += step) {
       const a = track(s), b = track(Math.min(s + step, to))
       const dx = b.x - a.x, dz = b.z - a.z
       const len = Math.hypot(dx, dz)
       if (len < epsilon) continue
       const ux = dx / len, uz = dz / len
-      const bottom = Math.min(a.y, b.y) - .75
-      const top = Math.max(a.y, b.y) + roofClearance
+      const bottom = Math.min(a.y, b.y) + bottomOffset
+      const top = Math.max(a.y, b.y) + topOffset
       const forward = (p: Point) => (p[0] - a.x) * ux + (p[2] - a.z) * uz
       const lateral = (p: Point) => (p[2] - a.z) * ux - (p[0] - a.x) * uz
       const planes: Plane[] = [
@@ -109,7 +128,7 @@ export class StationClearance {
       for (const x of [left, right]) {
         for (const z of [-seam, len + seam]) corners.push([a.x + z * ux - x * uz, 0, a.z + z * uz + x * ux])
       }
-      this.sections.push({ ...bounds(corners), bottom, top, planes })
+      sections.push({ ...bounds(corners), bottom, top, planes })
     }
   }
 
@@ -121,11 +140,21 @@ export class StationClearance {
       && section.planes.every(plane => plane(point) >= -margin))
   }
 
-  forFootprint(ring: number[]) {
+  forFootprint(ring: number[]) { return this.forGeometry(ring, this.sections) }
+
+  forMappedSurface(points: number[], width = 0, stride = 2) {
+    return this.forGeometry(points, this.surfaceSections, width / 2 + 1, stride)
+  }
+
+  private forGeometry(ring: number[], volumes: Section[], padding = 0, stride = 2) {
     const points: Point[] = []
-    for (let i = 0; i < ring.length; i += 2) points.push([ring[i], 0, ring[i + 1]])
+    for (let i = 0; i < ring.length; i += stride) points.push([ring[i], 0, ring[i + 1]])
     const extent = bounds(points)
-    const sections = this.sections.filter(section => overlap(extent, section))
+    extent.minX -= padding
+    extent.maxX += padding
+    extent.minZ -= padding
+    extent.maxZ += padding
+    const sections = volumes.filter(section => overlap(extent, section))
     if (!sections.length) return
     return (triangle: [Point, Point, Point]) => {
       const footprint = bounds(triangle)

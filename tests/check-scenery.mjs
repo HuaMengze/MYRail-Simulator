@@ -4,15 +4,16 @@ import { Group, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak
+let railway, geography, mesh, surface, clearance, salak, tunnel
 try {
-  [railway, geography, mesh, surface, clearance, salak] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
     vite.ssrLoadModule('/src/rendering/road-surface.ts'),
     vite.ssrLoadModule('/src/rendering/station-clearance.ts'),
     vite.ssrLoadModule('/src/rendering/salak-platform.ts'),
+    vite.ssrLoadModule('/src/rendering/tunnel-shell.ts'),
   ])
 } finally {
   await vite.close()
@@ -22,6 +23,7 @@ const { Corridor } = geography
 const { makeMappedScenery } = mesh
 const { roadOffsets, roadApproachLift } = surface
 const { StationClearance, stationShoulder } = clearance
+const { renderedStructures, makeTunnelShell } = tunnel
 
 {
   const station = new Group(), signs = []
@@ -92,7 +94,7 @@ const joinSamples = []
 for (const start of [0, 546]) {
   const group = new Group()
   makeMappedScenery(group, isolated.region(routes.airport, start, start + 546),
-    (_reference, x) => ({ ground: 0, rail: 1, gap: Math.abs(x - 590), covered: false }),
+    (_reference, x) => ({ ground: 0, rail: 1, gap: Math.abs(x - 590), covered: true }),
     () => {}, () => ({ x: 0, z: 0 }))
   const endHeights = deckEndY(group)
   assert(endHeights.some(y => Math.abs(y - 8.9) < 0.001), 'Raised ramp and overpass surfaces must join across chunks')
@@ -101,6 +103,42 @@ for (const start of [0, 546]) {
   group.children[0].material.dispose()
 }
 assert.equal(joinSamples[0], joinSamples[1], 'Guardrails must join across the chunk boundary')
+
+{
+  const route = routes.airport
+  const piece = (from, to, portalStart, portalEnd) => {
+    const group = new Group()
+    makeTunnelShell(group, route, (s, x, y) => new Vector3(-x + s * s / 400, y + s / 12, s), from, to, portalStart, portalEnd)
+    return group
+  }
+  const first = piece(25, 50, true, false), second = piece(50, 76, false, true)
+  const p = first.children[0].geometry.getAttribute('position').array
+  const q = second.children[0].geometry.getAttribute('position').array
+  assert.deepEqual(p.slice(-18), q.slice(0, 18), 'Curved tunnel lining seals exactly across chunks')
+  const rim = first.children[1].geometry.getAttribute('position')
+  assert.equal(rim.count, 18, 'Portal is two sideposts and a top beam')
+  assert(Array.from({ length: rim.count }, (_, i) => rim.getX(i) < -7 || rim.getX(i) > 7
+    || rim.getY(i) - 25 / 12 >= 7.11).every(Boolean), 'Portal stays open over both tracks')
+}
+
+for (const route of Object.values(routes)) {
+  const structures = renderedStructures(route)
+  const joins = route.structures.filter(([from, to, type]) => type === 'bridge' && structures.some(([a, b, kind]) => kind === 'tunnel' && a < from && to < b))
+  assert(joins.length, 'Airport bore should enclose the overlapping short bridge')
+  for (const join of joins) assert(!structures.includes(join))
+  const envelope = new StationClearance(route, s => new Vector3(0, 0, s), structures)
+  const points = [
+    ...joins.map(([from, to]) => (from + to) / 2),
+    route.stations.find(station => station.id === 'putrajaya').position + 400,
+    (route.stations.find(station => station.id === 'sentral').position + route.stations.find(station => station.id === 'bandar').position) / 2,
+  ]
+  for (const s of points) {
+    const clip = envelope.forMappedSurface([-15, s - 1, 15, s + 1])
+    const crossing = y => [[-1, y, s - 1], [1, y, s - 1], [0, y, s + 1]]
+    assert.equal(clip(crossing(4.6)).length, 0, 'Remove low mapped crossings in the running envelope')
+    for (const y of [-.6, 7.4]) assert.deepEqual(clip(crossing(y)), [crossing(y)], 'Preserve foundations and overhead decks')
+  }
+}
 
 {
   const route = routes.airport
@@ -124,10 +162,11 @@ assert.equal(joinSamples[0], joinSamples[1], 'Guardrails must join across the ch
 
 let rendered = 0, clearedStations = 0, clippedVertices = 0
 for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
+  const structures = renderedStructures(route)
   const envelope = new StationClearance(route, s => {
     const { x, z } = route.point(s)
     return new Vector3(x, route.elevation(s) + model.railDatum(route, s), z)
-  })
+  }, structures)
   for (const station of route.stations) {
     const p = route.point(station.position)
     assert(envelope.contains([p.x, route.elevation(station.position) + model.railDatum(route, station.position) + 2, p.z]), station.name + ' was not covered by the clearance')
@@ -144,7 +183,7 @@ for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
       const rail = route.elevation(position) + model.railDatum(route, position)
       const track = route.point(position)
       const gap = Math.hypot(track.x - x, track.z - z)
-      const covered = route.structures.some(([a, b, kind]) => kind === 'tunnel' && position >= a && position < b)
+      const covered = structures.some(([a, b, kind]) => kind === 'tunnel' && position >= a && position < b)
       return { ground: model.groundElevation(x, z), rail, gap, covered }
     }, () => {}, reference => route.point(model.position(route, reference)), envelope)
     const buildingMesh = group.getObjectByName('Mapped buildings')

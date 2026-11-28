@@ -166,7 +166,8 @@ export function App() {
   const punctuality = state.timetable?.punctuality ?? null
   const runScore = drivingScore === null ? null : Math.round(punctuality === null ? drivingScore : drivingScore * 0.75 + punctuality * 0.25)
   const ended = state.phase === 'complete' || state.phase === 'overrun'
-  const underground = route.structures.some(([from, to, kind]) => kind === 'tunnel' && state.position >= from && state.position < to)
+  const underground = viewRef.current?.inTunnel(state.position)
+    ?? route.structures.some(([from, to, kind]) => kind === 'tunnel' && state.position >= from && state.position < to)
   const hint = state.signalPassed ? signal.signalFailed
     : feedback === 'waitSchedule' || (state.timetable && state.timetable.waitRemaining > 0 && state.phase === 'ready') ? schedule.waitSchedule
     : feedback === 'waitDwell' ? line.waitDwell

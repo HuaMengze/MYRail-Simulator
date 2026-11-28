@@ -1,0 +1,80 @@
+import * as T from 'three'
+import type { RailRoute, TrackStructure } from '../routes/model'
+import { stationShoulder } from './station-clearance'
+
+export function renderedStructures(route: RailRoute): TrackStructure[] {
+  const tunnels: TrackStructure[] = []
+  for (const [from, to, kind] of route.structures) {
+    if (kind !== 'tunnel') continue
+    const previous = tunnels.at(-1)
+    // Short map gaps inside an otherwise continuous bore leave terrain and bridge
+    // geometry visible through the lining. The route data itself stays intact.
+    if (previous && from - previous[1] <= 24) {
+      tunnels[tunnels.length - 1] = [previous[0], Math.max(previous[1], to), kind]
+    } else tunnels.push([from, to, kind])
+  }
+  const bridges = route.structures.filter(([from, to, kind]) =>
+    kind === 'bridge' && !tunnels.some(([start, end]) => start <= from && to <= end))
+  return [...tunnels, ...bridges].sort((a, b) => a[0] - b[0])
+}
+
+type Track = (position: number, lateral: number, height: number) => T.Vector3
+
+export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, from: number, to: number, portalStart: boolean, portalEnd: boolean) {
+  const positions: number[] = [], indices: number[] = []
+  const color: number[] = []
+  const topColor = new T.Color('#384149'), wallColor = new T.Color('#424c53')
+  const divisions = Math.max(1, Math.ceil((to - from) / 4))
+  const pairCount = 3
+  const rows = divisions + 1
+  for (let row = 0; row < rows; row++) {
+    const position = T.MathUtils.lerp(from, to, row / divisions)
+    const left = -7.19 - 1.7 * stationShoulder(route, position)
+    const right = 10.185
+    const profile = [
+      [left, -.78], [left, 7.12],
+      [left, 7.12], [right, 7.12],
+      [right, 7.12], [right, -.78],
+    ]
+    for (const [i, [x, y]] of profile.entries()) {
+      const point = track(position, x, y)
+      positions.push(point.x, point.y, point.z)
+      const tint = i === 2 || i === 3 ? topColor : wallColor
+      color.push(tint.r, tint.g, tint.b)
+    }
+    if (row > 0) for (let side = 0; side < pairCount; side++) {
+      const b = 2 * (row * pairCount + side), a = b - pairCount * 2
+      indices.push(a, a + 1, b, a + 1, b + 1, b)
+    }
+  }
+  const shell = new T.BufferGeometry()
+  shell.setIndex(indices)
+  shell.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  shell.setAttribute('color', new T.Float32BufferAttribute(color, 3))
+  const lining = new T.Mesh(shell, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }))
+  lining.name = 'tunnel lining'
+  group.add(lining)
+
+  const portalVertices: number[] = []
+  const addPortal = (s: number) => {
+    const left = -7.19 - 1.7 * stationShoulder(route, s)
+    const right = 10.185
+    const frame = [
+      [[left -.48, -.78], [left, -.78], [left, 7.12], [left -.48, 7.12]],
+      [[left -.48, 7.12], [right + .48, 7.12], [right + .48, 7.55], [left -.48, 7.55]],
+      [[right, -.78], [right + .48, -.78], [right + .48, 7.12], [right, 7.12]],
+    ]
+    for (const [a, b, c, d] of frame) for (const [x, y] of [a, b, c, a, c, d]) {
+      const point = track(s, x, y)
+      portalVertices.push(point.x, point.y, point.z)
+    }
+  }
+  if (portalStart) addPortal(from)
+  if (portalEnd) addPortal(to)
+  if (portalVertices.length) {
+    const portal = new T.BufferGeometry()
+    portal.setAttribute('position', new T.Float32BufferAttribute(portalVertices, 3))
+    portal.computeVertexNormals()
+    group.add(new T.Mesh(portal, new T.MeshStandardMaterial({ color: '#858883', side: T.DoubleSide, roughness: .8 })))
+  }
+}

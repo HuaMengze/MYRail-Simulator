@@ -257,7 +257,7 @@ function bridgeClearance(row: Path, height: Height, cache: Map<Path, number>) {
       const t = p / n
       const h = height(vertices[i + 2] * (1 - t) + vertices[i + 5] * t, vertices[i] * (1 - t) + vertices[i + 3] * t,
         vertices[i + 1] * (1 - t) + vertices[i + 4] * t)
-      if (h.gap < 8 && !h.covered) floor = Math.max(floor, h.rail + 7.9)
+      if (h.gap < 8 + row[3] / 2) floor = Math.max(floor, h.rail + 7.9)
     }
   }
   cache.set(row, floor)
@@ -464,7 +464,10 @@ export function makeMappedScenery(group: T.Group, region: Region, height: Height
     buildings.clip = stationClearance?.forFootprint(row[8])
     makeBuilding(buildings, row, height, clearLabel, track)
   }
-  for (const area of region.areas) makeArea(groundFeatures, waterFeatures, area, height)
+  for (const area of region.areas) {
+    groundFeatures.clip = waterFeatures.clip = stationClearance?.forMappedSurface(area[4])
+    makeArea(groundFeatures, waterFeatures, area, height)
+  }
   const clearance = new Map<Path, number>()
   const cachedLevels = new Map<Building, readonly [number, number]>()
   const levels = (row: Building) => {
@@ -472,7 +475,11 @@ export function makeMappedScenery(group: T.Group, region: Region, height: Height
     if (!level) { level = buildingLevel(row, height); cachedLevels.set(row, level) }
     return level
   }
-  for (const path of region.paths) makePath(groundFeatures, waterFeatures, path, height, region, clearance, levels)
+  for (const path of region.paths) {
+    groundFeatures.clip = waterFeatures.clip = stationClearance?.forMappedSurface(path[5], path[3], 3)
+    makePath(groundFeatures, waterFeatures, path, height, region, clearance, levels)
+  }
+  groundFeatures.clip = undefined
   placeCoaches(groundFeatures, region, height)
   placeAircraft(groundFeatures, region, height)
   if (buildings.add(group)) group.children.at(-1)!.name = 'Mapped buildings'

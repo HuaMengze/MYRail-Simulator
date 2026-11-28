@@ -1,5 +1,11 @@
 # MYRail Simulator 更新记录
 
+## Alpha 26 · 轨道净空与侧线识别
+
+- 修整 KLIA T1 至 T2 的双向隧道。连续的衬砌贴合轨道曲线和坡度，跨场景分块无缝接合，补齐隔断隧道的短地图标注间隙。
+- 检查 Putrajaya & Cyberjaya 双向出站及 KL Sentral 至 Bandar Tasik Selatan 的净空。抬高净空不足的地图高架桥面，并裁切伸入运行空间的道路、连廊和其他地图表面。
+- KL Sentral 机场方向约 3.4 公里处的前车停在侧线，整列车清空限界后主线放行。侧线增加道砟和标牌，便于从驾驶室辨认。
+
 ## Alpha 25 · ERL 实车涂装与 Salak Tinggi 波浪棚
 
 - 参考长客 Equator 实车照片更新 Transit 和 Ekspres 外观。两种服务均使用白色车身、粉色细条及深色窗带，字标移到首尾车侧窗上方。

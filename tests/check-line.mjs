@@ -481,6 +481,12 @@ for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
         assert.equal(state.turnout, 'main')
         assert(ahead.front < first.siding.end)
         assert(sidingOffsetAt(first.siding, ahead.front - trainLength) < -5.0)
+        if (route.direction === 'airport' && route.stations[origin].id === 'sentral') {
+          assert(ahead.front > 3300 && ahead.front < 3500, 'Locate the parked train on the first siding')
+          assert.equal(sidingOffsetAt(first.siding, ahead.front), -6.7)
+          assert.equal(sidingOffsetAt(first.siding, ahead.front - trainLength), -6.7)
+          assert.deepEqual(flow.snapshot(ahead.front).blocked, [], 'A player alongside the parked train has a clear main route')
+        }
         finished = true
         break
       }

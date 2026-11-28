@@ -1,6 +1,6 @@
 # MYRail Simulator 开发记录
 
-## 当前里程碑 · Alpha 25
+## 当前里程碑 · Alpha 26
 
 KLIA Transit 与常规 KLIA Ekspres 均有机场方向和市区方向。两条服务有独立的 OpenStreetMap 线路关系、发车站与停站表，沿线场景共用同一地理坐标系。Ekspres 的三座通过站保留在轨道与线路图中，开门、广播、停站倒计时和成绩沿实际停站表推进。
 

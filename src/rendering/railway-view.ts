@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { RailRoute as Route, Station } from '../routes/model'
+import type { RailRoute as Route, Station, TrackStructure } from '../routes/model'
 import type { Snapshot } from '../engine/simulation'
 import { aspectAt } from '../signalling/blocks'
 import type { SignalAspect } from '../signalling/blocks'
@@ -21,6 +21,7 @@ import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
 import { passengerDisplayFor } from '../gameplay/passenger-display'
 import { makeSalakPlatforms } from './salak-platform'
+import { makeTunnelShell, renderedStructures } from './tunnel-shell'
 
 const cameraModes = ['cab', 'window', 'overview', 'chase', 'passenger'] as const
 export type CameraMode = typeof cameraModes[number]
@@ -93,6 +94,7 @@ export class RailwayView {
   private observer: ResizeObserver
   private atmosphere: Atmosphere
   private stationClearance: StationClearance
+  private structures: readonly TrackStructure[]
   private wiper = new T.Group()
   private wetness = 0
   private chunkSurfaces = new WeakMap<T.Group, T.MeshStandardMaterial[]>()
@@ -126,7 +128,8 @@ export class RailwayView {
     host.append(this.renderer.domElement)
     this.atmosphere = new Atmosphere(this.scene, this.rig, this.cab)
     this.applyQuality()
-    this.stationClearance = new StationClearance(route, s => this.track(s))
+    this.structures = renderedStructures(route)
+    this.stationClearance = new StationClearance(route, s => this.track(s), this.structures)
     this.fleet = { preceding: models.preceding, opposing: models.opposing }
     this.playerTrain = models.player
     const observation = this.playerTrain.observation
@@ -166,7 +169,7 @@ export class RailwayView {
     const ground = this.corridor.groundElevation(worldX ?? center.x + center.nx * x, worldZ ?? center.z + center.nz * x)
     const world = Math.max(-38, Math.min(60, ground - center.y))
     const roughness = 0.36 * Math.sin(s * 0.038 + x * 0.041) + 0.21 * Math.cos(x * 0.093 - s * 0.028)
-    const span = this.route.structures.find(([start, end, kind]) => kind === 'bridge' && s >= start && s <= end)
+    const span = this.structures.find(([start, end, kind]) => kind === 'bridge' && s >= start && s <= end)
     const lower = span ? Math.min(6.5, Math.min(s - span[0], span[1] - s) * 0.25) : 0
     const grade = -0.60 + outside * (world + roughness) - lower * (1 - outside)
     const across = Math.max(0, Math.min(1, (14 - Math.abs(x)) / 4.5))
@@ -181,7 +184,7 @@ export class RailwayView {
     const center = this.frame(s)
     const lateral = (x - center.x) * center.nx + (z - center.z) * center.nz
     const gap = Math.hypot(x - center.x, z - center.z)
-    const covered = this.route.structures.some(([start, end, kind]) => kind === 'tunnel' && s >= start && s < end)
+    const covered = this.inTunnel(s)
     return { ground: center.y + this.groundOffset(s, lateral, x, z), rail: center.y, gap, covered }
   }
 
@@ -235,11 +238,12 @@ export class RailwayView {
   private makeSiding(group: T.Group, start: number, end: number) {
     const siding = this.siding
     if (!siding || siding.end < start || siding.from >= end) return
-    const rails: Placement[] = [], ties: Placement[] = [], contact: Placement[] = []
+    const rails: Placement[] = [], ties: Placement[] = [], contact: Placement[] = [], ballast: Placement[] = []
     const offset = (s: number) => sidingOffsetAt(siding, s)
     const first = Math.max(0, Math.ceil((start - siding.from) / 2.7))
     for (let s = siding.from + first * 2.7; s < Math.min(end, siding.end); s += 2.7) {
       const next = Math.min(s + 2.7, siding.end)
+      if (offset(s) < -2.6) ballast.push(segment(this.track(s, offset(s), -.30), this.track(next, offset(next), -.30), 2.47, .37))
       for (const g of [-0.75, 0.75]) rails.push(segment(this.track(s, offset(s) + g, 0.055), this.track(next, offset(next) + g, 0.055), 0.069, 0.13))
       if (s >= siding.from + 74) contact.push(segment(this.track(s, offset(s), 5.73), this.track(next, offset(next), 5.73), 0.021, 0.021))
     }
@@ -249,6 +253,7 @@ export class RailwayView {
       ties.push(placement(p.x, p.y, p.z, 2.15, 0.15, 0.25, this.signHeading(s)))
     }
     batch(group, box, tagWetSurface(material('#8e9996', 0.38), .16, .14), rails)
+    if (ballast.length) batch(group, box, material('#5c564a'), ballast)
     batch(group, box, material('#777367'), ties)
     batch(group, box, material('#404b41'), contact)
     if (siding.from >= start && siding.from < end) {
@@ -266,6 +271,12 @@ export class RailwayView {
     if (siding.end >= start && siding.end < end) {
       const p = this.track(siding.end, offset(siding.end), 0.57)
       addBox(group, material('#7e4840'), p.x, p.y, p.z, 2.43, 1.03, 0.48).rotation.y = this.signHeading(siding.end)
+      const marker = new T.Group()
+      marker.position.copy(this.track(siding.end, offset(siding.end) - 1.54))
+      marker.rotation.y = this.signHeading(siding.end)
+      addBox(marker, material('#6e7167'), 0, .73, 0, .08, 1.47, .09)
+      this.sign(marker, 'SIDING', 0, 1.51, 0, 1.12, .33, '#465255', '#fff2d2')
+      group.add(marker)
     }
   }
 
@@ -298,7 +309,7 @@ export class RailwayView {
 
   private makeTerrain(group: T.Group, start: number, end: number, region: Region) {
     const coords: number[] = [], colors: number[] = [], indices: number[] = []
-    const offsets = [-850,-620,-450,-360,-250,-180,-128,-96,-72,-54,-40,-30,-24,-18,-13,-9,-5,0,5,9,13,18,24,30,40,54,72,96,128,180,250,360,450,620,850]
+    const offsets = [-850,-620,-450,-360,-250,-180,-128,-96,-72,-54,-40,-30,-24,-18,-13,-9,-7,-5,0,5,7,9,13,18,24,30,40,54,72,96,128,180,250,360,450,620,850]
     for (let s = start, row = 0; s <= end; s += 7, row++) {
       for (const [column, offset] of offsets.entries()) {
         const point = this.track(s, offset, this.groundOffset(s, offset))
@@ -312,7 +323,7 @@ export class RailwayView {
         if (cover === 'forest') color.multiplyScalar(0.8)
         if (cover === 'field') color.setHSL(0.205 + variation * 0.04, 0.39, 0.19 + variation * 0.075)
         if (Math.abs(offset) < 7) color.setHSL(0.135, 0.19, 0.17 + variation * 0.07)
-        if (this.route.structures.some(([from, to, kind]) => kind === 'tunnel' && s >= from && s < to)) color.setHSL(0.11, 0.11, 0.13 + variation * 0.03)
+        if (this.inTunnel(s)) color.setHSL(0.11, 0.11, 0.13 + variation * 0.03)
         colors.push(color.r, color.g, color.b)
         if (column > 0 && row > 0) {
           const a = row * offsets.length + column
@@ -396,7 +407,7 @@ export class RailwayView {
     const shades = ['#38572b', '#4c6830', '#657a34', '#788a3b', '#496e46', '#274f36'].map(color => new T.Color(color))
     for (let s = start; s < end; s += 4.1) {
       const land = this.route.landscape(s)
-      if (this.route.structures.some(([from, to, kind]) => kind === 'tunnel' && s >= from - 5 && s < to + 5)) continue
+      if (this.inTunnel(s, 5)) continue
       if ((land === 'city' && random() < 0.66) || (land === 'airport' && random() < 0.54)) continue
       for (const side of [-1, 1]) {
         const depth = 9 + random() * 62
@@ -447,21 +458,19 @@ export class RailwayView {
   }
 
   private makeStructures(group: T.Group, start: number, end: number) {
-    const tunnelWalls: Placement[] = [], bridgeDeck: Placement[] = [], pillars: Placement[] = []
+    const bridgeDeck: Placement[] = [], pillars: Placement[] = []
     const tunnelLamps: Placement[] = [], walkways: Placement[] = [], seams: Placement[] = []
-    for (const [a, b, kind] of this.route.structures) {
+    for (const [a, b, kind] of this.structures) {
       if (b <= start || a >= end) continue
+      if (kind === 'tunnel') {
+        makeTunnelShell(group, this.route, (s, x, y) => this.track(s, x, y), Math.max(start, a), Math.min(end, b), a >= start, b <= end)
+      }
       for (let s = Math.max(start, a); s < Math.min(end, b); s += 5) {
         const next = Math.min(s + 5, end, b)
         const fromShoulder = stationShoulder(this.route, s)
         const toShoulder = stationShoulder(this.route, next)
         const average = (fromShoulder + toShoulder) / 2
         if (kind === 'tunnel') {
-          const leftFrom = -7.45 - 1.7 * fromShoulder
-          const leftTo = -7.45 - 1.7 * toShoulder
-          tunnelWalls.push(segment(this.track(s, 1.5 - .85 * fromShoulder, 7.44), this.track(next, 1.5 - .85 * toShoulder, 7.44), 18.5 + 1.7 * average, 0.64))
-          tunnelWalls.push(segment(this.track(s, leftFrom, 3.21), this.track(next, leftTo, 3.21), 0.53, 7.91))
-          tunnelWalls.push(segment(this.track(s, 10.45, 3.21), this.track(next, 10.45, 3.21), 0.53, 7.91))
           if (!average) walkways.push(segment(this.track(s, -6.78, -0.02), this.track(next, -6.78, -0.02), 0.99, 0.29))
           walkways.push(segment(this.track(s, 9.51, -0.02), this.track(next, 9.51, -0.02), 0.99, 0.29))
         } else {
@@ -487,8 +496,7 @@ export class RailwayView {
         } else if (s >= a + 5 && s <= b - 5) pillars.push(placement(p.x, p.y, p.z, 2.46, 5.5, 2, yaw))
       }
     }
-    if (tunnelWalls.length) {
-      batch(group, box, new T.MeshBasicMaterial({ color: '#384149' }), tunnelWalls)
+    if (walkways.length) {
       batch(group, box, new T.MeshBasicMaterial({ color: '#524e49' }), walkways)
       batch(group, box, new T.MeshBasicMaterial({ color: '#252e35' }), seams)
       batch(group, box, new T.MeshBasicMaterial({ color: '#f1d3a8' }), tunnelLamps)
@@ -551,7 +559,7 @@ export class RailwayView {
         { geometry: segment(this.track(from, -2.09, 0.294), this.track(to, -2.09, 0.294), 0.18, 0.026), mat: line },
         { geometry: segment(this.track(from, -5.2, 4.4), this.track(to, -5.2, 4.4), 6.6, 0.29), mat: canopy },
       ]
-      const insideTunnel = this.route.structures.some(([a, b, kind]) => kind === 'tunnel' && from >= a && from < b)
+      const insideTunnel = this.inTunnel(from)
       if (hallRoof && !insideTunnel && Math.abs(offset) < length * 0.41) {
         parts.push({ geometry: segment(this.track(from, 1.1, 8.04), this.track(to, 1.1, 8.04), 18.9, 0.75), mat: hallRoof })
         parts.push({ geometry: segment(this.track(from, 8.1, 3.22), this.track(to, 8.1, 3.22), 0.31, 7.48), mat: hallRoof })
@@ -655,7 +663,7 @@ export class RailwayView {
   }
 
   enterPhoto(state: Snapshot) {
-    const tunnel = this.route.structures.some(([from, to, kind]) => kind === 'tunnel' && state.position >= from && state.position < to)
+    const tunnel = this.inTunnel(state.position)
     const eye = this.track(state.position + (tunnel ? -26 : 10), tunnel ? 2.8 : 14, tunnel ? 4.65 : 7.9)
     this.photo = new PhotoCamera(eye, this.track(state.position - 19, 0, 1.85))
     if (!this.playerTrain.root.visible) this.doorAmount = state.doors ? 1 : 0
@@ -717,12 +725,16 @@ export class RailwayView {
   get insideTrain() { return this.inCab || this.mode === 'passenger' }
   get listeningPosition(): ListeningPosition { return this.inCab ? 'cab' : this.insideTrain ? 'passenger' : 'outside' }
 
+  inTunnel(position: number, margin = 0) {
+    return this.structures.some(([a, b, kind]) => kind === 'tunnel' && position >= a - margin && position < b + margin)
+  }
+
   weatherExposed(position: number) {
     if (this.photo && this.photo.position.y > this.frame(position).y + 9) return true
     const { carLength, carPitch } = this.playerTrain.layout
     const offset = this.mode === 'chase' ? 26 : this.mode === 'passenger' && this.coach !== null ? carLength / 2 + this.coach * carPitch : 0
     const viewPosition = position - offset
-    return this.mode === 'overview' || !this.route.structures.some(([a, b, type]) => type === 'tunnel' && viewPosition >= a && viewPosition < b)
+    return this.mode === 'overview' || !this.inTunnel(viewPosition)
   }
 
   private drawOverview(position: number) {
@@ -806,7 +818,7 @@ export class RailwayView {
       this.rig.lookAt(this.aim.multiplyScalar(-1).addScaledVector(this.rig.position, 2))
     } else if (this.mode === 'chase') {
       this.lastInspection = null
-      const nearbyStructure = this.route.structures.some(([a, b, kind]) => kind === 'tunnel' && position - 26 < b && position + 12 >= a)
+      const nearbyStructure = this.inTunnel(position, 26)
       const atStation = this.route.stations.some(station => Math.abs(station.position - position) < 170)
       this.rig.position.copy(this.track(position - 26, 3.3, nearbyStructure || atStation ? 4.9 : 7.5))
       this.aim.copy(this.track(position + 5, 0, 2.45))

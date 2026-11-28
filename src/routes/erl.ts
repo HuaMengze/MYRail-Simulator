@@ -19,7 +19,7 @@ const stationProfiles = [
   { id: 'terminal2', name: 'KLIA T2', platformLength: 215, dwellSeconds: 0 },
 ] as const
 
-const cruiseLimit = 140
+const cruiseLimit = 145
 
 function speedProfile(stations: readonly Station[]) {
   const zones: { from: number; limit: number }[] = []
@@ -30,7 +30,7 @@ function speedProfile(stations: readonly Station[]) {
     const short = to - from < 3000
     const stages: [number, number][] = short
       ? [[from, 50], [from + 90, 85], [from + 175, cruiseLimit],
-        [to - 430, 100], [to - 245, 70], [to - 130, 50]]
+        [to - 355, 100], [to - 205, 70], [to - 115, 50]]
       : [[from, 50], [from + (station.id === 'sentral' ? 470 : 220), 85], [from + 720, 115],
         [from + 1500, cruiseLimit], [to - 1180, 115], [to - 670, 85], [to - 230, 50]]
     for (const [position, limit] of stages) {

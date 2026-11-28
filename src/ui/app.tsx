@@ -318,14 +318,14 @@ export function App() {
           brake = brakeDemand
           sound?.update(speed, throttle, brake, listening)
         }
-        if (cached.position !== lastPublished.position || cached.speed !== lastPublished.speed ||
+        const signalKey = cached.signals.restrictive.join(',')
+        if (cached.position !== lastPublished.position || cached.speed !== lastPublished.speed || signalKey !== signalFrame ||
           cached.elapsed !== lastPublished.elapsed || cached.phase !== lastPublished.phase || cached.doors !== lastPublished.doors ||
           cached.signals.aspect !== lastPublished.signals.aspect || cached.protection !== lastPublished.protection ||
           cached.traffic?.occupyingAhead !== lastPublished.traffic?.occupyingAhead ||
           Math.floor(cached.timetable?.time ?? 0) !== Math.floor(lastPublished.timetable?.time ?? 0) ||
           Math.ceil(cached.signals.releaseIn ?? 0) !== Math.ceil(lastPublished.signals.releaseIn ?? 0)) setState(cached)
         if (cached.protection !== 'normal' && cached.protection !== lastPublished.protection) sound?.protectionAlarm(cached.protection === 'intervening')
-        const signalKey = cached.signals.restrictive.join(',')
         if (signalKey !== signalFrame) { needsFrame = true; signalFrame = signalKey }
         if (cached.doors !== lastPublished.doors) {
           animateDoorsUntil = now + 1020

@@ -1,6 +1,7 @@
 import { DoorClosed, DoorOpen, Minus, Plus, Route, SlidersHorizontal, TriangleAlert, AudioLines } from 'lucide-react'
 import type { Action, Snapshot } from '../engine/simulation'
 import type { RailRoute } from '../routes/model'
+import { awaitingPassengerClearance } from '../gameplay/passenger'
 import { GeographicMap } from './geographic-map'
 import type { Locale } from '../locales/messages'
 import { lineText, messages } from '../locales/messages'
@@ -18,6 +19,7 @@ export function DriverHud({ state, route, locale, passenger, controls, routeDeta
   const ended = state.phase === 'complete' || state.phase === 'overrun'
   const stopped = state.phase === 'dwelling'
   const restricted = state.protection === 'intervening'
+  const occupied = state.traffic?.occupyingAhead || (passenger && awaitingPassengerClearance(route, state))
   const brake = restricted || state.emergency ? brakeNotches : state.brake
   const Door = state.doors ? DoorOpen : DoorClosed
   const doorAction = state.doors ? t.doorClose : t.doorOpen
@@ -55,8 +57,8 @@ export function DriverHud({ state, route, locale, passenger, controls, routeDeta
         <span title={signal.supervised}>{Math.floor(state.permitted)} {t.speedUnit}</span>
         {state.nextLimit !== null && !state.doors && <span title={t.upcoming}>↘ {state.nextLimit} · {formatDistance(state.limitDistance, locale)}</span>}
       </div>
-      {(state.traffic?.occupyingAhead || state.signals.releaseIn !== null || state.protection !== 'normal') && <div className="hud-status" aria-live="polite">
-        {state.protection === 'warning' ? signal.warning : restricted ? signal.intervention : state.traffic?.occupyingAhead ? signal.occupied : signal.dispatch}
+      {(occupied || state.signals.releaseIn !== null || state.protection !== 'normal') && <div className="hud-status" aria-live="polite">
+        {state.protection === 'warning' ? signal.warning : restricted ? signal.intervention : occupied ? signal.occupied : signal.dispatch}
         {state.signals.releaseIn !== null && <span>{Math.ceil(state.signals.releaseIn)} s</span>}
         {restricted && !ended && !passenger && <button type="button" className="hud-recover" onClick={() => apply('acknowledge')}>{signal.acknowledge} · R</button>}
       </div>}

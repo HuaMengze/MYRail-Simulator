@@ -116,12 +116,12 @@ try {
   }
   assert(sampleMotion.speed * 3.6 >= 139.9)
   for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
-    assert.equal(route.designSpeed, 140)
-    assert(route.speedZones.every(zone => zone.limit <= 140))
+    assert.equal(route.designSpeed, 145)
+    assert(route.speedZones.every(zone => zone.limit <= 145))
     for (const [index, stop] of route.calls.slice(1).entries()) {
       const departure = route.stations[route.calls[index]].position
       const arrival = route.stations[stop].position
-      assert.equal(route.speedLimit((departure + arrival) / 2), 140)
+      assert.equal(route.speedLimit((departure + arrival) / 2), 145)
     }
   }
   console.log('All station-to-station cruise limits and downhill vehicle speed governor passed.')
@@ -717,12 +717,28 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
 }
 
 {
+  function recordCruise(cruiseByLeg, { speed, limit, permitted, stationIndex }) {
+    const kmh = speed * 3.6
+    assert(kmh <= 140.001, 'Passenger driver exceeded the vehicle speed cap')
+    const cruise = cruiseByLeg.get(stationIndex) ?? { peak: 0, streak: 0, longest: 0 }
+    cruise.peak = Math.max(cruise.peak, kmh)
+    cruise.streak = limit === 145 && permitted >= 140 && Math.round(kmh) === 140 ? cruise.streak + .12 : 0
+    cruise.longest = Math.max(cruise.longest, cruise.streak)
+    cruiseByLeg.set(stationIndex, cruise)
+  }
+  function verifyCruise(route, cruiseByLeg, traffic) {
+    for (const stop of route.calls.slice(1)) {
+      const { peak, longest } = cruiseByLeg.get(stop)
+      assert(longest >= 1, `${route.service} ${route.direction} to ${route.stations[stop].name} (${traffic}): peak ${peak.toFixed(2)} km/h, cruise ${longest.toFixed(2)} s`)
+    }
+  }
   for (const service of ['transit', 'express']) {
     for (const direction of ['airport', 'city']) {
       const route = serviceRoutes[service][direction]
       let sim = new TrainSimulation(route, 0, erlVehicle)
       let cues = new AnnouncementCues(route.stations, 0, service)
       let saved = false, cue = null
+      const trafficCruise = new Map()
       for (let i = 0; i < 50; i++) sim.advance(.12, drivePassengerTrain)
       assert.equal(sim.state.position, route.stations[0].position, 'Passenger driver must wait at the red departure signal')
       const slot = memorySlot()
@@ -730,7 +746,7 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
       for (let i = 0; i < 48_000 && sim.state.phase !== 'complete'; i++) {
         sim.advance(.12, drivePassengerTrain)
         const state = sim.state
-        assert(state.speed * 3.6 <= 140.001, 'Passenger driver exceeded the vehicle speed cap')
+        recordCruise(trafficCruise, state)
         assert.notEqual(state.phase, 'overrun', service + ' ' + direction + ' automatic driver overran')
         cue = cues.cue(state) ?? cue
         if (!saved && state.phase === 'running' && state.speed > 7) {
@@ -752,29 +768,20 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
       assert.deepEqual(sim.state.scores.map(score => score.stationIndex), route.calls.slice(1))
       assert(sim.state.scores.every(score => score.error <= stopTolerance))
       assert(!sim.state.signalPassed)
+      verifyCruise(route, trafficCruise, 'default traffic')
 
       const clearTrain = new TrainSimulation(route, 0, erlVehicle, false)
       const cruiseByLeg = new Map()
       for (let tick = 0; tick < 48_000 && clearTrain.state.phase !== 'complete'; tick++) {
         clearTrain.advance(.12, drivePassengerTrain)
-        const { speed, limit, permitted, stationIndex, phase } = clearTrain.state
-        const kmh = speed * 3.6
-        assert(kmh <= 140.001, 'Passenger driver exceeded the vehicle speed cap')
-        assert.notEqual(phase, 'overrun', 'Passenger driver overran on a clear track')
-        const cruise = cruiseByLeg.get(stationIndex) ?? { peak: 0, streak: 0, longest: 0 }
-        cruise.peak = Math.max(cruise.peak, kmh)
-        cruise.streak = limit === 140 && permitted >= 140 && Math.round(kmh) === 140 ? cruise.streak + .12 : 0
-        cruise.longest = Math.max(cruise.longest, cruise.streak)
-        cruiseByLeg.set(stationIndex, cruise)
+        recordCruise(cruiseByLeg, clearTrain.state)
+        assert.notEqual(clearTrain.state.phase, 'overrun', 'Passenger driver overran on a clear track')
       }
       assert.equal(clearTrain.state.phase, 'complete', 'Clear-track passenger run did not finish')
-      for (const stop of route.calls.slice(1)) {
-        const { peak, longest } = cruiseByLeg.get(stop)
-        assert(longest >= 1, service + ' ' + direction + ' to ' + route.stations[stop].name + ' peak ' + peak.toFixed(2) + ' km/h, cruise ' + longest.toFixed(2) + ' s')
-      }
+      verifyCruise(route, cruiseByLeg, 'clear track')
     }
   }
-  console.log('Both services and directions cruise at 140 km/h on every clear interstation leg.')
+  console.log('Both services and directions cruise at 140 km/h on every interstation leg, with and without default traffic.')
   const ride = routes.airport
   const start = ride.stations.length - 2
   const tripAt = rate => {

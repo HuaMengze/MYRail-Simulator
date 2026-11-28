@@ -1,4 +1,5 @@
-import type { TrainSimulation } from '../engine/simulation'
+import type { Snapshot, TrainSimulation } from '../engine/simulation'
+import type { RailRoute } from '../routes/model'
 import { serviceStoppingDistance } from '../physics/motion'
 import { powerNotches } from '../physics/controls'
 
@@ -25,6 +26,14 @@ function setNotches(train: TrainSimulation, power: number, brake: number) {
   while (applied < brake) { train.apply('brakeUp'); applied++ }
 }
 
+export function awaitingPassengerClearance(route: RailRoute, state: Snapshot) {
+  const departure = state.signals.next
+  if (state.speed !== 0 || !departure || departure.departureFrom === undefined || state.remaining >= 3000) return false
+  if (Math.abs(state.position - route.stations[departure.departureFrom].position) > 12) return false
+  const arrival = route.stations[state.stationIndex].position
+  return state.traffic?.blocked.some(id => id >= departure.id && route.signals[id].position < arrival) ?? false
+}
+
 export function drivePassengerTrain(train: TrainSimulation) {
   const state = train.state
   const { position, phase, speed, acceleration, remaining, permitted } = state
@@ -43,8 +52,9 @@ export function drivePassengerTrain(train: TrainSimulation) {
     return
   }
   const departure = state.signals.next?.departureFrom
-  if (departure !== undefined && state.signals.aspect === 'danger' && speed === 0
-    && Math.abs(position - train.route.stations[departure].position) <= 12) {
+  if (awaitingPassengerClearance(train.route, state) || (departure !== undefined
+    && state.signals.aspect === 'danger' && speed === 0
+    && Math.abs(position - train.route.stations[departure].position) <= 12)) {
     setNotches(train, 0, 1)
     return
   }

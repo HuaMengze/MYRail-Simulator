@@ -1,4 +1,4 @@
-# MYRail Simulator · Alpha 17
+# MYRail Simulator · Alpha 18
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
 
@@ -31,7 +31,7 @@ npm run preview
 
 ## KLIA Ekspres
 
-在「驾驶菜单」中选择 KLIA Ekspres。常规快车服务只停 KL Sentral、KLIA T1 和 KLIA T2，三座沿线中途站显示为「通过不停」。两个方向使用独立的地图线路关系，并播放对应服务的马来语和英语广播。本版本列车与各站间巡航段上限设为 140 km/h。站口和信号保护仍可要求更低速度。 [ERL 常规服务资料](https://www.kliaekspres.com/products-fares/klia-ekspres/) · [机场方向地图关系](https://www.openstreetmap.org/relation/8119878) · [市区方向地图关系](https://www.openstreetmap.org/relation/8119879)
+在「驾驶菜单」中选择 KLIA Ekspres。常规快车服务只停 KL Sentral、KLIA T1 和 KLIA T2，三座沿线中途站显示为「通过不停」。两个方向使用独立的地图线路关系，并播放对应服务的马来语和英语广播。游戏中站间巡航段限速为 145 km/h，车型上限为 140 km/h。站口和信号保护仍可要求更低速度。 [ERL 常规服务资料](https://www.kliaekspres.com/products-fares/klia-ekspres/) · [机场方向地图关系](https://www.openstreetmap.org/relation/8119878) · [市区方向地图关系](https://www.openstreetmap.org/relation/8119879)
 
 ## 站序与里程
 

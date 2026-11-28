@@ -44,6 +44,12 @@ h1 { font-size: clamp(29px, 3.1vw, 46px); letter-spacing: -.05em; font-weight: 7
 .run-state > span:first-child, .view-tag > span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 9px currentColor; flex: none; }
 .run-state.approach { background: #2c2117; border-color: #644527; color: var(--accent); }
 .run-state.overrun { background: #321d24; border-color: #71313d; color: #ff9292; }
+.cab-environment { display: flex; gap: 8px 18px; align-items: center; flex-wrap: wrap; margin-bottom: 13px; padding: 7px 11px; background: #111d2b; border: 1px solid #2d3d51; border-radius: 8px; font-size: 12px; }
+.cab-environment label, .environment-clock { display: inline-flex; align-items: center; gap: 7px; color: #b5c3d6; }
+.cab-environment svg { color: #ecc487; }
+.cab-environment select, .cab-environment input { font: inherit; border: 1px solid #384960; border-radius: 5px; padding: 4px 6px; color: #eaf0fa; background: #0e1723; color-scheme: dark; }
+.environment-clock { margin-left: auto; font-variant-numeric: tabular-nums; }
+.environment-clock strong { color: #ead0a8; }
 .tutorial-panel { margin: -.2rem 0 .7rem; padding: 11px 13px; color: #e5eff8; background: #142537; border: 1px solid #3a5268; border-left: 3px solid var(--accent); border-radius: 9px; }
 .tutorial-heading { display: flex; align-items: center; gap: 8px; }
 .tutorial-heading svg { color: var(--accent); }

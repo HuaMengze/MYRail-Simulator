@@ -157,6 +157,8 @@ export class TrainSimulation {
     return sim
   }
 
+  get simulatedSeconds() { return this.clock }
+
   get state(): Snapshot {
     const { position, speed, acceleration, throttle, brake, doors, emergency, elapsed, stationIndex, scores, dwellRemaining } = this
     const remaining = this.route.stations[stationIndex].position - position

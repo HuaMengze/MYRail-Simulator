@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, AudioLines, ChevronsDown, Layers3,
+  ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, AudioLines, ChevronsDown, Cloud, CloudFog, CloudRain, Layers3, Moon,
   CircleHelp, Clock3, History, DoorClosed, DoorOpen, Gauge, Globe, HardDrive, Keyboard, MapPin, Megaphone, Play,
   Maximize, Minimize, RotateCcw, Route as RouteIcon, ScanEye, Sun, TrainFront,
   TriangleAlert, Trophy, Volume2, VolumeX, X, Zap,
@@ -28,6 +28,9 @@ import { DrivingLesson, tutorialOrigin, tutorialRoute } from './tutorial'
 import type { LessonStep } from './tutorial'
 import { TutorialPanel } from './tutorial-panel'
 import { tutorialText } from './tutorial-text'
+import { defaultEnvironment, environmentAt, weatherModes, wiperModes } from './environment'
+import type { EnvironmentFrame, EnvironmentSettings, WeatherMode, WiperMode } from './environment'
+import { environmentText } from './environment-text'
 import type { RunRecord } from './run-history'
 import type { Locale, Message } from './i18n'
 import { AnnouncementCues } from './announcements'
@@ -129,6 +132,10 @@ export function App() {
   const route = serviceRoutes[service][direction]
   const [diagramId, setDiagramId] = useState<string | null>(null)
   const [lessonStep, setLessonStep] = useState<LessonStep | null>(null)
+  const [environment, setEnvironment] = useState(defaultEnvironment)
+  const environmentRef = useRef(environment)
+  const [weatherStatus, setWeatherStatus] = useState(() => environmentAt(defaultEnvironment, 0))
+  const weatherStatusRef = useRef(weatherStatus)
   const diagrams = diagramsFor(service, direction)
   const diagram = diagrams.find(item => item.id === diagramId)
   const [runId, setRunId] = useState(createRunId)
@@ -165,6 +172,9 @@ export function App() {
   const schedule = timetableText[locale]
   const checkpoint = checkpointText[locale]
   const training = tutorialText[locale]
+  const climate = environmentText[locale]
+  const WeatherIcon = weatherStatus.condition === 'storm' ? CloudRain : weatherStatus.condition === 'fog' ? CloudFog
+    : weatherStatus.condition === 'overcast' ? Cloud : weatherStatus.daylight < .3 ? Moon : Sun
   const lessonOutcome = lessonRef.current?.outcome(state) ?? null
   const saved = slot.status === 'ready' ? slot.run : null
   const savedState = useMemo(() => saved?.sim.state, [saved])
@@ -226,6 +236,8 @@ export function App() {
     let needsFrame = true
     let signalFrame = ''
     let animateDoorsUntil = 0
+    let lastEnvironmentPaint = -1
+    let frameWeather = environmentAt(environmentRef.current, simRef.current.simulatedSeconds, cached.timetable?.time)
     let paused = false
     const invalidate = () => { needsFrame = true }
     const resizeObserver = new ResizeObserver(invalidate)
@@ -255,7 +267,10 @@ export function App() {
     })
     const tick = (now: number) => {
       if (checkpointRef.current?.open || simRef.current.route !== route) {
-        if (!paused) sound?.update(0, 0, 0)
+        if (!paused) {
+          sound?.update(0, 0, 0)
+          sound?.setRain(0, true)
+        }
         paused = true
         previous = 0
         animation = requestAnimationFrame(tick)
@@ -270,6 +285,10 @@ export function App() {
       const publish = now - lastPublish >= 65
       if (publish) {
         cached = simRef.current.state
+        frameWeather = environmentFor(cached)
+        announceWeather(frameWeather)
+        const view = viewRef.current
+        sound?.setRain(view?.weatherExposed(cached.position) ? frameWeather.rain : 0, view?.inCab ?? true)
         observeLesson(cached)
         const brakeDemand = cached.emergency || cached.protection === 'intervening' ? brakeNotches : cached.brake
         if (cached.speed !== speed || cached.throttle !== throttle || brakeDemand !== brake) {
@@ -293,10 +312,14 @@ export function App() {
         lastPublish = now
       }
       const movingTraffic = cached.traffic?.trains.some(train => train.speed > 0 && Math.abs(train.front - cached.position) < 1530)
-      if (needsFrame || cached.speed > 0 || position !== cached.position || movingTraffic || now < animateDoorsUntil) {
+      const view = viewRef.current
+      const fastWeather = (view?.weatherExposed(cached.position) && frameWeather.rain > .025) || (view?.inCab && frameWeather.wipers === 'on')
+      const environmentPaint = Math.floor(simRef.current.simulatedSeconds * (fastWeather ? 60 : 5))
+      if (needsFrame || cached.speed > 0 || position !== cached.position || movingTraffic || now < animateDoorsUntil || environmentPaint !== lastEnvironmentPaint) {
         const current = publish ? cached : simRef.current.state
         position = current.position
-        viewRef.current?.draw(current)
+        drawScene(current)
+        lastEnvironmentPaint = environmentPaint
         const label = viewRef.current?.inspectionName ?? null
         if (label !== sceneLabel) { sceneLabel = label; setInspection(label) }
         needsFrame = false
@@ -333,6 +356,30 @@ export function App() {
     subtitleTimer.current = window.setTimeout(() => setCurrentAnnouncement(null), cue.duration)
     void audioRef.current?.announce(cue.id)
   }
+  function environmentFor(snapshot: Snapshot) {
+    return environmentAt(environmentRef.current, simRef.current.simulatedSeconds, snapshot.timetable?.time)
+  }
+  function announceWeather(frame: EnvironmentFrame) {
+    const previous = weatherStatusRef.current
+    if (frame.condition === previous.condition && Math.floor(frame.localTime / 60) === Math.floor(previous.localTime / 60)
+      && (frame.daylight < .3) === (previous.daylight < .3)) return
+    weatherStatusRef.current = frame
+    setWeatherStatus(frame)
+  }
+  function drawScene(snapshot: Snapshot) {
+    viewRef.current?.draw(snapshot, environmentFor(snapshot))
+  }
+  function changeEnvironment(settings: EnvironmentSettings) {
+    environmentRef.current = settings
+    setEnvironment(settings)
+    const snapshot = simRef.current.state
+    announceWeather(environmentFor(snapshot))
+    drawScene(snapshot)
+  }
+  function cycleWipers() {
+    const current = environmentRef.current
+    changeEnvironment({ ...current, wipers: wiperModes[(wiperModes.indexOf(current.wipers) + 1) % wiperModes.length] })
+  }
   function observeLesson(snapshot: Snapshot) {
     const lesson = lessonRef.current
     if (!lesson) return
@@ -360,7 +407,7 @@ export function App() {
     const cues = new AnnouncementCues(tutorialRoute.stations, tutorialOrigin, tutorialRoute.serviceId)
     installRun(sim, cues, createRunId(), tutorialOrigin, null, null, new DrivingLesson())
   }
-  function installRun(sim: TrainSimulation, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null) {
+  function installRun(sim: TrainSimulation, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null, settings = environmentRef.current) {
     const nextRoute = sim.route
     simRef.current = sim
     cuesRef.current = cues
@@ -371,9 +418,13 @@ export function App() {
     setDiagramId(selectedDiagram)
     setRunId(id)
     setStartIndex(start)
-    setState(simRef.current.state)
+    environmentRef.current = settings
+    setEnvironment(settings)
+    const snapshot = sim.state
+    setState(snapshot)
+    announceWeather(environmentFor(snapshot))
     if (nextRoute === route && viewRef.current) {
-      viewRef.current.draw(simRef.current.state)
+      drawScene(snapshot)
       setInspection(viewRef.current.inspectionName)
     }
     notify(null)
@@ -394,7 +445,7 @@ export function App() {
   function saveCheckpoint() {
     try {
       const run = saveRun(localStorage, { id: runId, service, direction, startIndex, diagramId },
-        simRef.current, cuesRef.current, lastCue.current?.id ?? null, lessonRef.current)
+        simRef.current, cuesRef.current, lastCue.current?.id ?? null, lessonRef.current, environmentRef.current)
       setSlot({ status: 'ready', run })
       setSlotFeedback('saved')
     } catch { setSlotFeedback('writeError') }
@@ -405,7 +456,7 @@ export function App() {
     setSlotFeedback(null)
     if (latest.status !== 'ready') return
     const { sim, cues, identity, announcement, lesson } = latest.run
-    installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement, lesson)
+    installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement, lesson, latest.run.environment)
     checkpointRef.current?.close()
   }
   function reset() {
@@ -415,7 +466,7 @@ export function App() {
   function toggleView() {
     if (!viewRef.current) return
     setCameraMode(viewRef.current.toggleView())
-    viewRef.current.draw(simRef.current.state)
+    drawScene(simRef.current.state)
     setInspection(viewRef.current.inspectionName)
   }
   async function toggleAudio() {
@@ -444,6 +495,7 @@ export function App() {
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
       if (key === ' ' && event.target instanceof HTMLElement && event.target.closest('button') && event.target.matches(':focus-visible')) return
       if (key === 'v') { toggleView(); return }
+      if (key === 'f') { cycleWipers(); return }
       if (!Object.hasOwn(railwayKeys, key)) return
       event.preventDefault()
       apply(railwayKeys[key])
@@ -498,6 +550,21 @@ export function App() {
         {state.timetable.next && <div className="schedule-item"><span>{route.stations[state.timetable.next.stationIndex].name} · {schedule[state.timetable.next.kind]}</span><strong>{formatServiceClock(state.timetable.next.planned)}</strong></div>}
         {state.timetable.waitRemaining > 0 && <div className="schedule-item schedule-hold"><span>{schedule.opensIn}</span><strong data-testid="timetable-hold">{formatClock(Math.ceil(state.timetable.waitRemaining))}</strong></div>}
       </section>}
+      <div className="cab-environment" role="group" aria-label={climate.panel}>
+        <label><WeatherIcon size={16} aria-hidden="true" /><span>{climate.weather}</span><select aria-label={climate.weather} value={environment.weather} onChange={event => changeEnvironment({ ...environment, weather: event.target.value as WeatherMode })}>
+          {weatherModes.map(mode => <option key={mode} value={mode}>{climate[mode]}</option>)}
+        </select></label>
+        {!diagram && <label><Clock3 size={15} aria-hidden="true" /><span>{climate.start}</span><input type="time" aria-label={climate.start} value={formatServiceClock(environment.startMinute * 60)} onInput={event => {
+          const value = event.currentTarget.value
+          if (!/^\d{2}:\d{2}$/.test(value)) return
+          const [hours, minutes] = value.split(':').map(Number)
+          changeEnvironment({ ...environment, startMinute: hours * 60 + minutes })
+        }} /></label>}
+        <label><span>{climate.wipers}</span><select aria-label={climate.wipers} value={environment.wipers} onChange={event => changeEnvironment({ ...environment, wipers: event.target.value as WiperMode })}>
+          {wiperModes.map(mode => <option key={mode} value={mode}>{climate[mode]}</option>)}
+        </select><kbd>F</kbd></label>
+        {!diagram && <div className="environment-clock"><span>{climate.local}</span> <strong data-testid="environment-clock">{formatServiceClock(weatherStatus.localTime)}</strong></div>}
+      </div>
       {lessonStep && <TutorialPanel step={lessonStep} outcome={lessonOutcome} state={state} locale={locale} />}
       <div className="drive-layout">
         <section className="viewport" aria-label={t.viewport}>
@@ -508,7 +575,7 @@ export function App() {
             <div className="view-tags"><div className="view-tag"><span></span>{t[cameraMode]}</div>
               {cameraMode === 'overview' && inspection && <div className="view-tag landmark-label" data-testid="landmark">{inspection}</div>}
             </div>
-            <div className="weather">{underground && cameraMode !== 'overview' ? <Layers3 size={15} /> : <Sun size={15} />}{underground && cameraMode !== 'overview' ? line.tunnel : t.weather}</div>
+            <div className="weather">{underground && cameraMode !== 'overview' ? <Layers3 size={15} /> : <WeatherIcon size={15} />}{underground && cameraMode !== 'overview' ? line.tunnel : climate[weatherStatus.condition]}</div>
           </div>
           {currentAnnouncement && <div className="announcement" aria-live="polite" aria-label={line.announcement}>
             <Megaphone size={17} /><div><p lang="ms">{currentAnnouncement.ms}</p><p lang="en">{currentAnnouncement.en}</p></div>
@@ -652,6 +719,7 @@ export function App() {
           <li><TriangleAlert size={17} />{t.emergency}<span><kbd>SPACE</kbd></span></li>
           <li><TriangleAlert size={17} />{signal.acknowledge}<span><kbd>R</kbd></span></li>
           <li><ScanEye size={17} />{t.view}<span><kbd>V</kbd></span></li>
+          <li><CloudRain size={17} />{climate.wipers}<span><kbd>F</kbd></span></li>
         </ul>
       </div>
     </dialog>

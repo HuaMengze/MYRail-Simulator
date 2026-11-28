@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { tagWetSurface } from './atmosphere'
 import { insideRing } from './corridor'
 import type { Area, Building, BuildingStyle, Path, Region } from './corridor'
 
@@ -39,7 +40,9 @@ class MeshBatch {
     geometry.setAttribute('position', new T.Float32BufferAttribute(this.points, 3))
     geometry.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
     geometry.computeVertexNormals()
-    group.add(new T.Mesh(geometry, new T.MeshStandardMaterial({ vertexColors: true, roughness, side: T.DoubleSide })))
+    const material = new T.MeshStandardMaterial({ vertexColors: true, roughness, side: T.DoubleSide })
+    group.add(new T.Mesh(geometry, material))
+    return material
   }
 }
 
@@ -431,6 +434,7 @@ export function makeMappedScenery(group: T.Group, region: Region, height: Height
   placeCoaches(groundFeatures, region, height)
   placeAircraft(groundFeatures, region, height)
   buildings.add(group)
-  groundFeatures.add(group)
+  const pavement = groundFeatures.add(group)
+  if (pavement) tagWetSurface(pavement, .38, .29)
   waterFeatures.add(group, 0.26)
 }

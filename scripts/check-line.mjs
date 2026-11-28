@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
-import { Group } from 'three'
+import { Group, Scene, MeshStandardMaterial } from 'three'
 import { createServer } from 'vite'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface
 try {
-  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface, saves, tutorial] = await Promise.all([
+  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface, saves, tutorial, environment, atmosphere] = await Promise.all([
     vite.ssrLoadModule('/src/physics.ts'),
     vite.ssrLoadModule('/src/announcements.ts'),
     vite.ssrLoadModule('/src/route.ts'),
@@ -18,6 +18,8 @@ try {
     vite.ssrLoadModule('/src/road-surface.ts'),
     vite.ssrLoadModule('/src/run-save.ts'),
     vite.ssrLoadModule('/src/tutorial.ts'),
+    vite.ssrLoadModule('/src/environment.ts'),
+    vite.ssrLoadModule('/src/atmosphere.ts'),
   ])
   TrainSimulation = physics.TrainSimulation
   AnnouncementCues = announcements.AnnouncementCues
@@ -33,6 +35,8 @@ try {
   ;({ roadOffsets, roadApproachLift } = roadSurface)
   ;({ loadRun, saveRun } = saves)
   ;({ DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue } = tutorial)
+  ;({ defaultEnvironment, environmentAt } = environment)
+  ;({ Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } = atmosphere)
 } finally {
   await vite.close()
 }
@@ -467,6 +471,62 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   storeRun(history, entry)
   assert.deepEqual(readRuns(history), [entry])
   console.log('Full six-step training, three saves, legacy compatibility and training result passed.', { time: sim.state.elapsed, error: sim.state.scores[0].error })
+}
+
+{
+  const settings = { weather: 'dynamic', startMinute: 23 * 60 + 58, wipers: 'off' }
+  const modes = [0, 78, 125, 305, 435].map(seconds => environmentAt(settings, seconds))
+  assert.deepEqual(modes.map(frame => frame.condition), ['clear', 'overcast', 'storm', 'fog', 'clear'])
+  assert.equal(modes[2].localTime, 5)
+  assert.equal(modes[2].daylight, 0)
+  assert.equal(modes[2].rain, 1)
+  const transition = environmentAt(settings, 104)
+  assert(transition.rain > 0 && transition.rain < 1)
+  assert.equal(environmentAt(settings, 540).rain, 0)
+  assert(environmentAt(settings, 125, 13 * 3600).daylight > .98)
+  assert.equal(environmentAt(settings, 125, 0).localTime, 0)
+  const route = serviceRoutes.express.city
+  const diagram = diagramsFor('express', 'city')[0]
+  const sim = new TrainSimulation(route, 0, undefined, true, diagram)
+  const cues = new AnnouncementCues(route.stations, 0, 'express')
+  const storage = memorySlot()
+  for (let tick = 0; tick < 1100; tick++) sim.advance(.12)
+  const identity = { id: 'weather-test', service: 'express', direction: 'city', startIndex: 0, diagramId: diagram.id }
+  saveRun(storage, identity, sim, cues, null, null, settings)
+  const resumed = loadRun(storage).run
+  assert.deepEqual(resumed.environment, settings)
+  assert.deepEqual(environmentAt(resumed.environment, resumed.sim.simulatedSeconds, resumed.sim.state.timetable.time),
+    environmentAt(settings, sim.simulatedSeconds, sim.state.timetable.time))
+  const raw = JSON.parse(storage.encoded)
+  delete raw.environment
+  assert.deepEqual(loadRun({ getItem: () => JSON.stringify(raw) }).run.environment, defaultEnvironment)
+  raw.environment = { ...settings, startMinute: 1440 }
+  assert.equal(loadRun({ getItem: () => JSON.stringify(raw) }).status, 'invalid')
+
+  const scene = new Scene(), rig = new Group(), cab = new Group()
+  const sky = new Atmosphere(scene, rig, cab)
+  const rain = environmentAt({ ...defaultEnvironment, weather: 'storm' }, 2.3)
+  assert.notEqual(sky.update(rain, 0, false, true), dryWiperAngle)
+  assert(rig.children[0].visible && cab.children[0].visible)
+  assert.equal(sky.update(rain, 0, true, true), dryWiperAngle)
+  assert(!rig.children[0].visible && !cab.children[0].visible)
+  const dryVisibility = scene.fog.density
+  const fog = environmentAt({ ...defaultEnvironment, weather: 'fog' }, 2.3)
+  sky.update(fog, 10, false, false)
+  assert(scene.fog.density > dryVisibility)
+  sky.update(environmentAt(defaultEnvironment, 2.3, 0), 0, false, true)
+  assert(sky.headlight.intensity > 400)
+  assert.equal(sky.update({ ...rain, wipers: 'off' }, 0, false, true), dryWiperAngle)
+  const pavement = tagWetSurface(new MeshStandardMaterial({ color: '#606060', roughness: .85 }), .25, .28)
+  const dryColor = pavement.color.clone()
+  setWetSurface(pavement, 1)
+  assert(pavement.color.r < dryColor.r)
+  assert.equal(pavement.roughness, .25)
+  setWetSurface(pavement, 0)
+  assert(pavement.color.equals(dryColor))
+  assert.equal(pavement.roughness, .85)
+  pavement.dispose()
+  console.log('Weather transitions, timetable daylight, storm occlusion, wiper sweep, wet surfaces and saved environment passed.')
 }
 
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))

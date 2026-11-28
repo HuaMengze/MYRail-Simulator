@@ -8,6 +8,8 @@ import { carLength, carPitch, oppositeTrack, sidingOffsetAt } from './traffic'
 import type { Siding, TrafficTrain } from './traffic'
 import type { Corridor, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
+import { Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } from './atmosphere'
+import type { EnvironmentFrame } from './environment'
 
 export type CameraMode = 'cab' | 'window' | 'overview' | 'chase'
 
@@ -76,7 +78,10 @@ export class RailwayView {
   private cab = new T.Group()
   private renderer: T.WebGLRenderer
   private observer: ResizeObserver
-  private sky: T.Mesh
+  private atmosphere: Atmosphere
+  private wiper = new T.Group()
+  private wetness = 0
+  private chunkSurfaces = new WeakMap<T.Group, T.MeshStandardMaterial[]>()
   private chunks = new Map<number, T.Group>()
   private signalHeads = new Map<number, { chunk: number; lenses: Record<SignalAspect, T.MeshBasicMaterial>; aspect?: SignalAspect }>()
   private lastChunk = Number.NaN
@@ -98,59 +103,16 @@ export class RailwayView {
     this.renderer.toneMappingExposure = 1.14
     this.renderer.domElement.setAttribute('aria-hidden', 'true')
     host.append(this.renderer.domElement)
-    this.scene.fog = new T.FogExp2('#adbfbd', 0.00168)
-    this.scene.add(new T.HemisphereLight('#b7d5f4', '#58643d', 1.9))
-    const sun = new T.DirectionalLight('#ffe0a6', 2.15)
-    sun.position.set(-40, 45, -85)
-    this.scene.add(sun)
-    this.sky = this.makeSky()
+    this.atmosphere = new Atmosphere(this.scene, this.rig, this.cab)
     this.fleet = { preceding: new EmuModel(route.serviceId), opposing: new EmuModel(route.serviceId === 'transit' ? 'express' : 'transit') }
     this.playerTrain = new EmuModel(route.serviceId)
-    this.scene.add(this.sky, this.rig, this.fleet.preceding.root, this.fleet.opposing.root, this.playerTrain.root)
+    this.scene.add(this.rig, this.fleet.preceding.root, this.fleet.opposing.root, this.playerTrain.root)
     this.rig.add(this.camera, this.cab)
     this.camera.rotation.x = -0.027
     this.makeCab()
     this.observer = new ResizeObserver(() => this.resize())
     this.observer.observe(host)
     this.resize()
-  }
-
-  private makeSky() {
-    const mat = new T.ShaderMaterial({
-      depthWrite: false, side: T.BackSide,
-      vertexShader: `
-        varying vec3 direction;
-        void main() {
-          direction = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        varying vec3 direction;
-        float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7))) * 43758.5453); }
-        float noise(vec2 p) {
-          vec2 i = floor(p), f=fract(p); f=f*f*(3.-2.*f);
-          return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
-        }
-        void main(){
-          vec3 d=normalize(direction);
-          float y=max(d.y,0.);
-          vec3 horizon=vec3(.78,.84,.77);
-          vec3 blue=vec3(.22,.50,.69);
-          vec3 color=mix(horizon,blue,smoothstep(0.,.54,y));
-          float sun=max(0.,dot(d,normalize(vec3(-.32,.23,-.92))));
-          color += vec3(.20,.13,.04)*pow(sun,8.);
-          color += vec3(.19,.15,.09)*pow(sun,82.);
-          vec2 u=d.xz/(d.y+.19)*2.4;
-          float n=noise(u)*.56+noise(u*2.1)*.24+noise(u*4.3)*.13+noise(u*8.1)*.07;
-          float cloud=smoothstep(.54,.75,n)*smoothstep(.015,.13,y);
-          color=mix(color,vec3(.93,.93,.85),cloud*.85);
-          gl_FragColor=vec4(color,1.);
-        }`,
-    })
-    const sky = new T.Mesh(new T.SphereGeometry(1380, 36, 22), mat)
-    sky.renderOrder = -1
-    return sky
   }
 
   private frame(s: number) {
@@ -225,6 +187,13 @@ export class RailwayView {
       this.makeSignals(group, index, start, end)
       this.makeSiding(group, start, end)
       this.sampleCache = undefined
+      const surfaces: T.MeshStandardMaterial[] = []
+      group.traverse(object => {
+        if (!(object instanceof T.Mesh) || !(object.material instanceof T.MeshStandardMaterial) || !object.material.userData.wetSurface) return
+        surfaces.push(object.material)
+        setWetSurface(object.material, this.wetness)
+      })
+      this.chunkSurfaces.set(group, surfaces)
       this.chunks.set(index, group)
       this.scene.add(group)
     }
@@ -246,7 +215,7 @@ export class RailwayView {
       const p = this.track(s, offset(s), -0.066)
       ties.push(placement(p.x, p.y, p.z, 2.15, 0.15, 0.25, this.signHeading(s)))
     }
-    batch(group, box, material('#8e9996', 0.38), rails)
+    batch(group, box, tagWetSurface(material('#8e9996', 0.38), .16, .14), rails)
     batch(group, box, material('#777367'), ties)
     batch(group, box, material('#404b41'), contact)
     if (siding.from >= start && siding.from < end) {
@@ -371,9 +340,9 @@ export class RailwayView {
       const point = this.track(s, 2.03)
       markers.push(placement(point.x, point.y - 0.08, point.z, 0.2, 0.64, 0.19))
     }
-    batch(group, box, material('#8e9996', 0.38), rails)
-    batch(group, box, material('#6f6b5f'), sleepers)
-    batch(group, box, material('#57554c'), ballast)
+    batch(group, box, tagWetSurface(material('#8e9996', 0.38), .16, .14), rails)
+    batch(group, box, tagWetSurface(material('#6f6b5f'), .46, .30), sleepers)
+    batch(group, box, tagWetSurface(material('#57554c'), .63, .32), ballast)
     batch(group, foliage, material('#ffffff'), stones)
     batch(group, box, material('#565e58'), posts)
     batch(group, box, material('#878376'), footings)
@@ -590,10 +559,11 @@ export class RailwayView {
     addBox(this.cab, steel, 0.74, -0.5, -1.04, 0.052, 0.2, 0.06)
     addBox(this.cab, material('#926a3a'), 0.74, -0.39, -1.04, 0.18, 0.07, 0.095)
     const wiperMat = new T.MeshBasicMaterial({ color: '#1c2729' })
-    const wiper = addBox(this.cab, wiperMat, 0.56, -0.44, -2.02, 0.025, 0.69, 0.027)
-    wiper.rotation.z = -1.28
-    const blade = addBox(this.cab, wiperMat, 0.88, -0.32, -2.04, 0.023, 0.55, 0.021)
-    blade.rotation.z = -1.39
+    this.wiper.position.set(.31, -.52, -1.945)
+    this.wiper.rotation.z = dryWiperAngle
+    addBox(this.wiper, wiperMat, 0, .31, 0, .024, .65, .027)
+    addBox(this.wiper, wiperMat, 0, .70, -.013, .038, .58, .023)
+    this.cab.add(this.wiper)
   }
 
   private resize() {
@@ -614,6 +584,12 @@ export class RailwayView {
   }
 
   get inspectionName() { return this.lastInspection }
+  get inCab() { return this.mode === 'cab' }
+
+  weatherExposed(position: number) {
+    const viewPosition = this.mode === 'chase' ? position - 26 : position
+    return this.mode === 'overview' || !this.route.structures.some(([a, b, type]) => type === 'tunnel' && viewPosition >= a && viewPosition < b)
+  }
 
   private drawOverview(position: number) {
     const focus = this.corridor.inspection(this.route, position)
@@ -652,10 +628,15 @@ export class RailwayView {
     }
   }
 
-  draw(state: Snapshot) {
+  draw(state: Snapshot, environment: EnvironmentFrame) {
     const { position, speed } = state
     const siding = state.traffic?.siding ?? null
     if (this.siding !== siding) { this.siding = siding; this.lastChunk = Number.NaN; this.clearChunks() }
+    const wetness = Math.round(environment.wet * 32) / 32
+    if (wetness !== this.wetness) {
+      this.wetness = wetness
+      for (const group of this.chunks.values()) for (const surface of this.chunkSurfaces.get(group) ?? []) setWetSurface(surface, wetness)
+    }
     this.updateChunks(position)
     if (this.switchBlades && siding) this.switchBlades.position.copy(this.track(siding.from + 2.8, state.traffic?.turnout === 'diverging' ? -0.19 : -0.04, 0.125))
     for (const model of Object.values(this.fleet)) model.root.visible = false
@@ -697,7 +678,14 @@ export class RailwayView {
       this.camera.rotation.x = -0.027
       this.rig.rotation.set(0, this.signHeading(position), Math.sin(position * 0.054) * Math.min(speed / 30, 1) * 0.003)
     }
-    this.sky.position.copy(this.rig.position)
+    const covered = !this.weatherExposed(position)
+    const dome = this.atmosphere.sky
+    dome.position.copy(this.rig.position)
+    this.wiper.rotation.z = this.atmosphere.update(environment, speed, covered, this.mode === 'cab')
+    const beam = this.atmosphere.headlight
+    beam.position.copy(this.track(position + .68, 0, 1.17))
+    const heading = this.frame(position)
+    beam.target.position.set(beam.position.x + heading.nz * 55, beam.position.y - .8, beam.position.z - heading.nx * 55)
     this.renderer.render(this.scene, this.camera)
   }
 
@@ -723,7 +711,7 @@ export class RailwayView {
     const geometries = new Set<T.BufferGeometry>()
     const materials = new Set<T.Material>()
     root.traverse(object => {
-      if (!(object instanceof T.Mesh)) return
+      if (!(object instanceof T.Mesh) && !(object instanceof T.LineSegments)) return
       geometries.add(object.geometry)
       for (const mat of Array.isArray(object.material) ? object.material : [object.material]) materials.add(mat)
       if (object instanceof T.InstancedMesh) object.dispose()

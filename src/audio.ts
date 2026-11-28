@@ -5,6 +5,7 @@ export class TrainAudio {
   private motorGain?: GainNode
   private rolling?: BiquadFilterNode
   private rollingGain?: GainNode
+  private rainGain?: GainNode
   private enabled = false
   private announcementSource?: AudioBufferSourceNode
   private announcementRequest?: AbortController
@@ -45,8 +46,15 @@ export class TrainAudio {
     const rollingGain = context.createGain()
     rollingGain.gain.value = 0
     noise.connect(rolling).connect(rollingGain).connect(output)
+    const rainBand = context.createBiquadFilter()
+    rainBand.type = 'bandpass'
+    rainBand.frequency.value = 1140
+    rainBand.Q.value = .62
+    const rainGain = context.createGain()
+    rainGain.gain.value = 0
+    noise.connect(rainBand).connect(rainGain).connect(output)
     noise.start()
-    Object.assign(this, { output, motor, motorGain, rolling, rollingGain })
+    Object.assign(this, { output, motor, motorGain, rolling, rollingGain, rainGain })
   }
 
   update(speed: number, throttle: number, brake: number) {
@@ -56,6 +64,11 @@ export class TrainAudio {
     this.motorGain.gain.setTargetAtTime(throttle * 0.016, now, 0.15)
     this.rolling.frequency.setTargetAtTime(135 + speed * 33 + brake * 96, now, 0.15)
     this.rollingGain.gain.setTargetAtTime(Math.min(0.28, speed * (0.007 + brake * 0.002)), now, 0.16)
+  }
+
+  setRain(amount: number, inCab: boolean) {
+    if (!this.context || !this.rainGain) return
+    this.rainGain.gain.setTargetAtTime(amount * (inCab ? .16 : .27), this.context.currentTime, .22)
   }
 
   bell() { this.tones([659, 880, 1047]) }

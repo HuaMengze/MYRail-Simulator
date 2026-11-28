@@ -12,6 +12,7 @@ import { makeMappedScenery } from './corridor-mesh'
 import { StationClearance, stationShoulder } from './station-clearance'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
+import type { ListeningPosition } from '../audio/sound'
 import { defaultQuality, qualityPresets, renderRatio } from './quality'
 import type { Quality } from './quality'
 import { CabDesk } from './cab-desk'
@@ -658,6 +659,7 @@ export class RailwayView {
   get inspectionName() { return this.lastInspection }
   get inCab() { return this.mode === 'cab' }
   get insideTrain() { return this.inCab || this.mode === 'passenger' }
+  get listeningPosition(): ListeningPosition { return this.inCab ? 'cab' : this.insideTrain ? 'passenger' : 'outside' }
 
   weatherExposed(position: number) {
     if (this.photo && this.photo.position.y > this.frame(position).y + 9) return true

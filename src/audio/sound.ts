@@ -1,5 +1,13 @@
 import { fetchLocalAsset } from '../local-assets'
 
+export type ListeningPosition = 'cab' | 'passenger' | 'outside'
+
+const acoustics = {
+  cab: { level: .82, cutoff: 2900 },
+  passenger: { level: .58, cutoff: 1550 },
+  outside: { level: 1, cutoff: 9600 },
+} as const
+
 export class TrainAudio {
   private context?: AudioContext
   private output?: GainNode
@@ -8,6 +16,10 @@ export class TrainAudio {
   private rolling?: BiquadFilterNode
   private rollingGain?: GainNode
   private rainGain?: GainNode
+  private brakeGain?: GainNode
+  private vehicleMix?: BiquadFilterNode
+  private noiseBuffer?: AudioBuffer
+  private hornUntil = 0
   private enabled = false
   private announcementSource?: AudioBufferSourceNode
   private announcementRequest?: AbortController
@@ -31,11 +43,15 @@ export class TrainAudio {
     const output = context.createGain()
     output.gain.value = 0
     output.connect(context.destination)
+    const vehicleMix = context.createBiquadFilter()
+    vehicleMix.type = 'lowpass'
+    vehicleMix.frequency.value = acoustics.cab.cutoff
+    vehicleMix.connect(output)
     const motor = context.createOscillator()
     const motorGain = context.createGain()
     motor.type = 'triangle'
     motorGain.gain.value = 0
-    motor.connect(motorGain).connect(output)
+    motor.connect(motorGain).connect(vehicleMix)
     motor.start()
     const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
     const channel = buffer.getChannelData(0)
@@ -47,7 +63,14 @@ export class TrainAudio {
     rolling.type = 'lowpass'
     const rollingGain = context.createGain()
     rollingGain.gain.value = 0
-    noise.connect(rolling).connect(rollingGain).connect(output)
+    noise.connect(rolling).connect(rollingGain).connect(vehicleMix)
+    const brakeBand = context.createBiquadFilter()
+    brakeBand.type = 'bandpass'
+    brakeBand.frequency.value = 1850
+    brakeBand.Q.value = 2.2
+    const brakeGain = context.createGain()
+    brakeGain.gain.value = 0
+    noise.connect(brakeBand).connect(brakeGain).connect(vehicleMix)
     const rainBand = context.createBiquadFilter()
     rainBand.type = 'bandpass'
     rainBand.frequency.value = 1140
@@ -56,21 +79,77 @@ export class TrainAudio {
     rainGain.gain.value = 0
     noise.connect(rainBand).connect(rainGain).connect(output)
     noise.start()
-    Object.assign(this, { output, motor, motorGain, rolling, rollingGain, rainGain })
+    Object.assign(this, { output, vehicleMix, motor, motorGain, rolling, rollingGain, rainGain, brakeGain, noiseBuffer: buffer })
   }
 
-  update(speed: number, throttle: number, brake: number, inPassenger = false) {
+  update(speed: number, throttle: number, brake: number, listening: ListeningPosition = 'cab') {
     if (!this.enabled || !this.context || !this.motor || !this.motorGain || !this.rolling || !this.rollingGain) return
     const now = this.context.currentTime
+    const { level, cutoff } = acoustics[listening]
+    this.vehicleMix?.frequency.setTargetAtTime(cutoff, now, .14)
+    this.brakeGain?.gain.setTargetAtTime(Math.min(speed / 6, 1) * Math.min(brake / 5, 1) * level * .085, now, .12)
     this.motor.frequency.setTargetAtTime(42 + speed * 4.7 + throttle * 9, now, 0.13)
-    this.motorGain.gain.setTargetAtTime(throttle * (inPassenger ? 0.008 : 0.016), now, 0.15)
-    this.rolling.frequency.setTargetAtTime((135 + speed * 33 + brake * 96) * (inPassenger ? .62 : 1), now, 0.15)
-    this.rollingGain.gain.setTargetAtTime(Math.min(0.28, speed * (0.007 + brake * 0.002)) * (inPassenger ? .72 : 1), now, 0.16)
+    this.motorGain.gain.setTargetAtTime(throttle * level * .017, now, 0.15)
+    this.rolling.frequency.setTargetAtTime(135 + speed * 33, now, 0.15)
+    this.rollingGain.gain.setTargetAtTime(Math.min(.28, speed * .008) * level, now, 0.16)
   }
 
   setRain(amount: number, inCab: boolean) {
     if (!this.context || !this.rainGain) return
     this.rainGain.gain.setTargetAtTime(amount * (inCab ? .16 : .27), this.context.currentTime, .22)
+  }
+
+  horn(listening: ListeningPosition) {
+    if (!this.enabled || !this.context || !this.output) return
+    const { currentTime: now } = this.context
+    if (now < this.hornUntil) return
+    this.hornUntil = now + .55
+    const level = acoustics[listening].level
+    this.pulse(330, 319, now, .49, .15 * level, 'sawtooth', 740)
+    this.pulse(415, 403, now + .018, .47, .12 * level, 'triangle', 930)
+  }
+
+  doors(open: boolean, listening: ListeningPosition) {
+    if (!this.enabled || !this.context || !this.output || !this.noiseBuffer) return
+    const context = this.context
+    const now = context.currentTime
+    const level = acoustics[listening].level
+    const duration = open ? .65 : .58
+    const motor = context.createBufferSource()
+    motor.buffer = this.noiseBuffer
+    const band = context.createBiquadFilter()
+    band.type = 'bandpass'
+    band.frequency.value = 510
+    band.Q.value = .83
+    const gain = context.createGain()
+    gain.gain.setValueAtTime(.001, now)
+    gain.gain.linearRampToValueAtTime(.16 * level, now + .11)
+    gain.gain.setValueAtTime(.12 * level, now + duration - .13)
+    gain.gain.exponentialRampToValueAtTime(.001, now + duration)
+    motor.connect(band).connect(gain).connect(this.output)
+    motor.start(now, 0, duration)
+    motor.onended = () => { motor.disconnect(); band.disconnect(); gain.disconnect() }
+    this.pulse(116, 62, now + duration - .05, .09, (open ? .065 : .12) * level, 'triangle', 560)
+    this.pulse(710, 490, now + duration - .035, .06, .04 * level, 'triangle', 1100)
+  }
+
+  private pulse(start: number, end: number, at: number, duration: number, level: number, shape: OscillatorType, damping: number) {
+    const context = this.context!
+    const tone = context.createOscillator()
+    tone.type = shape
+    tone.frequency.setValueAtTime(start, at)
+    tone.frequency.exponentialRampToValueAtTime(end, at + duration)
+    const filter = context.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = damping
+    const gain = context.createGain()
+    gain.gain.setValueAtTime(.001, at)
+    gain.gain.linearRampToValueAtTime(level, at + Math.min(.043, duration / 3))
+    gain.gain.exponentialRampToValueAtTime(.001, at + duration)
+    tone.connect(filter).connect(gain).connect(this.output!)
+    tone.start(at)
+    tone.stop(at + duration)
+    tone.onended = () => { tone.disconnect(); filter.disconnect(); gain.disconnect() }
   }
 
   bell() { this.tones([659, 880, 1047]) }

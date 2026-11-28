@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeftRight, ChevronsDown, Cloud, CloudFog, CloudRain, Layers3, Moon, Menu,
-  Camera, CircleHelp, Clock3, History, Globe, HardDrive, Keyboard, MapPin, Megaphone, Play, Armchair,
+  Camera, CircleHelp, Clock3, History, Globe, HardDrive, Keyboard, MapPin, Megaphone, Play, Armchair, AudioLines,
   Maximize, Minimize, RotateCcw, Route as RouteIcon, ScanEye, Sun, TrainFront,
   TriangleAlert, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
@@ -19,6 +19,7 @@ import { createErlFleet } from '../trains/erl-fleet'
 import type { CameraMode } from '../rendering/railway-view'
 import { loadCorridor } from '../rendering/corridor'
 import { TrainAudio } from '../audio/sound'
+import type { ListeningPosition } from '../audio/sound'
 import { lineText, locales, messages } from '../locales/messages'
 import { signalText } from '../locales/signals'
 import { diagramsFor, formatServiceClock, timetableCalls, timetableSources } from '../gameplay/timetable'
@@ -204,7 +205,9 @@ export function App() {
     let previous = 0
     let photoPrevious = 0
     let lastPublish = -Infinity
-    let speed = 0, throttle = 0, brake = 0, inPassenger = false, position = Number.NaN
+    let speed = 0, throttle = 0, brake = 0, position = Number.NaN
+    let listening: ListeningPosition = 'cab'
+    let doorRun = simRef.current
     let cached = simRef.current.state
     let lastPublished = cached
     let needsFrame = true
@@ -266,7 +269,7 @@ export function App() {
       }
       if (paused) {
         photoPrevious = 0
-        sound?.update(speed, throttle, brake, inPassenger)
+        sound?.update(speed, throttle, brake, listening)
         paused = false
       }
       if (previous && viewRef.current) simRef.current.advance((now - previous) / 1000, passengerRef.current ? drivePassengerTrain : undefined)
@@ -280,15 +283,15 @@ export function App() {
         sound?.setRain(view?.weatherExposed(cached.position) ? frameWeather.rain : 0, view?.insideTrain ?? true)
         observeLesson(cached)
         const brakeDemand = cached.emergency || cached.protection === 'intervening' ? brakeNotches : cached.brake
-        const seatAudio = Boolean(view?.insideTrain && !view.inCab)
-        if (cached.speed !== speed || cached.throttle !== throttle || brakeDemand !== brake || seatAudio !== inPassenger) {
-          inPassenger = seatAudio
+        const nextListening = view?.listeningPosition ?? 'cab'
+        if (cached.speed !== speed || cached.throttle !== throttle || brakeDemand !== brake || listening !== nextListening) {
+          listening = nextListening
           ;({ speed, throttle } = cached)
           brake = brakeDemand
-          sound?.update(speed, throttle, brake, inPassenger)
+          sound?.update(speed, throttle, brake, listening)
         }
         if (cached.position !== lastPublished.position || cached.speed !== lastPublished.speed ||
-          cached.elapsed !== lastPublished.elapsed || cached.phase !== lastPublished.phase ||
+          cached.elapsed !== lastPublished.elapsed || cached.phase !== lastPublished.phase || cached.doors !== lastPublished.doors ||
           cached.signals.aspect !== lastPublished.signals.aspect || cached.protection !== lastPublished.protection ||
           cached.traffic?.occupyingAhead !== lastPublished.traffic?.occupyingAhead ||
           Math.floor(cached.timetable?.time ?? 0) !== Math.floor(lastPublished.timetable?.time ?? 0) ||
@@ -296,7 +299,11 @@ export function App() {
         if (cached.protection !== 'normal' && cached.protection !== lastPublished.protection) sound?.protectionAlarm(cached.protection === 'intervening')
         const signalKey = cached.signals.restrictive.join(',')
         if (signalKey !== signalFrame) { needsFrame = true; signalFrame = signalKey }
-        if (cached.doors !== lastPublished.doors) animateDoorsUntil = now + 1020
+        if (cached.doors !== lastPublished.doors) {
+          animateDoorsUntil = now + 1020
+          if (doorRun === simRef.current) sound?.doors(cached.doors, listening)
+        }
+        doorRun = simRef.current
         lastPublished = cached
         const cue = cuesRef.current.cue(cached)
         if (cue) present(cue)
@@ -387,6 +394,12 @@ export function App() {
     lesson.observe(snapshot)
     if (lesson.step !== previous) setLessonStep(lesson.step)
   }
+  function playHorn() {
+    const { phase } = simRef.current.state
+    if (passengerRef.current || photoRef.current || phase === 'complete' || phase === 'overrun') return
+    audioRef.current?.horn(viewRef.current?.listeningPosition ?? 'cab')
+  }
+
   function apply(action: Action) {
     if (passengerRef.current) return
     const result = simRef.current.apply(action)
@@ -580,6 +593,7 @@ export function App() {
       if (key === ' ' && event.target instanceof HTMLElement && event.target.closest('button') && event.target.matches(':focus-visible')) return
       if (key === 'v') { toggleView(); return }
       if (key === 'f') { cycleWipers(); return }
+      if (key === 'h') { playHorn(); return }
       if (key === 'c') { changeSeat(); return }
       if (!Object.hasOwn(railwayKeys, key)) return
       event.preventDefault()
@@ -638,7 +652,7 @@ export function App() {
               </div>
             </div>
             {!ended && <DriverHud state={state} route={route} locale={locale} passenger={passenger} controls={screenControls}
-              apply={apply} routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControls(value => !value)} />}
+              apply={apply} horn={playHorn} routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControls(value => !value)} />}
           </div>
           {ended && announcement}
           {ended && <div className="finish-overlay">
@@ -780,6 +794,7 @@ export function App() {
         <ul>
           <li><Zap size={17} />{t.power}<span><kbd>W / ↑</kbd><kbd>S / ↓</kbd></span></li>
           <li><ChevronsDown size={17} />{t.brake}<span><kbd>Q</kbd><kbd>E</kbd></span></li>
+          <li><AudioLines size={17} />{session.horn}<span><kbd>H</kbd></span></li>
           <li><ArrowLeftRight size={17} />{t.doors}<span><kbd>D</kbd></span></li>
           <li><TriangleAlert size={17} />{t.emergency}<span><kbd>SPACE</kbd></span></li>
           <li><TriangleAlert size={17} />{signal.acknowledge}<span><kbd>R</kbd></span></li>

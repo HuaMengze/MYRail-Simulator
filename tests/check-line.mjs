@@ -30,6 +30,68 @@ try {
     vite.ssrLoadModule('/src/rendering/photo-camera.ts'),
   ])
   TrainSimulation = physics.TrainSimulation
+  const { TrainAudio } = await vite.ssrLoadModule('/src/audio/sound.ts')
+  const nativeAudio = globalThis.AudioContext
+  const oscillators = [], buffers = [], gainLevels = []
+  const parameter = () => ({
+    value: 0,
+    setTargetAtTime(value) { this.value = value },
+    setValueAtTime() {},
+    linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime() {},
+  })
+  function mockNode() {
+    return {
+      connect(node) { return node },
+      disconnect() {},
+      start() { this.started = true },
+      stop() { this.stopped = true },
+      frequency: parameter(),
+      gain: parameter(),
+      Q: parameter(),
+    }
+  }
+  globalThis.AudioContext = class {
+    currentTime = 0
+    sampleRate = 16
+    destination = {}
+    resume() { return Promise.resolve() }
+    close() { return Promise.resolve() }
+    createGain() { const node = mockNode(); gainLevels.push(node.gain); return node }
+    createOscillator() { const node = mockNode(); oscillators.push(node); return node }
+    createBiquadFilter() { return mockNode() }
+    createBuffer() { return { getChannelData: () => new Float32Array(4) } }
+    createBufferSource() { const node = mockNode(); buffers.push(node); return node }
+  }
+  try {
+    const audio = new TrainAudio()
+    audio.horn('cab')
+    assert.equal(oscillators.length, 0, 'Sound is off before the player enables it')
+    assert.equal(await audio.toggle(), true)
+    const [master, tractionGain, , brakeGain] = gainLevels
+    audio.update(18, 3, 5, 'outside')
+    const outsideBrake = brakeGain.value
+    assert(outsideBrake > 0 && tractionGain.value > 0 && master.value > 0)
+    audio.update(18, 3, 5, 'passenger')
+    assert(brakeGain.value < outsideBrake, 'Coach acoustics attenuate the brake')
+    audio.update(0, 0, 5, 'cab')
+    assert.equal(brakeGain.value, 0)
+    audio.horn('cab')
+    audio.horn('cab')
+    assert.equal(oscillators.length, 3, 'Rapid repeated horn input creates a single two-tone burst')
+    assert(oscillators.slice(1).every(node => node.started && node.stopped))
+    audio.doors(true, 'cab')
+    assert.equal(buffers.length, 2)
+    assert(buffers[1].started)
+    assert.equal(await audio.toggle(), false)
+    audio.doors(false, 'outside')
+    assert.equal(buffers.length, 2, 'Muted doors add no audio sources')
+    audio.dispose()
+  } finally {
+    if (nativeAudio === undefined) delete globalThis.AudioContext
+    else globalThis.AudioContext = nativeAudio
+  }
+  console.log('Horn, door sound, brake intensity and mute behavior passed.')
   const { qualityPresets, parseQuality, renderRatio } = await vite.ssrLoadModule('/src/rendering/quality.ts')
   assert.equal(parseQuality(null), 'high')
   assert.equal(parseQuality('constructor'), 'high')

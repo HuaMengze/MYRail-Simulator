@@ -1,4 +1,4 @@
-import { DoorClosed, DoorOpen, Minus, Plus, Route, SlidersHorizontal, TriangleAlert } from 'lucide-react'
+import { DoorClosed, DoorOpen, Minus, Plus, Route, SlidersHorizontal, TriangleAlert, AudioLines } from 'lucide-react'
 import type { Action, Snapshot } from '../engine/simulation'
 import type { RailRoute } from '../routes/model'
 import { GeographicMap } from './geographic-map'
@@ -9,9 +9,9 @@ import { signalText } from '../locales/signals'
 import { brakeNotches } from '../physics/controls'
 import { formatClock, formatDistance } from './format'
 
-export function DriverHud({ state, route, locale, passenger, controls, routeDetails, toggleControls, apply }: {
+export function DriverHud({ state, route, locale, passenger, controls, routeDetails, toggleControls, apply, horn }: {
   state: Snapshot; route: RailRoute; locale: Locale; passenger: boolean; controls: boolean
-  routeDetails(): void; toggleControls(): void; apply(action: Action): void
+  routeDetails(): void; toggleControls(): void; apply(action: Action): void; horn(): void
 }) {
   const t = messages[locale], line = lineText[locale], signal = signalText[locale]
   const speed = state.speed * 3.6
@@ -36,6 +36,7 @@ export function DriverHud({ state, route, locale, passenger, controls, routeDeta
       </div>
       <button className="glass-button" onClick={() => apply('doors')} aria-label={doorAction} title={doorAction} disabled={ended && !state.doors}><Door size={16} /></button>
       <button className={'glass-button danger-button' + (state.emergency ? ' engaged' : '')} onClick={() => apply('emergency')} aria-label={emergencyAction} title={emergencyAction} disabled={ended}><TriangleAlert size={16} /></button>
+      <button className="glass-button" onClick={horn} aria-label={sessionText[locale].horn} title={sessionText[locale].horn + ' (H)'}><AudioLines size={16} /></button>
     </section>}
     <aside className="drive-hud" aria-label={t.speed}>
       <div className="hud-top">

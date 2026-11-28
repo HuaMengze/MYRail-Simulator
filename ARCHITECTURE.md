@@ -24,7 +24,7 @@
 | 改动 | 从这里读起 | 单独验证 |
 | --- | --- | --- |
 | 牵引、制动、坡度 | `physics/motion.ts`、`trains/rolling-stock.ts` | `pnpm test:line` |
-| 信号、AI、停车或观光 | `signalling/blocks.ts`、`engine/traffic.ts`、`gameplay/stops.ts`、`gameplay/passenger.ts` 按需求选读 | `pnpm test:line` |
+| 信号、AI、停车或观光 | `signalling/blocks.ts`、`engine/traffic.ts`、`engine/opposing-schedule.ts`、`gameplay/erl-traffic.ts`、`gameplay/stops.ts`、`gameplay/passenger.ts` | `pnpm test:line` |
 | 新车站、线路或时刻表 | `routes/erl.ts`、`routes/erl-schedule-data.ts`、`gameplay/erl-timetable.ts` 及通用时刻计算 `gameplay/timetable.ts` | `pnpm test:line` |
 | 站台穿模、桥面或建筑 | `rendering/station-clearance.ts`、`rendering/corridor-mesh.ts`、`rendering/road-surface.ts` | `pnpm test:scenery` |
 | Salak Tinggi 站台与波浪棚 | `rendering/salak-platform.ts`、`rendering/railway-view.ts` 的站台入口 | `pnpm test:scenery` 与车站俯瞰 |

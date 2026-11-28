@@ -9,6 +9,7 @@ const en = {
   empty: 'Completed and failed runs are listed here.', energy: 'Traction work', recent: 'Recent runs',
   completed: 'Completed', overrun: 'Stop missed', red: 'Red signal passed',
   serviceDay: 'Service day', weekday: 'Monday–Friday', weekend: 'Weekends and national public holidays', savedWorking: 'Saved schedule',
+  opposingTraffic: 'Scheduled trains on the opposite track',
 }
 type Copy = Record<keyof typeof en, string>
 export const timetableText: Record<Locale, Copy> = {
@@ -21,6 +22,7 @@ export const timetableText: Record<Locale, Copy> = {
     punctuality:'准点评分', history:'驾驶记录', empty:'完成或失败的运行会显示在这里。', energy:'牵引做功', recent:'最近的运行',
     completed:'已完成', overrun:'冲站', red:'冒进红灯',
     serviceDay:'运行日', weekday:'星期一至五', weekend:'周末及全国公共假日', savedWorking:'存档班次',
+    opposingTraffic:'对向正班列车',
   },
   'zh-TW': {
     mode:'駕駛模式', free:'自由駕駛', timetable:'時刻表', working:'班次',
@@ -30,6 +32,7 @@ export const timetableText: Record<Locale, Copy> = {
     punctuality:'準點評分', history:'駕駛紀錄', empty:'完成或失敗的行程會顯示於此。', energy:'牽引作功', recent:'最近的行程',
     completed:'已完成', overrun:'衝站', red:'冒進紅燈',
     serviceDay:'運行日', weekday:'星期一至五', weekend:'週末及全國公眾假期', savedWorking:'存檔班次',
+    opposingTraffic:'對向正班列車',
   },
   ms: {
     mode:'Mod pemanduan', free:'Pandu bebas', timetable:'Jadual', working:'Perkhidmatan berjadual',
@@ -39,5 +42,6 @@ export const timetableText: Record<Locale, Copy> = {
     punctuality:'Ketepatan masa', history:'Rekod perjalanan', empty:'Perjalanan yang selesai atau gagal disenaraikan di sini.', energy:'Kerja daya tarikan', recent:'Perjalanan terkini',
     completed:'Selesai', overrun:'Terlepas hentian', red:'Melepasi isyarat merah',
     serviceDay:'Hari perkhidmatan', weekday:'Isnin–Jumaat', weekend:'Hujung minggu dan cuti umum kebangsaan', savedWorking:'Jadual disimpan',
+    opposingTraffic:'Tren berjadual di landasan bertentangan',
   },
 }

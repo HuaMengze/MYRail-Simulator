@@ -6,6 +6,7 @@ import type { Route } from '../routes/erl'
 import type { Direction } from '../routes/erl'
 import type { ServiceId } from '../routes/services'
 import { findDiagram } from '../gameplay/erl-timetable'
+import { erlOpposingSchedule } from '../gameplay/erl-traffic'
 import { DrivingLesson } from '../gameplay/tutorial'
 import { environmentSettings } from '../environment/weather'
 import type { EnvironmentSettings } from '../environment/weather'
@@ -53,7 +54,10 @@ export function readCheckpoint(value: unknown): SavedRun {
   const diagram = save.diagramId === null ? null : findDiagram(service, direction, save.diagramId)
   if (diagram === undefined || save.route !== route.id || save.length !== route.length) throw new Error('Saved track or timetable is unavailable')
   const savedAt = checkpointNumber(save.savedAt, [0, 8.64e15, true])
-  const sim = TrainSimulation.fromCheckpoint(route, startIndex, diagram, save.simulation, vehicle)
+  const simulation = checkpointObject(save.simulation)
+  const opposing = simulation.scheduledOpposing === true && diagram && simulation.traffic !== null
+    ? erlOpposingSchedule(route, diagram) : undefined
+  const sim = TrainSimulation.fromCheckpoint(route, startIndex, diagram, simulation, vehicle, opposing)
   const state = sim.state
   if (state.phase === 'complete' || state.phase === 'overrun') throw new Error('Run has ended')
   const cues = new AnnouncementCues(route.stations, startIndex, service)

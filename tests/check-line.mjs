@@ -6,6 +6,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
 let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, legacyDiagramsFor, publishedDiagrams, findDiagram, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, EnvironmentClock, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
+let erlOpposingSchedule
 try {
   const [physics, announcements, railway, traffic, trainModel, schedule, records, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
@@ -210,6 +211,7 @@ try {
   EmuModel = trainModel.EmuModel
   ;({ timetableCalls, formatServiceClock } = schedule)
   ;({ legacyDiagramsFor, publishedDiagrams, findDiagram } = await vite.ssrLoadModule('/src/gameplay/erl-timetable.ts'))
+  ;({ erlOpposingSchedule } = await vite.ssrLoadModule('/src/gameplay/erl-traffic.ts'))
   ;({ readRuns, storeRun } = records)
   ;({ loadRun, saveRun } = saves)
   ;({ DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue } = tutorial)
@@ -255,7 +257,8 @@ function driveToMarker(sim, state) {
 function run(direction, startIndex = 0, service = 'transit', scheduled = false) {
   const route = serviceRoutes[service][direction]
   const diagram = scheduled === true ? legacyDiagramsFor(service, direction)[0] : scheduled || null
-  let sim = new TrainSimulation(route, startIndex, erlVehicle, true, diagram)
+  const opposing = diagram && scheduled !== true ? erlOpposingSchedule(route, diagram) : undefined
+  let sim = new TrainSimulation(route, startIndex, erlVehicle, true, diagram, opposing)
   let cues = new AnnouncementCues(route.stations, startIndex, service)
   let lastCue = null
   const checkpoints = new Set()
@@ -393,6 +396,31 @@ for (const service of ['transit', 'express']) for (const direction of ['airport'
   const regular = findDiagram('express', 'city', 'express-city-1715')
   assert.deepEqual(regular.times, ['17:15', '17:20', '17:48'])
   assert.throws(() => timetableCalls(routes.city, { ...night, startIndex: 99 }), RangeError)
+  for (const [route, diagram] of [[routes.airport, short], [routes.city, night], [serviceRoutes.express.city, regular]]) {
+    const schedule = erlOpposingSchedule(route, diagram)
+    const IDs = new Set(), stops = new Set()
+    let peak = 0
+    for (let clock = 0; clock < 86400; clock += 5) {
+      const trains = [...schedule(clock)].sort((a, b) => a.front - b.front)
+      peak = Math.max(peak, trains.length)
+      for (const [index, train] of trains.entries()) {
+        IDs.add(train.id)
+        assert(train.front >= -.0001 && train.front <= route.length + .0001)
+        assert(train.speed >= 0 && train.speed * 3.6 <= 140.0001)
+        if (index) assert(train.front - trains[index - 1].front >= 185)
+        if (train.speed === 0) {
+          const station = route.stations.find(station => Math.abs(station.position - train.front) < .001)
+          assert(station)
+          stops.add(train.service + '-' + station.id)
+        }
+      }
+    }
+    assert(IDs.size > 90 && peak > 1)
+    assert(stops.has('transit-putrajaya') && !stops.has('express-putrajaya'))
+    assert.deepEqual(schedule(60), schedule(86460))
+    assert.deepEqual(schedule(3 * 3600 + 900), [])
+    console.log('Opposite-track dispatch', diagram.id, { workings: IDs.size, peak })
+  }
 }
 const missed = new TrainSimulation(routes.airport, 4, erlVehicle)
 for (let i = 0; i < 14000 && missed.state.phase !== 'overrun'; i++) {

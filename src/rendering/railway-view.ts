@@ -6,7 +6,7 @@ import type { SignalAspect } from '../signalling/blocks'
 import { seatViews } from '../trains/model'
 import type { FleetModels, SeatView, TrainModel } from '../trains/model'
 import { oppositeTrack, sidingOffsetAt } from '../engine/traffic'
-import type { Siding, TrafficTrain } from '../engine/traffic'
+import type { Siding } from '../engine/traffic'
 import type { ScenerySource, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
 import { StationClearance, stationShoulder } from './station-clearance'
@@ -114,13 +114,14 @@ export class RailwayView {
   private lastInspection: string | null = null
   private siding: Siding | null = null
   private switchBlades: T.Group | null = null
-  private fleet: Record<TrafficTrain['id'], TrainModel>
+  private trafficModels = new Map<string, TrainModel[]>()
   private playerTrain: TrainModel
   private doorAmount = 0
   private lastDraw = 0
   private trainPlacement = new TrainPlacement()
 
-  constructor(private host: HTMLElement, private route: Route, private corridor: ScenerySource, models: FleetModels, quality = defaultQuality, speedUnit = 'km/h') {
+  constructor(private host: HTMLElement, private route: Route, private corridor: ScenerySource,
+    private models: FleetModels, quality = defaultQuality, speedUnit = 'km/h') {
     this.quality = quality
     this.desk = new CabDesk(route.designSpeed, speedUnit)
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
@@ -132,12 +133,13 @@ export class RailwayView {
     this.applyQuality()
     this.structures = renderedStructures(route)
     this.stationClearance = new StationClearance(route, s => this.track(s), this.structures)
-    this.fleet = { preceding: models.preceding, opposing: models.opposing }
+    this.trafficModels.set('preceding', [models.preceding])
+    this.trafficModels.set('opposing', [models.opposing])
     this.playerTrain = models.player
     const observation = this.playerTrain.observation
     this.coach = observation?.car ?? null
     this.passengerCoaches = observation?.coaches ?? (observation ? [observation.car] : [])
-    this.scene.add(this.rig, this.fleet.preceding.root, this.fleet.opposing.root, this.playerTrain.root)
+    this.scene.add(this.rig, models.preceding.root, models.opposing.root, this.playerTrain.root)
     this.rig.add(this.camera, this.cab)
     this.camera.rotation.x = -0.027
     this.makeCab()
@@ -777,10 +779,21 @@ export class RailwayView {
     }
     this.updateChunks(position)
     if (this.switchBlades && siding) this.switchBlades.position.copy(this.track(siding.from + 2.8, state.traffic?.turnout === 'diverging' ? -0.19 : -0.04, 0.125))
-    for (const model of Object.values(this.fleet)) model.root.visible = false
+    for (const pool of this.trafficModels.values()) for (const model of pool) model.root.visible = false
     for (const train of state.traffic?.trains ?? []) {
-      const model = this.fleet[train.id]
       if (Math.abs(train.front - position) > 1450) continue
+      const key = train.service ?? train.id
+      const pool = this.trafficModels.get(key) ?? []
+      let model = pool.find(candidate => !candidate.root.visible)
+      if (!model && train.service) {
+        model = this.models.createServiceTrain?.(train.service)
+        if (model) {
+          pool.push(model)
+          this.trafficModels.set(key, pool)
+          this.scene.add(model.root)
+        }
+      }
+      if (!model) continue
       model.root.visible = true
       this.placeTrain(model, train, train.id === 'preceding' ? this.siding : null)
     }

@@ -10,6 +10,7 @@ import { BlockSignalling } from '../signalling/blocks'
 import type { SignalStatus } from '../signalling/blocks'
 import { RailTraffic } from './traffic'
 import type { TrafficSnapshot } from './traffic'
+import type { OpposingSchedule } from './opposing-schedule'
 import { mustIntervene, protectionWarning, supervisedSpeed } from '../signalling/protection'
 import { TimetableProgress } from '../gameplay/timetable'
 import { checkpointFlag, checkpointList, checkpointNumber, checkpointNumbers, checkpointObject } from './checkpoint-data'
@@ -71,14 +72,17 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
   readonly signalling: BlockSignalling
   private readonly traffic: RailTraffic | null
   private readonly timetable: TimetableProgress | null
+  private readonly timetableStart: number
   private pendingDeparture: number | null = null
   private energyKWh = 0
 
-  constructor(readonly route: Route, startIndex: number, readonly vehicle: VehicleSpec, trafficEnabled = true, diagram: TimetableDiagram | null = null) {
+  constructor(readonly route: Route, startIndex: number, readonly vehicle: VehicleSpec, trafficEnabled = true,
+    diagram: TimetableDiagram | null = null, private readonly opposingSchedule?: OpposingSchedule) {
     const call = route.calls.indexOf(startIndex)
     if (call < 0 || call >= route.calls.length - 1) throw new RangeError('Invalid starting station')
     if (diagram && startIndex !== (diagram.startIndex ?? route.calls[0])) throw new RangeError('Starting station does not match the timetable')
     this.timetable = diagram ? new TimetableProgress(route, diagram) : null
+    this.timetableStart = this.timetable?.read(0, null).time ?? 0
     if (diagram) this.pendingDeparture = startIndex
     this.stationIndex = route.calls[call + 1]
     this.position = route.stations[startIndex].position
@@ -97,13 +101,15 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
       position, speed, acceleration, throttle, brake, doors, emergency, elapsed, dwellRemaining,
       clock, intervention, legInterventions, signalPassed, pendingDeparture, energyKWh,
       signalling: this.signalling.checkpoint(), traffic: this.traffic?.checkpoint() ?? null,
-      timetable: this.timetable?.checkpoint() ?? null,
+      timetable: this.timetable?.checkpoint() ?? null, scheduledOpposing: this.opposingSchedule ? true : undefined,
     }
   }
 
-  static fromCheckpoint<Route extends RailRoute>(route: Route, startIndex: number, diagram: TimetableDiagram | null, value: unknown, vehicle: VehicleSpec) {
+  static fromCheckpoint<Route extends RailRoute>(route: Route, startIndex: number, diagram: TimetableDiagram | null,
+    value: unknown, vehicle: VehicleSpec, opposingSchedule?: OpposingSchedule) {
     const save = checkpointObject(value)
-    const sim = new TrainSimulation(route, startIndex, vehicle, save.traffic !== null, diagram)
+    if (save.scheduledOpposing !== (opposingSchedule ? true : undefined)) throw new Error('Invalid saved traffic schedule')
+    const sim = new TrainSimulation(route, startIndex, vehicle, save.traffic !== null, diagram, opposingSchedule)
     const originCall = route.calls.indexOf(startIndex)
     const clock = checkpointNumber(save.clock, [0, 31_536_000])
     const numbers = checkpointNumbers(save, {
@@ -166,7 +172,8 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     const phase: Phase = this.completed ? 'complete' : this.missed ? 'overrun' : doors ? 'dwelling'
       : Math.abs(remaining) <= stopTolerance && speed <= stopSpeed ? 'berth'
       : remaining < 1050 ? 'approach' : this.started ? 'running' : 'ready'
-    return { position, speed, acceleration, throttle, brake, doors, emergency, signals, permitted, protection, signalPassed: this.signalPassed, traffic: this.traffic?.snapshot(position) ?? null, elapsed, remaining, limit, phase,
+    const traffic = this.traffic?.snapshot(position, this.opposingSchedule?.(this.timetableStart + this.clock)) ?? null
+    return { position, speed, acceleration, throttle, brake, doors, emergency, signals, permitted, protection, signalPassed: this.signalPassed, traffic, elapsed, remaining, limit, phase,
       timetable: this.timetable?.read(this.clock, doors && !this.completed ? stationIndex : this.pendingDeparture) ?? null, energyKWh: this.energyKWh,
       nextLimit: upcoming?.limit ?? null, limitDistance: upcoming ? upcoming.from - position : 0, stationIndex, scores, dwellRemaining }
   }

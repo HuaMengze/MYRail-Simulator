@@ -18,6 +18,7 @@ import { lineText, locales, messages } from '../locales/messages'
 import { signalText } from '../locales/signals'
 import { formatServiceClock } from '../gameplay/timetable'
 import { findDiagram, publishedDiagrams } from '../gameplay/erl-timetable'
+import { erlOpposingSchedule } from '../gameplay/erl-traffic'
 import { timetableText } from '../locales/timetable'
 import { readRuns, storeRun } from '../gameplay/run-history'
 import { loadRun, saveRun } from '../engine/run-save'
@@ -342,7 +343,9 @@ export function App() {
           sound?.update(speed, throttle, brake, listening, covered)
         }
         const signalKey = cached.signals.restrictive.join(',')
-        if (cached.position !== lastPublished.position || cached.speed !== lastPublished.speed || signalKey !== signalFrame ||
+        const trafficChanged = cached.traffic?.trains.map(train => train.id).join() !== lastPublished.traffic?.trains.map(train => train.id).join()
+        if (trafficChanged) needsFrame = true
+        if (cached.position !== lastPublished.position || cached.speed !== lastPublished.speed || signalKey !== signalFrame || trafficChanged ||
           cached.elapsed !== lastPublished.elapsed || cached.phase !== lastPublished.phase || cached.doors !== lastPublished.doors ||
           cached.signals.aspect !== lastPublished.signals.aspect || cached.protection !== lastPublished.protection ||
           cached.traffic?.occupyingAhead !== lastPublished.traffic?.occupyingAhead ||
@@ -486,7 +489,8 @@ export function App() {
     const nextDiagram = selection === null ? null
       : findDiagram(nextService, nextDirection, selection) ?? publishedDiagrams(nextService, nextDirection)[0]
     const start = nextDiagram ? (nextDiagram.startIndex ?? nextRoute.calls[0]) : index
-    installRun(new TrainSimulation(nextRoute, start, vehicleForService(nextRoute.serviceId), true, nextDiagram),
+    installRun(new TrainSimulation(nextRoute, start, vehicleForService(nextRoute.serviceId), true, nextDiagram,
+      nextDiagram ? erlOpposingSchedule(nextRoute, nextDiagram) : undefined),
       new AnnouncementCues(nextRoute.stations, start, nextService), createRunId(), start, nextDiagram?.id ?? null, null, null, environmentRef.current, ride)
   }
   function startLesson() {

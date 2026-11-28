@@ -43,6 +43,7 @@ export function RouteDialog({ routeRef, route, state, locale, startIndex, diagra
       {diagram && state.timetable && <section className="route-panel schedule-sheet">
         <div className="section-line"><div className="panel-heading"><Clock3 size={17} /><h2>{schedule.timetable}</h2></div>
           <a className="osm-credit" href={timetableSourceFor(diagram)} target="_blank" rel="noreferrer">{schedule.source}</a></div>
+        {state.traffic?.scheduledOpposing && <p data-testid="opposing-count">{schedule.opposingTraffic} · <strong>{state.traffic.trains.filter(train => train.direction === -1).length}</strong></p>}
         <table className="schedule-table"><thead><tr><th>{schedule.station}</th><th>{schedule.event}</th><th>{schedule.planned}</th><th>{schedule.actual}</th><th>{schedule.delta}</th></tr></thead>
           <tbody>{timetableCalls(route, diagram).map(call => {
             const actual = state.timetable?.timings.find(item => item.stationIndex === call.stationIndex)

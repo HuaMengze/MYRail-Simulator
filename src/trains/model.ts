@@ -23,4 +23,5 @@ export interface FleetModels {
   readonly player: TrainModel
   readonly preceding: TrainModel
   readonly opposing: TrainModel
+  createServiceTrain?(service: string): TrainModel | undefined
 }

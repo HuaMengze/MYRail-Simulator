@@ -1,4 +1,4 @@
-# MYRail Simulator · Alpha 29
+# MYRail Simulator · Beta 2
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
 
@@ -83,6 +83,8 @@ npm run preview
 ## 时刻表与驾驶记录
 
 在「驾驶菜单」选择「时刻表」模式，再选服务、方向及班次。Transit 提供工作日双向 104 趟、周末及全国公共假日双向 83 趟，包含 Salak Tinggi 的 05:00 短线。Ekspres 提供双向 108 趟常规直达班次。两张表重复列出的 10 趟深夜联运，在 Transit 下按完整逐站时刻游玩。全部时刻离线可用。 [Transit 正班表](https://www.kliaekspres.com/media/rojb45mf/kt-train-schedule_effective-21-mar-2026.pdf) · [Ekspres 正班表](https://www.kliaekspres.com/media/14uietk1/train-schedule-08-dec-25-onwards-ke.pdf)
+
+在时刻表模式，对向列车按公开班次出现，线路详情显示当前班次数。同向 AI 沿用原先的侧线和闭塞逻辑。对向站间运行和让行延时由游戏计算，Ekspres 玩家班次采用工作日背景车流。
 
 模拟时钟从首班计划发车前 30 秒开始。起点及中途站首次实际移动时记发车，终点停准并开门时记到达。发车前仍须满足停站时长、车门及信号条件。下方表格显示公布时间、实际时间与偏差。时刻表总评分由驾驶评分占 75%、准点评分占 25% 组成。班次时刻取自公开资料，停车判定、AI 调度和评分使用模拟规则。
 

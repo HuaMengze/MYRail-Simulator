@@ -13,7 +13,8 @@ export interface Siding {
   readonly end: number
 }
 export interface TrafficTrain {
-  readonly id: 'preceding' | 'opposing'
+  readonly id: string
+  readonly service?: string
   readonly front: number
   readonly speed: number
   readonly direction: 1 | -1
@@ -24,6 +25,7 @@ export interface TrafficSnapshot {
   readonly turnout: 'main' | 'diverging'
   readonly blocked: readonly number[]
   readonly occupyingAhead: boolean
+  readonly scheduledOpposing?: boolean
 }
 
 export function sidingOffsetAt(siding: Siding, position: number) {
@@ -125,11 +127,12 @@ export class RailTraffic {
     this.updateBlocks()
   }
 
-  snapshot(position: number): TrafficSnapshot {
-    const trains: TrafficTrain[] = [{ id: 'opposing', front: this.opposingFront, direction: -1, speed: this.opposingSpeed }]
+  snapshot(position: number, opposing?: readonly TrafficTrain[]): TrafficSnapshot {
+    const trains: TrafficTrain[] = opposing?.slice() ?? [{ id: 'opposing', front: this.opposingFront, direction: -1, speed: this.opposingSpeed }]
     if (this.siding) trains.push({ id: 'preceding', front: this.precedingFront, direction: 1, speed: this.precedingSpeed })
     const next = this.route.signals.find(signal => signal.position >= position)
     return { trains, siding: this.siding, turnout: this.diverging ? 'diverging' : 'main', blocked: this.signalBlocks,
+      scheduledOpposing: opposing === undefined ? undefined : true,
       occupyingAhead: Boolean(next && this.signalBlocks.includes(next.id)) }
   }
 }

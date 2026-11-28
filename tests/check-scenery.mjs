@@ -4,14 +4,15 @@ import { Group, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance
+let railway, geography, mesh, surface, clearance, salak
 try {
-  [railway, geography, mesh, surface, clearance] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
     vite.ssrLoadModule('/src/rendering/road-surface.ts'),
     vite.ssrLoadModule('/src/rendering/station-clearance.ts'),
+    vite.ssrLoadModule('/src/rendering/salak-platform.ts'),
   ])
 } finally {
   await vite.close()
@@ -21,6 +22,31 @@ const { Corridor } = geography
 const { makeMappedScenery } = mesh
 const { roadOffsets, roadApproachLift } = surface
 const { StationClearance, stationShoulder } = clearance
+
+{
+  const station = new Group(), signs = []
+  salak.makeSalakPlatforms(station, (position, lateral, height) => new Vector3(-lateral, height, position),
+    0, 0, 170, (...point) => signs.push(point))
+  const roofs = station.getObjectsByProperty('name', 'Salak Tinggi wave canopy')
+  assert.equal(roofs.length, 2)
+  assert.equal(signs.length, 4)
+  for (const roof of roofs) {
+    const p = roof.geometry.getAttribute('position')
+    const maxHeight = (min, max) => {
+      let highest = 0
+      for (let i = 0; i < p.count; i++) if (Math.abs(p.getZ(i)) >= min && Math.abs(p.getZ(i)) <= max) highest = Math.max(highest, p.getY(i))
+      return highest
+    }
+    assert(maxHeight(2, 7) > 9)
+    assert(maxHeight(29, 39) < 5.8)
+    assert(maxHeight(59, 64) > maxHeight(29, 39) + 1.3)
+    for (let i = 0; i < p.count; i++) {
+      assert(Math.abs(p.getZ(i)) > 2.4, 'Keep the crossing clear of the canopy')
+      const lateral = -p.getX(i)
+      assert(lateral <= -2 || lateral >= 5.9, 'Keep the two track envelopes clear')
+    }
+  }
+}
 
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')

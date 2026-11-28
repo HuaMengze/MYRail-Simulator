@@ -20,6 +20,7 @@ import { CabDesk } from './cab-desk'
 import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
 import { passengerDisplayFor } from '../gameplay/passenger-display'
+import { makeSalakPlatforms } from './salak-platform'
 
 const cameraModes = ['cab', 'window', 'overview', 'chase', 'passenger'] as const
 export type CameraMode = typeof cameraModes[number]
@@ -352,12 +353,14 @@ export class RailwayView {
           color: new T.Color().setHSL(.08, .15, .23 + random() * .24) })
       }
     }
+    const salak = this.route.stations.find(station => station.id === 'salak')
     for (let s = start; s < end; s += 39) {
-      const base = this.track(s, 6.6)
+      const mast = salak && Math.abs(s - salak.position) < salak.platformLength / 2 ? 5.66 : 6.6
+      const base = this.track(s, mast)
       posts.push(placement(base.x, base.y + 3.35, base.z, 0.22, 7.45, 0.24))
       footings.push(placement(base.x, base.y - 0.1, base.z, 0.68, 0.63, 0.62))
-      posts.push(segment(this.track(s, -1.22, 6.58), this.track(s, 6.6, 6.58), 0.145, 0.16))
-      posts.push(segment(this.track(s, 6.6, 6.06), this.track(s, 4.75, 6.58), 0.08, 0.08))
+      posts.push(segment(this.track(s, -1.22, 6.58), this.track(s, mast, 6.58), 0.145, 0.16))
+      posts.push(segment(this.track(s, mast, 6.06), this.track(s, mast - 1.85, 6.58), 0.08, 0.08))
       for (const offset of [0, 3.9]) {
         for (let i = 0; i < 39; i += 6.5) {
           const a = Math.sin(i / 39 * Math.PI) * 0.48
@@ -519,6 +522,19 @@ export class RailwayView {
 
   private makeStation(group: T.Group, station: Station) {
     const { position: s, name, platformLength: length, id } = station
+    if (id === 'salak') {
+      const roofCenter = this.corridor.position(this.route, 46787.1)
+      makeSalakPlatforms(group, (along, lateral, height) => this.track(along, lateral, height), s, roofCenter, length,
+        (along, lateral, height, side) => {
+          const label = new T.Group()
+          label.position.copy(this.track(along, lateral, height))
+          label.rotation.y = this.signHeading(along) + (side > 0 ? Math.PI : 0)
+          this.sign(label, name, 0, 0, 0, 3.25, .76, '#92355c', '#fffaf4')
+          group.add(label)
+        })
+      this.makeStopSign(group, s)
+      return
+    }
     const terminal = id === 'sentral' || id === 'terminal1' || id === 'terminal2'
     const platform = material(terminal ? '#a6a398' : '#8c9185')
     const stationLights = new T.MeshBasicMaterial({ color: '#f2d9a2' })
@@ -564,14 +580,17 @@ export class RailwayView {
       label.rotation.y = this.signHeading(s + offset)
       group.add(label)
     }
-    if (s > 0) {
-      const stop = new T.Group()
-      stop.position.copy(this.track(s, -1.62))
-      stop.rotation.y = this.signHeading(s)
-      addBox(stop, pillar, 0, 0.9, 0, 0.09, 1.8, 0.09)
-      this.sign(stop, 'STOP', 0, 1.8, 0, 1.04, 0.5, '#8a3e2d', '#fff4da')
-      group.add(stop)
-    }
+    this.makeStopSign(group, s)
+  }
+
+  private makeStopSign(group: T.Group, position: number) {
+    if (position <= 0) return
+    const stop = new T.Group()
+    stop.position.copy(this.track(position, -1.62))
+    stop.rotation.y = this.signHeading(position)
+    addBox(stop, material('#c0c0a8'), 0, 0.9, 0, 0.09, 1.8, 0.09)
+    this.sign(stop, 'STOP', 0, 1.8, 0, 1.04, 0.5, '#8a3e2d', '#fff4da')
+    group.add(stop)
   }
 
   private makeCab() {

@@ -12,7 +12,7 @@ export const windowCenters = [-8.7, -7.05, -3.7, -2.05, -.4, 1.25, 2.9, 7.1, 8.7
 export const doorCenters = [-5.6, 5.6]
 const halfWindow = .635
 const halfDoor = .71
-const windowBottom = 1.55, windowTop = 2.205
+const windowBottom = 1.55, windowTop = 2.115
 const doorBottom = 1.12, doorTop = 2.40
 
 type Size = [x: number, y: number, z: number, width: number, height: number, depth: number]
@@ -38,6 +38,7 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
   cabin.name = 'passenger-interior'
   const lining = finish('#d1d3c5', .23)
   const gasket = finish('#444e52', .1)
+  const windowBand = finish('#1a2128', .06)
   const floor = finish('#4a545a', .11)
   const seats = finish(express ? '#682e55' : '#176964', .36)
   const backing = finish('#59696a', .18)
@@ -47,14 +48,16 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
     ...windowCenters.map(z => ({ z, half: halfWindow, low: windowBottom, high: windowTop, window: true })),
     ...doorCenters.map(z => ({ z, half: halfDoor, low: doorBottom, high: doorTop, window: false })),
   ].sort((a, b) => a.z - b.z)
-  const walls: Size[] = [], strip: Size[] = [], frames: Size[] = [], panes: Size[] = [], chassis: Size[] = []
+  const walls: Size[] = [], strip: Size[] = [], darkPanels: Size[] = [], frames: Size[] = [], panes: Size[] = [], chassis: Size[] = []
   const furniture: Size[] = [], cushions: Size[] = [], pools: Size[] = []
   for (const side of [-1, 1]) {
     const section = (from: number, to: number, bottom: number, top: number) => {
       if (to <= from || top <= bottom) return
       walls.push([side*1.371, (bottom+top)/2, (from+to)/2, .073, top-bottom, to-from])
-      const stripeBottom = Math.max(bottom, 1.165), stripeTop = Math.min(top, 1.515)
-      if (stripeBottom < stripeTop) strip.push([side*1.413, (stripeBottom+stripeTop)/2, (from+to)/2, .045, stripeTop-stripeBottom, to-from])
+      const stripeBottom = Math.max(bottom, 1.371), stripeTop = Math.min(top, 1.457)
+      if (stripeBottom < stripeTop) strip.push([side*1.407, (stripeBottom+stripeTop)/2, (from+to)/2, .016, stripeTop-stripeBottom, to-from])
+      const beltBottom = Math.max(bottom, 1.503), beltTop = Math.min(top, 2.145)
+      if (beltBottom < beltTop) darkPanels.push([side*1.407, (beltBottom+beltTop)/2, (from+to)/2, .014, beltTop-beltBottom, to-from])
     }
     let cursor = -9.6
     for (const cut of cuts) {
@@ -64,7 +67,7 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
       section(from, to, cut.high, 2.4)
       for (const y of [cut.low, cut.high]) frames.push([side*1.35,y,cut.z,.11,.054,cut.half*2])
       for (const z of [from,to]) frames.push([side*1.35,(cut.low+cut.high)/2,z,.11,cut.high-cut.low,.044])
-      if (cut.window) panes.push([side*1.391,1.877,cut.z,.028,.65,cut.half*2])
+      if (cut.window) panes.push([side*1.391,(windowTop+windowBottom)/2,cut.z,.028,windowTop-windowBottom,cut.half*2])
       cursor = to
     }
     section(cursor, 9.6, 1.16, 2.4)
@@ -93,6 +96,7 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
   }
   boxBatch(cabin, box, lining, walls, 'window-and-door-surrounds')
   boxBatch(cabin, box, legacyPaint, strip, 'body-livery')
+  boxBatch(cabin, box, windowBand, darkPanels, 'dark window belt')
   boxBatch(cabin, box, floor, [chassis[0]], 'floor')
   boxBatch(cabin, box, lining, chassis.slice(1), 'ceiling-and-bulkheads')
   boxBatch(cabin, box, gasket, frames, 'frames')
@@ -103,7 +107,7 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
   return cabin
 }
 
-export function observationDoor(leaf: T.Group, box: T.BoxGeometry, paint: T.Material, glass: T.Material) {
+export function observationDoor(leaf: T.Group, box: T.BoxGeometry, paint: T.Material, stripe: T.Material, glass: T.Material, side: number) {
   const add = (material: T.Material, y: number, z: number, h: number, length: number) => {
     const panel = new T.Mesh(box, material)
     panel.position.set(0,y,z)
@@ -114,4 +118,8 @@ export function observationDoor(leaf: T.Group, box: T.BoxGeometry, paint: T.Mate
   add(paint, 2.28, 0, .25, .70)
   for (const z of [-.29,.29]) add(paint,1.91,z,.52,.12)
   add(glass, 1.91, 0, .52, .46)
+  const accent = new T.Mesh(box, stripe)
+  accent.position.set(side * .034, 1.414, 0)
+  accent.scale.set(.009, .086, .70)
+  leaf.add(accent)
 }

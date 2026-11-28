@@ -4,7 +4,7 @@ import type { ServiceId } from '../routes/services'
 import { erlConsist } from './consist'
 import type { PassengerDisplayState, TrainModel } from './model'
 import { buildPassengerCoach, doorCenters, observationCar, observationDoor, seatCameras, windowCenters } from './passenger-coach'
-import { erlLivery, erlSideMarking } from './erl-livery'
+import { cabLiveryAccents, erlLivery, erlSideMarking } from './erl-livery'
 import { OnboardDisplay } from './onboard-display'
 
 function bodyShell(front: boolean, rear: boolean, openSides: boolean) {
@@ -52,7 +52,7 @@ export class EmuModel implements TrainModel {
     const box = new T.BoxGeometry()
     const wheel = new T.CylinderGeometry(0.38, 0.38, 0.145, 10)
     wheel.rotateZ(Math.PI / 2)
-    const paint = new T.MeshStandardMaterial({ color: '#dee2df', roughness: 0.49, metalness: 0.12, side: T.DoubleSide })
+    const paint = new T.MeshStandardMaterial({ color: '#eeeae8', roughness: 0.49, metalness: 0.12, side: T.DoubleSide })
     const band = new T.MeshStandardMaterial({ color: erlLivery[service], roughness: 0.56 })
     const marking = erlSideMarking(service)
     const interior = withInterior ? buildPassengerCoach(box, band, service === 'express') : null
@@ -82,31 +82,34 @@ export class EmuModel implements TrainModel {
       this.root.add(car)
       const detailed = withInterior
       car.add(new T.Mesh(bodyShell(front, rear, detailed), paint))
-      car.add(index === 0 ? marking : marking.clone())
+      if (front || rear) car.add(front ? marking : marking.clone(), cabLiveryAccents(service, front ? -1 : 1))
       if (interior) car.add(index === 0 ? interior : interior.clone())
       add(car, trim, 0, 0.82, 0, 2.47, 0.29, 19.4)
       add(car, roof, 0, 2.82, 0.3, 1.56, 0.27, 8.4)
       for (const side of [-1, 1]) {
-        if (!detailed) add(car, band, side * 1.409, 1.34, 0, 0.052, 0.35, 19.1)
+        if (!detailed) {
+          add(car, band, side * 1.407, 1.414, 0, .014, .086, 19.1)
+          add(car, trim, side * 1.406, 1.824, 0, .014, .642, 19.1)
+        }
         if (!detailed) for (const z of windowCenters) {
           if ((front && z < -7.5) || (rear && z > 7.5)) continue
-          add(car, glass, side * 1.411, 1.88, z, 0.06, 0.65, 1.27)
+          add(car, glass, side * 1.416, 1.833, z, .016, .565, 1.27)
         }
-        if (!detailed) for (const z of doorCenters) add(car, trim, side * 1.414, 1.63, z, 0.027, 1.4, 1.32)
         for (const z of doorCenters) for (const sign of [-1, 1]) {
           const center = z + sign * 0.35
           if (detailed) {
             const leaf = new T.Group()
             leaf.name = 'passenger-door-leaf'
             leaf.position.set(side * 1.417, 0, center)
-            observationDoor(leaf, box, band, doorGlass)
+            observationDoor(leaf, box, paint, band, doorGlass, side)
             car.add(leaf)
             this.doors.push({ mesh: leaf, center, sign, side })
             continue
           }
-          const panel = add(car, band, side * 1.426, 1.63, center, 0.034, 1.46, 0.69)
+          const panel = add(car, paint, side * 1.426, 1.63, center, 0.034, 1.46, 0.69)
           const window = add(car, glass, side * 1.446, 1.94, center, 0.038, 0.59, 0.39)
-          this.doors.push({ mesh: panel, center, sign, side }, { mesh: window, center, sign, side })
+          const stripe = add(car, band, side * 1.448, 1.414, center, .010, .086, .69)
+          this.doors.push({ mesh: panel, center, sign, side }, { mesh: window, center, sign, side }, { mesh: stripe, center, sign, side })
         }
       }
       for (const z of [-7.7, 7.7]) {

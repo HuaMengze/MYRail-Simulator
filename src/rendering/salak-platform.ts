@@ -1,0 +1,141 @@
+import * as T from 'three'
+
+type Track = (position: number, lateral: number, height: number) => T.Vector3
+type Sign = (position: number, lateral: number, height: number, side: -1 | 1) => void
+
+const canopyLength = 126
+const passageHalfWidth = 2.45
+const width = 6.34
+const spans = 72
+const strips = 16
+
+function canopyHeight(along: number, cross: number) {
+  const u = Math.abs(along) / (canopyLength / 2)
+  const crown = 5.25 * Math.exp(-((u / .29) ** 2))
+  const curledEnd = 2.76 * u ** 5
+  const vault = Math.sin(Math.PI * cross) ** .8 * (1.22 + .50 * (1 - u))
+  return 3.68 + crown + curledEnd + vault + .22 * cross
+}
+
+function makeCanopy(group: T.Group, track: Track, center: number, inner: number, side: -1 | 1) {
+  const vertices: number[] = [], indices: number[] = [], colors: number[] = []
+  const ribs: number[] = [], edges: number[] = []
+  const fascia: number[] = []
+  const metal = new T.Color('#c4c3bd')
+  const skylight = new T.Color('#565e64')
+  const roofPoint = (along: number, cross: number, above = 0) => {
+    const flare = .25 * (Math.abs(along) / (canopyLength / 2)) ** 7
+    return track(center + along, inner + side * cross * (width + flare), canopyHeight(along, cross) + above)
+  }
+  const sections = [[-canopyLength / 2, -passageHalfWidth], [passageHalfWidth, canopyLength / 2]]
+  const append = (target: number[], ...points: T.Vector3[]) => {
+    for (const point of points) target.push(point.x, point.y, point.z)
+  }
+  const addFascia = (a: T.Vector3, b: T.Vector3) => {
+    const lowerA = a.clone(), lowerB = b.clone()
+    lowerA.y -= .16
+    lowerB.y -= .16
+    append(fascia, a, b, lowerA, b, lowerB, lowerA)
+    append(edges, a, b)
+  }
+  for (const [from, to] of sections) {
+    const base = vertices.length / 3
+    for (let row = 0; row <= spans; row++) {
+      const along = T.MathUtils.lerp(from, to, row / spans)
+      for (let column = 0; column <= strips; column++) {
+        const cross = column / strips
+        const point = roofPoint(along, cross)
+        vertices.push(point.x, point.y, point.z)
+        const lit = Math.abs(along) > 27 && Math.abs(along) < 48 && cross > .27 && cross < .67
+        const shade = .94 + .065 * (row % 3) / 2
+        const color = lit ? skylight : metal
+        colors.push(color.r * shade, color.g * shade, color.b * shade)
+        if (row > 0 && column > 0) {
+          const d = base + row * (strips + 1) + column
+          const a = d - strips - 2, b = a + 1, c = d - 1
+          if (side > 0) indices.push(a, b, c, b, d, c)
+          else indices.push(a, c, b, b, c, d)
+        }
+      }
+      if (row % 2 === 0) for (let col = 0; col < strips; col++) {
+        append(ribs, roofPoint(along, col / strips, .025), roofPoint(along, (col + 1) / strips, .025))
+      }
+      const next = T.MathUtils.lerp(from, to, (row + 1) / spans)
+      if (row < spans) for (const cross of [0, 1]) addFascia(roofPoint(along, cross), roofPoint(next, cross))
+      if (row === 0 || row === spans) for (let col = 0; col < strips; col++) {
+        addFascia(roofPoint(along, col / strips), roofPoint(along, (col + 1) / strips))
+      }
+    }
+  }
+  const roof = new T.BufferGeometry()
+  roof.setIndex(indices)
+  roof.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+  roof.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  roof.computeVertexNormals()
+  const sheet = new T.Mesh(roof, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, metalness: .23, roughness: .55 }))
+  sheet.name = 'Salak Tinggi wave canopy'
+  group.add(sheet)
+  const trim = new T.BufferGeometry()
+  trim.setAttribute('position', new T.Float32BufferAttribute(fascia, 3))
+  trim.computeVertexNormals()
+  group.add(new T.Mesh(trim, new T.MeshStandardMaterial({ color: '#adb0ab', side: T.DoubleSide, roughness: .75 })))
+  for (const [data, color] of [[ribs, '#808683'], [edges, '#596160']] as const) {
+    const seam = new T.BufferGeometry()
+    seam.setAttribute('position', new T.Float32BufferAttribute(data, 3))
+    group.add(new T.LineSegments(seam, new T.LineBasicMaterial({ color })))
+  }
+}
+
+export function makeSalakPlatforms(group: T.Group, track: Track, position: number, roofCenter: number, length: number, sign: Sign) {
+  const parts = new Map<string, T.Matrix4[]>()
+  const box = new T.BoxGeometry()
+  const column = new T.CylinderGeometry(.5, .5, 1, 12).rotateX(Math.PI / 2)
+  const axis = new T.Vector3(0, 0, 1)
+  const transform = new T.Object3D()
+  const beam = (color: string, a: T.Vector3, b: T.Vector3, w: number, h: number) => {
+    const direction = new T.Vector3().subVectors(b, a)
+    transform.position.copy(a).lerp(b, .5)
+    transform.scale.set(w, h, direction.length() + .005)
+    transform.quaternion.setFromUnitVectors(axis, direction.normalize())
+    transform.updateMatrix()
+    const matrices = parts.get(color) ?? []
+    matrices.push(transform.matrix.clone())
+    parts.set(color, matrices)
+  }
+  for (const [inner, side] of [[-1.98, -1], [5.88, 1]] as const) {
+    makeCanopy(group, track, roofCenter, inner + side * .06, side)
+    const lateral = (x: number) => inner + side * x
+    for (let from = position - length / 2; from < position + length / 2; from += 4) {
+      const to = Math.min(from + 4, position + length / 2)
+      beam('#a5a49b', track(from, lateral(3.05), .15), track(to, lateral(3.05), .15), 6.10, 1.0)
+      beam('#ddd1ba', track(from, lateral(.15), .654), track(to, lateral(.15), .654), .30, .038)
+      beam('#dfac42', track(from, lateral(.56), .675), track(to, lateral(.56), .675), .27, .037)
+      beam('#7f8179', track(from, lateral(.72), .66), track(from, lateral(5.96), .66), .034, .018)
+    }
+    for (const offset of [-55, -43, -31, -19, -7, 7, 19, 31, 43, 55]) {
+      const s = roofCenter + offset
+      for (const [depth, cross] of [[1.0, .15], [5.5, .86]]) {
+        const top = canopyHeight(offset, cross) - .19
+        beam('#abb4b2', track(s, lateral(depth), .64), track(s, lateral(depth), top), .28, .29)
+        beam('#6b7572', track(s - .28, lateral(depth), .80), track(s + .28, lateral(depth), .80), .52, .30)
+      }
+      beam('#899391', track(s, lateral(.94), canopyHeight(offset, .14) - .20),
+        track(s, lateral(5.55), canopyHeight(offset, .87) - .20), .24, .26)
+      beam('#f4dfb5', track(s - 1.22, lateral(1.4), canopyHeight(offset, .20) - .30),
+        track(s + 1.22, lateral(1.4), canopyHeight(offset, .20) - .30), .18, .10)
+      if (Math.abs(offset) === 31 || Math.abs(offset) === 43) {
+        const x = lateral(4.80)
+        beam('#787d77', track(s - 1.10, x, 1.13), track(s + 1.10, x, 1.13), .48, .12)
+        for (const z of [s - .82, s + .82]) beam('#53605d', track(z, x, .66), track(z, x, 1.11), .14, .15)
+      }
+    }
+    for (const offset of [-43, 32]) sign(roofCenter + offset, lateral(1.0), 2.69, side)
+  }
+  for (const [color, transforms] of parts) {
+    const material = color === '#f4dfb5' ? new T.MeshBasicMaterial({ color }) : new T.MeshStandardMaterial({ color, roughness: .81 })
+    const mesh = new T.InstancedMesh(color === '#abb4b2' ? column : box, material, transforms.length)
+    transforms.forEach((matrix, index) => mesh.setMatrixAt(index, matrix))
+    mesh.computeBoundingSphere()
+    group.add(mesh)
+  }
+}

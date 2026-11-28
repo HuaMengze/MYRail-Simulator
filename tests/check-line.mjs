@@ -846,10 +846,15 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
     const model = new EmuModel(service, true)
     const ai = new EmuModel(service)
     const branding = service === 'express' ? 'KLIA Ekspres' : 'KLIA Transit'
-    for (const train of [model, ai]) for (const car of train.cars) {
+    for (const train of [model, ai]) for (const [index, car] of train.cars.entries()) {
       const marking = car.getObjectByName(branding + ' exterior lettering')
+      if (index !== 0 && index !== train.cars.length - 1) {
+        assert.equal(marking, undefined)
+        continue
+      }
       assert.deepEqual(marking.children.map(mesh => Math.sign(mesh.position.x)), [-1, 1])
       assert.deepEqual(marking.children.map(mesh => mesh.rotation.y), [-Math.PI / 2, Math.PI / 2])
+      assert(marking.children.every(mesh => mesh.position.y > 2.2))
     }
     assert.deepEqual(model.observation.coaches, [0, 1, 2, 3])
     assert.equal(ai.observation, undefined)

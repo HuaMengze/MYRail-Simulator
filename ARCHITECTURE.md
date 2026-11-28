@@ -27,6 +27,7 @@
 | 信号、AI、停车或观光 | `signalling/blocks.ts`、`engine/traffic.ts`、`gameplay/stops.ts`、`gameplay/passenger.ts` 按需求选读 | `pnpm test:line` |
 | 新车站、线路或时刻表 | `routes/erl.ts`、`routes/services.ts`、`gameplay/timetable.ts` | `pnpm test:line` |
 | 站台穿模、桥面或建筑 | `rendering/station-clearance.ts`、`rendering/corridor-mesh.ts`、`rendering/road-surface.ts` | `pnpm test:scenery` |
+| Salak Tinggi 站台与波浪棚 | `rendering/salak-platform.ts`、`rendering/railway-view.ts` 的站台入口 | `pnpm test:scenery` 与车站俯瞰 |
 | 车体、车厢和连接 | `trains/emu-model.ts`、`trains/erl-livery.ts`、`trains/passenger-coach.ts`、`rendering/train-placement.ts` | `pnpm test:line` |
 | 车内信息屏 | `gameplay/passenger-display.ts`、`trains/onboard-display.ts` | `pnpm test:line` 与客厢过道视角 |
 | HUD、线路图、设置 | `ui/driver-hud.tsx`、`ui/geographic-map.tsx`、`ui/route-dialog.tsx`、`ui/drive-preferences.tsx` 按界面选读 | 构建与浏览器 |

@@ -11,6 +11,8 @@ import type { ScenerySource, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
+import { PhotoCamera } from './photo-camera'
+import type { PhotoDirection } from './photo-camera'
 
 const cameraModes = ['cab', 'window', 'overview', 'chase', 'passenger'] as const
 export type CameraMode = typeof cameraModes[number]
@@ -89,6 +91,7 @@ export class RailwayView {
   private lastChunk = Number.NaN
   private sampleCache?: Map<number, { x: number; y: number; z: number; nx: number; nz: number }>
   private mode: CameraMode = 'cab'
+  private photo: PhotoCamera | null = null
   private seat: SeatView = 'leftSeat'
   private aim = new T.Vector3()
   private lastInspection: string | null = null
@@ -574,9 +577,42 @@ export class RailwayView {
     if (!width || !height) return
     this.camera.aspect = width / height
     const horizontalFov = 2 * Math.atan((this.mode === 'overview' ? 1.43 : this.mode === 'passenger' ? 1.91 : 1.8) / 2.02)
-    this.camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(horizontalFov / 2) / this.camera.aspect))
+    this.camera.fov = this.photo?.fov ?? T.MathUtils.radToDeg(2 * Math.atan(Math.tan(horizontalFov / 2) / this.camera.aspect))
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(width, height, false)
+  }
+
+  enterPhoto(state: Snapshot) {
+    const tunnel = this.route.structures.some(([from, to, kind]) => kind === 'tunnel' && state.position >= from && state.position < to)
+    const eye = this.track(state.position + (tunnel ? -26 : 10), tunnel ? 2.8 : 14, tunnel ? 4.65 : 7.9)
+    this.photo = new PhotoCamera(eye, this.track(state.position - 19, 0, 1.85))
+    if (!this.playerTrain.root.visible) this.doorAmount = state.doors ? 1 : 0
+    this.cab.visible = false
+    this.resize()
+  }
+
+  exitPhoto() {
+    this.photo = null
+    this.setView(this.mode)
+  }
+
+  movePhoto(directions: Iterable<PhotoDirection>, distance: number) { return this.photo?.move(directions, distance) ?? false }
+  rotatePhoto(dx: number, dy: number) { this.photo?.rotate(dx, dy) }
+  zoomPhoto(degrees: number) {
+    if (!this.photo) return
+    this.photo.zoom(degrees)
+    this.camera.fov = this.photo.fov
+    this.camera.updateProjectionMatrix()
+  }
+
+  capturePhoto(state: Snapshot, environment: EnvironmentFrame): Promise<Blob> {
+    if (!this.photo) return Promise.reject(new Error('Photo mode is inactive'))
+    this.resize()
+    this.draw(state, environment)
+    return new Promise((resolve, reject) => this.renderer.domElement.toBlob(blob => {
+      if (blob) resolve(blob)
+      else reject(new Error('Could not capture the railway scene'))
+    }, 'image/png'))
   }
 
   toggleView() {
@@ -603,6 +639,7 @@ export class RailwayView {
   get insideTrain() { return this.inCab || this.mode === 'passenger' }
 
   weatherExposed(position: number) {
+    if (this.photo && this.photo.position.y > this.frame(position).y + 9) return true
     const { carLength, carPitch } = this.playerTrain.layout
     const observation = this.playerTrain.observation
     const offset = this.mode === 'chase' ? 26 : this.mode === 'passenger' && observation ? carLength / 2 + observation.car * carPitch : 0
@@ -666,11 +703,11 @@ export class RailwayView {
       model.root.visible = true
       this.placeTrain(model, train, train.id === 'preceding' ? this.siding : null)
     }
-    this.playerTrain.root.visible = this.mode === 'chase' || this.mode === 'overview' || this.mode === 'passenger'
+    this.playerTrain.root.visible = !!this.photo || this.mode === 'chase' || this.mode === 'overview' || this.mode === 'passenger'
     if (this.playerTrain.root.visible) {
       this.placeTrain(this.playerTrain, { front: position, direction: 1 }, null)
       const now = performance.now()
-      const rate = Math.min(0.12, (now - (this.lastDraw || now)) / 850)
+      const rate = this.photo ? 0 : Math.min(0.12, (now - (this.lastDraw || now)) / 850)
       this.doorAmount = T.MathUtils.clamp(this.doorAmount + (state.doors ? rate : -rate), 0, 1)
       this.playerTrain.animateDoors(this.doorAmount)
       this.lastDraw = now
@@ -682,7 +719,12 @@ export class RailwayView {
       for (const key of ['danger', 'caution', 'clear'] as const) head.lenses[key].color.set(key === aspect ? colors[key] : '#252a29')
       head.aspect = aspect
     }
-    if (this.mode === 'overview') this.drawOverview(position)
+    if (this.photo) {
+      const { position: eye, pitch, yaw } = this.photo
+      this.rig.position.set(eye.x, eye.y, eye.z)
+      this.rig.rotation.set(pitch, yaw, 0, 'YXZ')
+      this.camera.rotation.set(0, 0, 0)
+    } else if (this.mode === 'overview') this.drawOverview(position)
     else if (this.mode === 'passenger' && this.playerTrain.observation) {
       this.lastInspection = null
       const observation = this.playerTrain.observation
@@ -710,7 +752,7 @@ export class RailwayView {
     const covered = !this.weatherExposed(position)
     const dome = this.atmosphere.sky
     dome.position.copy(this.rig.position)
-    this.wiper.rotation.z = this.atmosphere.update(environment, speed, covered, this.mode === 'cab')
+    this.wiper.rotation.z = this.atmosphere.update(environment, speed, covered, !this.photo && this.mode === 'cab')
     const beam = this.atmosphere.headlight
     beam.position.copy(this.track(position + .68, 0, 1.17))
     const heading = this.frame(position)

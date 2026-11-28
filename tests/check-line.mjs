@@ -3,9 +3,9 @@ import { readFileSync, statSync } from 'node:fs'
 import { Group, Scene, MeshStandardMaterial } from 'three'
 import { createServer } from 'vite'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
 try {
-  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger] = await Promise.all([
+  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
     vite.ssrLoadModule('/src/audio/announcements.ts'),
     vite.ssrLoadModule('/src/routes/erl.ts'),
@@ -25,6 +25,7 @@ try {
     vite.ssrLoadModule('/src/routes/model.ts'),
     vite.ssrLoadModule('/src/trains/consist.ts'),
     vite.ssrLoadModule('/src/gameplay/passenger.ts'),
+    vite.ssrLoadModule('/src/rendering/photo-camera.ts'),
   ])
   TrainSimulation = physics.TrainSimulation
   AnnouncementCues = announcements.AnnouncementCues
@@ -34,6 +35,7 @@ try {
   erlVehicle = rollingStock.erlVehicle
   defineRoute = routeModel.defineRoute
   drivePassengerTrain = passenger.drivePassengerTrain
+  PhotoCamera = camera.PhotoCamera
   Corridor = geography.Corridor
   makeMappedScenery = scenery.makeMappedScenery
   ;({ RailTraffic, sidingOffsetAt } = traffic)
@@ -614,6 +616,26 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert.equal(leaves.filter((leaf, index) => leaf.position.z !== closed[index]).length, 4)
   assert(leaves.every((leaf, index) => (leaf.position.x < 0) === (leaf.position.z !== closed[index])))
   console.log('Four automatic passenger routes, station doors, saved ride and detailed observation coach passed.')
+}
+
+{
+  const camera = new PhotoCamera({ x: 40, y: 15, z: 20 }, { x: 40, y: 15, z: 10 })
+  assert(!camera.move(['forward', 'back'], 10))
+  assert(camera.move(['forward', 'right'], 10))
+  assert(Math.abs(Math.hypot(camera.position.x - 40, camera.position.z - 20) - 10) < 1e-8)
+  camera.rotate(200, -100_000)
+  assert.equal(camera.pitch, 1.48)
+  camera.move(['forward'], 10_000)
+  assert(Math.hypot(camera.position.x - 40, camera.position.z - 20) <= 165.00001)
+  camera.move(['rise'], 10_000)
+  assert.equal(camera.position.y, 120)
+  camera.move(['sink'], 10_000)
+  assert.equal(camera.position.y, 7)
+  camera.zoom(-80)
+  assert.equal(camera.fov, 24)
+  camera.zoom(160)
+  assert.equal(camera.fov, 84)
+  console.log('Free camera movement, rotation and lens bounds passed.')
 }
 
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))

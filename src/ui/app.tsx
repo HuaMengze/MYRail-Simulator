@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, AudioLines, ChevronsDown, Cloud, CloudFog, CloudRain, Layers3, Moon,
-  CircleHelp, Clock3, History, DoorClosed, DoorOpen, Gauge, Globe, HardDrive, Keyboard, MapPin, Megaphone, Play, Armchair,
+  Camera, CircleHelp, Clock3, History, DoorClosed, DoorOpen, Gauge, Globe, HardDrive, Keyboard, MapPin, Megaphone, Play, Armchair,
   Maximize, Minimize, RotateCcw, Route as RouteIcon, ScanEye, Sun, TrainFront,
   TriangleAlert, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
@@ -41,6 +41,10 @@ import type { Announcement } from '../audio/announcements'
 import { drivePassengerTrain } from '../gameplay/passenger'
 import { passengerText } from '../locales/passenger'
 import type { SeatView } from '../trains/model'
+import { photoKeys } from '../rendering/photo-camera'
+import type { PhotoDirection } from '../rendering/photo-camera'
+import { photoText } from '../locales/photo'
+import { PhotoPanel } from './photo-panel'
 
 type Feedback = Message | Notice
 
@@ -154,6 +158,13 @@ export function App() {
   const [currentAnnouncement, setCurrentAnnouncement] = useState<Announcement | null>(null)
   const [lastAnnouncement, setLastAnnouncement] = useState<Announcement | null>(null)
   const [audio, setAudio] = useState(false)
+  const [photo, setPhoto] = useState(false)
+  const [photoClean, setPhotoClean] = useState(false)
+  const [photoFailed, setPhotoFailed] = useState(false)
+  const photoRef = useRef(false)
+  const photoDirty = useRef(false)
+  const photoHeld = useRef(new Set<string>())
+  const photoEntry = useRef<HTMLButtonElement>(null)
   const [cameraMode, setCameraMode] = useState<CameraMode>('cab')
   const [passenger, setPassenger] = useState(false)
   const passengerRef = useRef(false)
@@ -183,6 +194,7 @@ export function App() {
   const training = tutorialText[locale]
   const climate = environmentText[locale]
   const riding = passengerText[locale]
+  const photography = photoText[locale]
   const WeatherIcon = weatherStatus.condition === 'storm' ? CloudRain : weatherStatus.condition === 'fog' ? CloudFog
     : weatherStatus.condition === 'overcast' ? Cloud : weatherStatus.daylight < .3 ? Moon : Sun
   const lessonOutcome = lessonRef.current?.outcome(state) ?? null
@@ -239,6 +251,7 @@ export function App() {
     const sound = audioRef.current
     let animation = 0
     let previous = 0
+    let photoPrevious = 0
     let lastPublish = -Infinity
     let speed = 0, throttle = 0, brake = 0, inPassenger = false, position = Number.NaN
     let cached = simRef.current.state
@@ -279,17 +292,29 @@ export function App() {
       setLoading(false)
     })
     const tick = (now: number) => {
-      if (checkpointRef.current?.open || simRef.current.route !== route) {
+      if (photoRef.current || checkpointRef.current?.open || simRef.current.route !== route) {
         if (!paused) {
           sound?.update(0, 0, 0)
           sound?.setRain(0, true)
         }
         paused = true
         previous = 0
+        if (photoRef.current && simRef.current.route === route) {
+          const delta = photoPrevious ? Math.min(.1, (now - photoPrevious) / 1000) : 0
+          photoPrevious = now
+          const input = new Set([...photoHeld.current].map(key => photoKeys[key]))
+          const moved = input.size && viewRef.current?.movePhoto(input, delta * 19)
+          if (needsFrame || moved || photoDirty.current) {
+            drawScene(simRef.current.state)
+            photoDirty.current = false
+            needsFrame = false
+          }
+        }
         animation = requestAnimationFrame(tick)
         return
       }
       if (paused) {
+        photoPrevious = 0
         sound?.update(speed, throttle, brake, inPassenger)
         paused = false
       }
@@ -341,7 +366,7 @@ export function App() {
       }
       animation = requestAnimationFrame(tick)
     }
-    const onVisibility = () => { previous = 0 }
+    const onVisibility = () => { previous = 0; photoPrevious = 0; photoHeld.current.clear() }
     const onFull = () => setFull(document.fullscreenElement === frameRef.current)
     document.addEventListener('visibilitychange', onVisibility)
     document.addEventListener('fullscreenchange', onFull)
@@ -484,6 +509,50 @@ export function App() {
     if (lessonRef.current) startLesson()
     else configure(direction, startIndex)
   }
+  function togglePhoto() {
+    const view = viewRef.current
+    if (!view) return
+    photoRef.current = !photoRef.current
+    photoHeld.current.clear()
+    setPhoto(photoRef.current)
+    if (photoRef.current) {
+      setPhotoClean(false)
+      setPhotoFailed(false)
+      view.enterPhoto(simRef.current.state)
+      audioRef.current?.stopAnnouncement()
+      photoDirty.current = true
+    } else {
+      view.exitPhoto()
+      drawScene(simRef.current.state)
+      requestAnimationFrame(() => photoEntry.current?.focus({ preventScroll: true }))
+    }
+  }
+  function movePhoto(direction: PhotoDirection) {
+    if (viewRef.current?.movePhoto([direction], 4)) photoDirty.current = true
+  }
+  function rotatePhoto(dx: number, dy: number) {
+    viewRef.current?.rotatePhoto(dx, dy)
+    photoDirty.current = true
+  }
+  function zoomPhoto(degrees: number) {
+    viewRef.current?.zoomPhoto(degrees)
+    photoDirty.current = true
+  }
+  async function savePhoto() {
+    const view = viewRef.current
+    if (!view || !photoRef.current) return
+    const snapshot = simRef.current.state
+    setPhotoFailed(false)
+    try {
+      const image = await view.capturePhoto(snapshot, environmentFor(snapshot))
+      const url = URL.createObjectURL(image)
+      const download = document.createElement('a')
+      download.href = url
+      download.download = 'MYRail-' + new Date().toISOString().replace(/[:.]/g, '-') + '.png'
+      download.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 15_000)
+    } catch { setPhotoFailed(true) }
+  }
   function toggleView() {
     if (!viewRef.current) return
     setCameraMode(viewRef.current.toggleView())
@@ -516,9 +585,22 @@ export function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || helpRef.current?.open || historyRef.current?.open || checkpointRef.current?.open) return
+      if (event.altKey || event.ctrlKey || event.metaKey || helpRef.current?.open || historyRef.current?.open || checkpointRef.current?.open) return
       const key = event.key.toLowerCase()
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
+      if (photoRef.current) {
+        if (Object.hasOwn(photoKeys, key)) {
+          event.preventDefault()
+          photoHeld.current.add(key)
+        } else if (!event.repeat) {
+          if (key === 'escape' || key === 'p') togglePhoto()
+          else if (key === 'h') setPhotoClean(value => !value)
+          else if (key === 'g') void savePhoto()
+        }
+        return
+      }
+      if (event.repeat) return
+      if (key === 'p') { togglePhoto(); return }
       if (key === ' ' && event.target instanceof HTMLElement && event.target.closest('button') && event.target.matches(':focus-visible')) return
       if (key === 'v') { toggleView(); return }
       if (key === 'f') { cycleWipers(); return }
@@ -527,12 +609,20 @@ export function App() {
       event.preventDefault()
       apply(railwayKeys[key])
     }
+    const releaseKey = (event: KeyboardEvent) => { photoHeld.current.delete(event.key.toLowerCase()) }
+    const releaseAll = () => { photoHeld.current.clear() }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keyup', releaseKey)
+    window.addEventListener('blur', releaseAll)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', releaseKey)
+      window.removeEventListener('blur', releaseAll)
+    }
   }, [])
 
   return <>
-    <header className="topbar">
+    <header className="topbar" hidden={photo}>
       <div className="header-inner">
         <div className="brand"><span className="brand-icon"><TrainFront size={23} strokeWidth={2.4} /></span><div><strong>MYRail</strong><small>SIMULATOR</small></div></div>
         <div className="header-actions">
@@ -544,7 +634,7 @@ export function App() {
         </div>
       </div>
     </header>
-    <main className="layout" ref={frameRef}>
+    <main className={'layout' + (photo ? ' photo-active' : '')} ref={frameRef}>
       <div className="route-heading">
         <div>
           <div className="eyebrow"><span></span>{t.service}</div>
@@ -594,8 +684,10 @@ export function App() {
       </div>
       {lessonStep && <TutorialPanel step={lessonStep} outcome={lessonOutcome} state={state} locale={locale} />}
       <div className="drive-layout">
-        <section className="viewport" aria-label={t.viewport}>
+        <section className={'viewport' + (photo ? ' photo-viewport' : '')} aria-label={photo ? photography.title : t.viewport}>
           <div className="scene" ref={hostRef} data-testid="scene" />
+          {photo && <PhotoPanel locale={locale} clean={photoClean} failed={photoFailed} toggleClean={() => setPhotoClean(value => !value)}
+            close={togglePhoto} capture={() => void savePhoto()} move={movePhoto} rotate={rotatePhoto} zoom={zoomPhoto} />}
           {loading && <div className="scene-message">{t.loading}</div>}
           {sceneError && <div className="scene-message">{t[sceneError]}</div>}
           <div className="scene-top">
@@ -611,6 +703,7 @@ export function App() {
             {((!lessonStep && !passenger) || feedback || state.signalPassed) && <div className="hint" aria-live="polite"><span className="hint-icon">{feedback || state.phase === 'overrun' ? <TriangleAlert size={16} /> : <MapPin size={16} />}</span>{hint}</div>}
             <div className="camera-actions">
               {cameraMode === 'passenger' && <button className="glass-button" onClick={changeSeat} aria-label={riding.changeSeat} title={riding.changeSeat + ' (C)'}><Armchair size={17} /></button>}
+              <button className="glass-button" ref={ended ? undefined : photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)} aria-label={photography.title} title={photography.title + ' (P)'}><Camera size={17} /></button>
               <button className="glass-button" onClick={toggleView} disabled={loading || Boolean(sceneError)} aria-label={t.view} title={t.view + ' (V)'}><ScanEye size={17} /></button>
               {typeof document.documentElement.requestFullscreen === 'function' && <button className="glass-button" onClick={() => void toggleFull().catch(() => setFull(false))} aria-label={full ? t.exitFullscreen : t.fullscreen} title={full ? t.exitFullscreen : t.fullscreen}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>}
             </div>
@@ -628,7 +721,8 @@ export function App() {
                   {state.scores.map(score => <div key={score.stationIndex}><dt>{route.stations[score.stationIndex].name}</dt><dd>{score.total} / 100 · {score.error.toFixed(1)} m</dd></div>)}
                 </dl>
               </>}
-              <button className="primary" onClick={reset}><RotateCcw size={15} />{t.restart}</button>
+              <div className="finish-actions"><button className="primary" onClick={reset}><RotateCcw size={15} />{t.restart}</button>
+                <button className="header-button" ref={photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)}><Camera size={16} />{photography.title}</button></div>
             </div>
           </div>}
         </section>
@@ -746,6 +840,7 @@ export function App() {
           <li><ArrowLeftRight size={17} />{t.doors}<span><kbd>D</kbd></span></li>
           <li><TriangleAlert size={17} />{t.emergency}<span><kbd>SPACE</kbd></span></li>
           <li><TriangleAlert size={17} />{signal.acknowledge}<span><kbd>R</kbd></span></li>
+          <li><Camera size={17} />{photography.title}<span><kbd>P</kbd></span></li>
           <li><ScanEye size={17} />{t.view}<span><kbd>V</kbd></span></li>
           <li><Armchair size={17} />{riding.changeSeat}<span><kbd>C</kbd></span></li>
           <li><CloudRain size={17} />{climate.wipers}<span><kbd>F</kbd></span></li>

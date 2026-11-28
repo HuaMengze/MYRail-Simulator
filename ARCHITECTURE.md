@@ -6,7 +6,7 @@
 | `src/physics` | `motion.ts` 计算牵引、阻力、坡度、制动与加速度变化，`controls.ts` 定义当前输入档位 |
 | `src/routes` | `model.ts` 定义独立线路契约与校验，`erl.ts`、`track-data.ts` 和 `services.ts` 实现当前线路数据 |
 | `src/trains` | 车辆性能、尺寸、编组、模型接口与 ERL 模型。渲染器接收外部注入的车队模型及可选客厢相机坐标 |
-| `src/rendering` | Three.js 渲染、相机、分块场景与地图库渲染适配 |
+| `src/rendering` | Three.js 渲染、相机、分块场景与地图库渲染适配。自由摄影位姿独立于列车运行，出口仅写入渲染画布 |
 | `src/audio` | 声音播放、合成与车内广播 |
 | `src/signalling` | 区间闭塞、信号灯与列车保护曲线 |
 | `src/environment` | 由模拟时间驱动的天气、日照与兼容存档默认值 |

@@ -5,7 +5,7 @@ import { findErlRoute, vehicleForService } from '../gameplay/erl-catalog'
 import type { Route } from '../routes/erl'
 import type { Direction } from '../routes/erl'
 import type { ServiceId } from '../routes/services'
-import { diagramsFor } from '../gameplay/timetable'
+import { findDiagram } from '../gameplay/erl-timetable'
 import { DrivingLesson } from '../gameplay/tutorial'
 import { environmentSettings } from '../environment/weather'
 import type { EnvironmentSettings } from '../environment/weather'
@@ -50,7 +50,7 @@ export function readCheckpoint(value: unknown): SavedRun {
   const vehicle = vehicleForService(service, save.vehicle)
   if (!vehicle) throw new Error('Saved vehicle is unavailable')
   const startIndex = checkpointNumber(save.startIndex, [0, route.stations.length - 2, true])
-  const diagram = save.diagramId === null ? null : diagramsFor(service, direction).find(item => item.id === save.diagramId)
+  const diagram = save.diagramId === null ? null : findDiagram(service, direction, save.diagramId)
   if (diagram === undefined || save.route !== route.id || save.length !== route.length) throw new Error('Saved track or timetable is unavailable')
   const savedAt = checkpointNumber(save.savedAt, [0, 8.64e15, true])
   const sim = TrainSimulation.fromCheckpoint(route, startIndex, diagram, save.simulation, vehicle)

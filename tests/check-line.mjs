@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, EnvironmentClock, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, legacyDiagramsFor, publishedDiagrams, findDiagram, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, EnvironmentClock, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
 try {
   const [physics, announcements, railway, traffic, trainModel, schedule, records, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
@@ -208,7 +208,8 @@ try {
   ;({ RailTraffic, sidingOffsetAt } = traffic)
   trainLength = consist.consistLength(erlVehicle.consist)
   EmuModel = trainModel.EmuModel
-  ;({ diagramsFor, timetableCalls, formatServiceClock } = schedule)
+  ;({ timetableCalls, formatServiceClock } = schedule)
+  ;({ legacyDiagramsFor, publishedDiagrams, findDiagram } = await vite.ssrLoadModule('/src/gameplay/erl-timetable.ts'))
   ;({ readRuns, storeRun } = records)
   ;({ loadRun, saveRun } = saves)
   ;({ DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue } = tutorial)
@@ -253,7 +254,7 @@ function driveToMarker(sim, state) {
 }
 function run(direction, startIndex = 0, service = 'transit', scheduled = false) {
   const route = serviceRoutes[service][direction]
-  const diagram = scheduled ? diagramsFor(service, direction)[0] : null
+  const diagram = scheduled === true ? legacyDiagramsFor(service, direction)[0] : scheduled || null
   let sim = new TrainSimulation(route, startIndex, erlVehicle, true, diagram)
   let cues = new AnnouncementCues(route.stations, startIndex, service)
   let lastCue = null
@@ -350,7 +351,7 @@ function run(direction, startIndex = 0, service = 'transit', scheduled = false) 
     assert(s.timetable.punctuality > 0 && s.timetable.punctuality <= 100)
   }
   assert(s.energyKWh > 0 && Number.isFinite(s.energyKWh))
-  console.log(service, direction, { scheduled, startIndex, minutes: +(s.elapsed / 60).toFixed(2), km: +(route.length / 1000).toFixed(2),
+  console.log(service, direction, { scheduled: diagram?.id ?? false, startIndex, minutes: +(s.elapsed / 60).toFixed(2), km: +(route.length / 1000).toFixed(2),
     dwellChecks, scores: s.scores.map(score => score.total), errors: s.scores.map(score => +score.error.toFixed(2)), announcements: ids.length })
 }
 run('airport')
@@ -359,6 +360,40 @@ run('airport', 4)
 run('airport', 0, 'express')
 run('city', 0, 'express')
 for (const service of ['transit', 'express']) for (const direction of ['airport', 'city']) run(direction, 0, service, true)
+{
+  const ids = new Set()
+  for (const [service, day, counts] of [
+    ['transit', 'weekday', [51, 53]], ['transit', 'weekend', [41, 42]], ['express', 'weekday', [54, 54]],
+  ]) {
+    for (const [index, direction] of ['airport', 'city'].entries()) {
+      const route = serviceRoutes[service][direction]
+      const diagrams = publishedDiagrams(service, direction, day)
+      assert.equal(diagrams.length, counts[index], 'Match the regular passenger service PDF')
+      let previous = -1
+      for (const diagram of diagrams) {
+        const calls = timetableCalls(route, diagram)
+        const start = calls[0].planned < 3 * 3600 ? calls[0].planned + 86400 : calls[0].planned
+        assert(start > previous, 'Keep departure order across midnight')
+        previous = start
+        assert(calls.slice(1).every((call, i) => call.planned > calls[i].planned))
+        assert(calls.at(-1).planned - calls[0].planned <= 41 * 60)
+        assert.equal(findDiagram(service, direction, diagram.id), diagram)
+        assert(!ids.has(diagram.id))
+        ids.add(diagram.id)
+      }
+    }
+  }
+  const short = publishedDiagrams('transit', 'airport', 'weekend')[0]
+  assert.deepEqual(short.times, ['05:00', '05:07', '05:10'])
+  assert.throws(() => new TrainSimulation(routes.airport, 0, erlVehicle, true, short), RangeError)
+  run('airport', short.startIndex, 'transit', short)
+  const night = findDiagram('transit', 'city', 'weekend-city-2355')
+  assert.equal(timetableCalls(routes.city, night).at(-1).planned, 86400 + 35 * 60)
+  run('city', 0, 'transit', night)
+  const regular = findDiagram('express', 'city', 'express-city-1715')
+  assert.deepEqual(regular.times, ['17:15', '17:20', '17:48'])
+  assert.throws(() => timetableCalls(routes.city, { ...night, startIndex: 99 }), RangeError)
+}
 const missed = new TrainSimulation(routes.airport, 4, erlVehicle)
 for (let i = 0; i < 14000 && missed.state.phase !== 'overrun'; i++) {
   const state = missed.state
@@ -380,7 +415,7 @@ const midnight = timetableCalls(serviceRoutes.express.airport, {
 assert(midnight[2].planned > midnight[1].planned && midnight[1].planned > midnight[0].planned)
 assert.equal(formatServiceClock(midnight[2].planned), '00:18')
 assert.equal(formatServiceClock(-15, true), '23:59:45')
-assert.throws(() => timetableCalls(routes.airport, diagramsFor('express', 'airport')[0]), RangeError)
+assert.throws(() => timetableCalls(routes.airport, legacyDiagramsFor('express', 'airport')[0]), RangeError)
 const properties = new Map()
 const store = { getItem: key => properties.get(key) ?? null, setItem: (key, value) => properties.set(key, value) }
 const record = { id: 'test', endMs: 0, service: 'express', direction: 'city', origin: 'KLIA T2', diagram: 'ke-c-0455',
@@ -528,7 +563,7 @@ console.log('AI departure, four-car geometry, turnout lock and rear-clearance ch
 assert(resumptions >= 32, 'Expected checkpoints across ready, diverging turnout, motion and dwell')
 {
   const route = serviceRoutes.express.city
-  const diagram = diagramsFor('express', 'city')[1]
+  const diagram = legacyDiagramsFor('express', 'city')[1]
   const sim = new TrainSimulation(route, 0, erlVehicle, true, diagram)
   const cues = new AnnouncementCues(route.stations, 0, 'express')
   const storage = memorySlot()
@@ -688,7 +723,7 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert(environmentAt(settings, 125, 18.5 * 3600).twilight > .55)
   assert.equal(environmentAt(settings, 125, 0).localTime, 0)
   const route = serviceRoutes.express.city
-  const diagram = diagramsFor('express', 'city')[0]
+  const diagram = legacyDiagramsFor('express', 'city')[0]
   const sim = new TrainSimulation(route, 0, erlVehicle, true, diagram)
   const cues = new AnnouncementCues(route.stations, 0, 'express')
   const storage = memorySlot()

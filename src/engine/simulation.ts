@@ -77,7 +77,7 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
   constructor(readonly route: Route, startIndex: number, readonly vehicle: VehicleSpec, trafficEnabled = true, diagram: TimetableDiagram | null = null) {
     const call = route.calls.indexOf(startIndex)
     if (call < 0 || call >= route.calls.length - 1) throw new RangeError('Invalid starting station')
-    if (diagram && call !== 0) throw new RangeError('Timetabled runs must start at the origin')
+    if (diagram && startIndex !== (diagram.startIndex ?? route.calls[0])) throw new RangeError('Starting station does not match the timetable')
     this.timetable = diagram ? new TimetableProgress(route, diagram) : null
     if (diagram) this.pendingDeparture = startIndex
     this.stationIndex = route.calls[call + 1]
@@ -140,7 +140,8 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     const pendingDeparture = save.pendingDeparture === null ? null : checkpointNumber(save.pendingDeparture, [previousStation, previousStation, true])
     if (sim.timetable) {
       sim.timetable.restore(save.timetable, clock)
-      const expectedTimings = completed ? route.calls.length : currentCall - (pendingDeparture === null ? 0 : 1)
+      const finishedCalls = completed ? route.calls.length : currentCall - (pendingDeparture === null ? 0 : 1)
+      const expectedTimings = finishedCalls - originCall
       if (sim.timetable.checkpoint().length !== expectedTimings) throw new Error('Inconsistent timetable progress')
     } else if (save.timetable !== null || pendingDeparture !== null) throw new Error('Unexpected timetable progress')
     sim.signalling.restore(save.signalling, clock)

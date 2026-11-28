@@ -16,7 +16,8 @@ import { TrainAudio } from '../audio/sound'
 import type { ListeningPosition } from '../audio/sound'
 import { lineText, locales, messages } from '../locales/messages'
 import { signalText } from '../locales/signals'
-import { diagramsFor, formatServiceClock } from '../gameplay/timetable'
+import { formatServiceClock } from '../gameplay/timetable'
+import { findDiagram, publishedDiagrams } from '../gameplay/erl-timetable'
 import { timetableText } from '../locales/timetable'
 import { readRuns, storeRun } from '../gameplay/run-history'
 import { loadRun, saveRun } from '../engine/run-save'
@@ -94,8 +95,7 @@ export function App() {
   const environmentRef = useRef(environment)
   const [weatherStatus, setWeatherStatus] = useState(() => environmentAt(defaultEnvironment, 0))
   const weatherStatusRef = useRef(weatherStatus)
-  const diagrams = diagramsFor(service, direction)
-  const diagram = diagrams.find(item => item.id === diagramId)
+  const diagram = findDiagram(service, direction, diagramId)
   const [runId, setRunId] = useState(createRunId)
   const [history, setHistory] = useState(() => { try { return readRuns(localStorage) } catch { return [] } })
   const [simRef] = useState(() => ({ current: new TrainSimulation(routes.airport, 0, vehicleForService(routes.airport.serviceId)) }))
@@ -483,9 +483,9 @@ export function App() {
   }
   function configure(nextDirection: Direction, index: number, nextService = service, selection = diagramId, ride = passengerRef.current) {
     const nextRoute = serviceRoutes[nextService][nextDirection]
-    const options = diagramsFor(nextService, nextDirection)
-    const nextDiagram = selection === null ? null : options.find(option => option.id === selection) ?? options[0]
-    const start = nextDiagram ? nextRoute.calls[0] : index
+    const nextDiagram = selection === null ? null
+      : findDiagram(nextService, nextDirection, selection) ?? publishedDiagrams(nextService, nextDirection)[0]
+    const start = nextDiagram ? (nextDiagram.startIndex ?? nextRoute.calls[0]) : index
     installRun(new TrainSimulation(nextRoute, start, vehicleForService(nextRoute.serviceId), true, nextDiagram),
       new AnnouncementCues(nextRoute.stations, start, nextService), createRunId(), start, nextDiagram?.id ?? null, null, null, environmentRef.current, ride)
   }

@@ -6,8 +6,10 @@ import {
   TriangleAlert, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
 import { railwayKeys, formatClock, formatDistance } from './ui-format'
-import { routes, brakeNotches, powerNotches } from './route'
+import { routes, serviceRoutes, brakeNotches, powerNotches } from './route'
 import type { Direction, Route } from './route'
+import { services } from './services'
+import type { ServiceId } from './services'
 import { TrainSimulation } from './physics'
 import type { Action, Snapshot } from './physics'
 import { RailwayView } from './rendering'
@@ -103,7 +105,8 @@ export function App() {
   const [locale, setLocale] = useState<Locale>(savedLocale)
   const [direction, setDirection] = useState<Direction>('airport')
   const [startIndex, setStartIndex] = useState(0)
-  const route = routes[direction]
+  const [service, setService] = useState<ServiceId>('transit')
+  const route = serviceRoutes[service][direction]
   const [state, setState] = useState(() => new TrainSimulation(routes.airport).state)
   const [feedback, setFeedback] = useState<Message | 'waitDwell' | null>(null)
   const [currentAnnouncement, setCurrentAnnouncement] = useState<Announcement | null>(null)
@@ -248,14 +251,15 @@ export function App() {
     setState(simRef.current.state)
     notify(result ?? null)
   }
-  function configure(nextDirection: Direction, index: number) {
-    const nextRoute = routes[nextDirection]
+  function configure(nextDirection: Direction, index: number, nextService = service) {
+    const nextRoute = serviceRoutes[nextService][nextDirection]
+    setService(nextService)
     simRef.current = new TrainSimulation(nextRoute, index)
-    cuesRef.current = new AnnouncementCues(nextRoute.stations)
+    cuesRef.current = new AnnouncementCues(nextRoute.stations, index, nextService)
     setDirection(nextDirection)
     setStartIndex(index)
     setState(simRef.current.state)
-    if (nextDirection === direction && viewRef.current) {
+    if (nextRoute === route && viewRef.current) {
       viewRef.current.draw(simRef.current.state)
       setInspection(viewRef.current.inspectionName)
     }
@@ -325,6 +329,9 @@ export function App() {
           <div className="direction">{origin.name}<ArrowRight size={15} />{destination.name}</div>
         </div>
         <div className="run-settings">
+          <label className="route-select"><TrainFront size={15} /><select aria-label={line.service} value={service} onChange={event => configure(direction, 0, event.target.value as ServiceId)}>
+            {Object.entries(services).map(([id, definition]) => <option value={id} key={id}>{definition.name}</option>)}
+          </select></label>
           <label className="route-select"><ArrowLeftRight size={15} /><select aria-label={line.direction} value={direction} onChange={event => configure(event.target.value as Direction, 0)}>
             <option value="airport">KL Sentral → KLIA T2</option>
             <option value="city">KLIA T2 → KL Sentral</option>
@@ -398,14 +405,14 @@ export function App() {
           <div className="line-detail">
             <div className="line-meta"><span><strong>{formatDistance(route.length, locale)}</strong> · {line.stationCount}</span>
               <label className="route-select"><span>{line.departFrom}</span><select aria-label={line.departFrom} value={startIndex} onChange={event => configure(direction, Number(event.target.value))}>
-                {route.stations.slice(0, -1).map((station, index) => <option key={station.id} value={index}>{station.name}</option>)}
+                {route.calls.slice(0, -1).map(index => <option key={route.stations[index].id} value={index}>{route.stations[index].name}</option>)}
               </select></label>
             </div>
             <ol className="station-list">
-              {route.stations.map((station, index) => <li key={station.id} className={index >= startIndex && (index < state.stationIndex || state.scores.some(score => score.stationIndex === index)) ? 'served' : index === state.stationIndex ? 'target' : ''} aria-current={index === state.stationIndex ? 'step' : undefined}>
+              {route.stations.map((station, index) => <li key={station.id} className={!route.calls.includes(index) ? 'bypassed' : index >= startIndex && (index < state.stationIndex || state.scores.some(score => score.stationIndex === index)) ? 'served' : index === state.stationIndex ? 'target' : ''} aria-current={index === state.stationIndex ? 'step' : undefined}>
                 <span className="station-node" aria-hidden="true" />
                 <strong>{station.name}</strong>
-                <small title={index === 0 ? t.start : line.segment + ' · ' + formatDistance(station.position - route.stations[index - 1].position, locale)}>{index === 0 ? '0 km' : formatDistance(station.position, locale)}</small>
+                <small title={index === 0 ? t.start : line.segment + ' · ' + formatDistance(station.position - route.stations[index - 1].position, locale)}>{!route.calls.includes(index) ? line.passThrough : index === 0 ? '0 km' : formatDistance(station.position, locale)}</small>
               </li>)}
             </ol>
             <a className="osm-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>

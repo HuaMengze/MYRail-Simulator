@@ -1,4 +1,5 @@
-import type { StationId } from './announcements'
+import { services } from './services'
+import type { ServiceId, StationId } from './services'
 import { trackTraces } from './track-data'
 import type { Trace } from './track-data'
 
@@ -16,6 +17,8 @@ export interface Route {
   id: string
   direction: Direction
   service: string
+  serviceId: ServiceId
+  calls: readonly number[]
   stations: StationList
   length: number
   designSpeed: number
@@ -51,7 +54,7 @@ function sample(points: Trace['points'], position: number) {
   return { x: x + (toX - x) * t, z: z + (toZ - z) * t }
 }
 
-function speedProfile(stations: StationList) {
+function speedProfile(stations: readonly Station[]) {
   const zones: { from: number; limit: number }[] = []
   for (const [index, station] of stations.slice(0, -1).entries()) {
     const next = stations[index + 1]
@@ -61,9 +64,12 @@ function speedProfile(stations: StationList) {
     const city = station.id === 'sentral' || next.id === 'sentral'
     const airport = station.id === 'terminal1' || next.id === 'terminal1'
     const suburban = !city && !airport && (station.id === 'salak' || next.id === 'salak')
-    const cruise = city || airport ? 110 : suburban ? 140 : 160
+    const trunk = to - from > 30000
+    const cruise = trunk ? 160 : city || airport ? 110 : suburban ? 140 : 160
     const stages: [number, number][] = short
       ? [[from, 50], [from + 190, 70], [from + 370, 90], [to - 570, 70], [to - 210, 50]]
+      : trunk ? [[from, 50], [from + 470, 85], [from + 950, 110], [from + 5350, 160],
+        [to - 5200, 110], [to - 670, 85], [to - 230, 50]]
       : [[from, 50], [from + (station.id === 'sentral' ? 470 : 220), 85], [from + 720, Math.min(120, cruise)],
         [from + 1500, cruise], [to - 1180, Math.min(120, cruise)], [to - 670, 85], [to - 230, 50]]
     for (const [position, limit] of stages) {
@@ -73,19 +79,21 @@ function speedProfile(stations: StationList) {
   return zones
 }
 
-function makeRoute(trace: Trace, direction: Direction): Route {
+function makeRoute(trace: Trace, direction: Direction, serviceId: ServiceId): Route {
+  const service = services[serviceId]
   const toAirport = direction === 'airport'
   const profiles = toAirport ? stationProfiles : [...stationProfiles].reverse()
   const stations = profiles.map((station, index) => ({ ...station, position: trace.stops[index] })) as unknown as StationList
   const length = trace.stops.at(-1)!
   const cityChain = (position: number) => toAirport ? position : length - position
-  const speedZones = speedProfile(stations)
+  const calls = stations.flatMap((station, index) => service.stopIds.some(id => id === station.id) ? [index] : [])
+  const speedZones = speedProfile(calls.map(index => stations[index]))
   const mapTrace = trace.points.filter(([distance]) => distance >= 0 && distance <= length)
   const structures: Trace['structures'] = trace.structures.filter(([a, b]) => b - a > 18)
   if (toAirport) structures[0] = [-210, structures[0][1], 'tunnel']
   else structures.push([length, length + 150, 'tunnel'])
   return {
-    id: 'ERL 7', direction, service: 'KLIA Transit', stations, length, designSpeed: 160, speedZones, structures, mapTrace,
+    id: service.id, direction, service: service.name, serviceId, calls, stations, length, designSpeed: 160, speedZones, structures, mapTrace,
     speedLimit: position => speedZones.findLast(zone => position >= zone.from)?.limit ?? speedZones[0].limit,
     point: position => sample(trace.points, position),
     elevation: position => {
@@ -98,8 +106,12 @@ function makeRoute(trace: Trace, direction: Direction): Route {
     },
   }
 }
-export const routes: Record<Direction, Route> = { airport: makeRoute(trackTraces[0], 'airport'), city: makeRoute(trackTraces[1], 'city') }
+export const serviceRoutes: Record<ServiceId, Record<Direction, Route>> = {
+  transit: { airport: makeRoute(trackTraces[0], 'airport', 'transit'), city: makeRoute(trackTraces[1], 'city', 'transit') },
+  express: { airport: makeRoute(trackTraces[2], 'airport', 'express'), city: makeRoute(trackTraces[3], 'city', 'express') },
+}
+export const routes = serviceRoutes.transit
 export const stopTolerance = 12
-export const stopSpeed = 0.14
+export const stopSpeed = 0
 export const powerNotches = 4
 export const brakeNotches = 5

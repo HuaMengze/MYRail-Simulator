@@ -1,4 +1,5 @@
-export type StationId = 'sentral' | 'bandar' | 'putrajaya' | 'salak' | 'terminal1' | 'terminal2'
+import { services } from './services'
+import type { ServiceId, StationId } from './services'
 export type AnnouncementKind = 'welcome' | 'next' | 'approach' | 'arrival' | 'terminal'
 export interface Announcement {
   id: string
@@ -22,14 +23,15 @@ const transfers: Partial<Record<StationId, [string, string]>> = {
   terminal1: ['Sila pastikan terminal yang tertera pada tiket penerbangan anda.', 'Please check the terminal shown on your flight ticket.'],
 }
 
-export function announcement(kind: AnnouncementKind, station: StationId): Announcement {
+export function announcement(kind: AnnouncementKind, station: StationId, service: ServiceId = 'transit'): Announcement {
+  const serviceName = services[service].name
   const [ms, en] = names[station]
   let phrases: [string, string]
   switch (kind) {
     case 'welcome':
       phrases = [
-        'Selamat datang ke KLIA Transit. Tren ini menuju ke ' + ms + '.',
-        'Welcome aboard KLIA Transit. This train is bound for ' + en + '.',
+        'Selamat datang ke ' + serviceName + '. Tren ini menuju ke ' + ms + '.',
+        'Welcome aboard ' + serviceName + '. This train is bound for ' + en + '.',
       ]
       break
     case 'next':
@@ -49,11 +51,12 @@ export function announcement(kind: AnnouncementKind, station: StationId): Announ
       break
     case 'terminal':
       phrases = [
-        ms + ', stesen terakhir. Sila bawa semua barang anda. Terima kasih kerana menaiki KLIA Transit.',
-        en + ', the final stop. Please take all your belongings. Thank you for travelling with KLIA Transit.',
+        ms + ', stesen terakhir. Sila bawa semua barang anda. Terima kasih kerana menaiki ' + serviceName + '.',
+        en + ', the final stop. Please take all your belongings. Thank you for travelling with ' + serviceName + '.',
       ]
   }
-  return { id: kind + '-' + station, ms: phrases[0], en: phrases[1],
+  const variant = service === 'express' && (kind === 'welcome' || kind === 'terminal') ? 'express-' : ''
+  return { id: variant + kind + '-' + station, ms: phrases[0], en: phrases[1],
     duration: Math.max(6500, 2600 + (phrases[0].length + phrases[1].length) * 83) }
 }
 
@@ -72,12 +75,16 @@ export class AnnouncementCues {
   private approachPlayed = false
   private doorPlayed = false
   private started = false
+  private departurePosition: number
 
-  constructor(private stations: readonly { id: StationId; position: number }[]) {}
+  constructor(private stations: readonly { id: StationId; position: number }[], startIndex = 0, private service: ServiceId = 'transit') {
+    this.departurePosition = stations[startIndex].position
+  }
 
   cue(state: AnnouncementState): Announcement | undefined {
     const station = this.stations[state.stationIndex]
     if (this.index !== state.stationIndex) {
+      if (this.index >= 0) this.departurePosition = this.stations[this.index].position
       this.index = state.stationIndex
       this.nextPlayed = false
       this.approachPlayed = false
@@ -85,15 +92,15 @@ export class AnnouncementCues {
     }
     if (state.doors && !this.doorPlayed) {
       this.doorPlayed = true
-      return announcement(state.phase === 'complete' ? 'terminal' : 'arrival', station.id)
+      return announcement(state.phase === 'complete' ? 'terminal' : 'arrival', station.id, this.service)
     }
     if (state.phase === 'overrun' || state.phase === 'complete' || state.doors) return
     if (state.speed > 0.5 && !this.started) {
       this.started = true
-      return announcement('welcome', this.stations.at(-1)!.id)
+      return announcement('welcome', this.stations.at(-1)!.id, this.service)
     }
     if (!this.started) return
-    if (!this.nextPlayed && state.position - this.stations[this.index - 1].position > 110) {
+    if (!this.nextPlayed && state.position - this.departurePosition > 110) {
       this.nextPlayed = true
       return announcement('next', station.id)
     }

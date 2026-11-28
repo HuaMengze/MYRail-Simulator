@@ -1,6 +1,6 @@
 # MYRail Simulator · KLIA Transit 全线版
 
-在浏览器中驾驶马来西亚机场铁路 ERL 7。支持 KL Sentral 至 KLIA T2 全线双向运行、从沿线车站发车练习、马来语和英语车内广播，以及简体中文、繁體中文、English 和 Bahasa Melayu 界面。沿线场景由真实建筑轮廓、道路和开源地形高程驱动。
+在浏览器中驾驶马来西亚机场铁路 ERL 7。支持 KLIA Transit 和 KLIA Ekspres 双服务、KL Sentral 至 KLIA T2 全线双向运行、从沿线车站发车练习、马来语和英语车内广播，以及简体中文、繁體中文、English 和 Bahasa Melayu 界面。沿线场景由真实建筑轮廓、道路和开源地形高程驱动。
 
 ## 启动
 
@@ -20,6 +20,10 @@ npm run preview
 ```
 
 交付包包含预构建的 `dist/`。它可以部署到静态文件服务器，也可以用 `python -m http.server 8080 --bind 127.0.0.1 --directory dist` 在本机运行。地图几何、地形高程和报站音频随项目提供，游戏运行无需后端、地图服务或在线语音 API。
+
+## KLIA Ekspres
+
+页面顶部可切换为 KLIA Ekspres。常规快车服务只停 KL Sentral、KLIA T1 和 KLIA T2，三座沿线中途站显示为「通过不停」。两个方向使用独立的地图线路关系，并播放对应服务的马来语和英语广播。限速为游戏设定。 [ERL 常规服务资料](https://www.kliaekspres.com/products-fares/klia-ekspres/) · [机场方向地图关系](https://www.openstreetmap.org/relation/8119878) · [市区方向地图关系](https://www.openstreetmap.org/relation/8119879)
 
 ## 站序与里程
 
@@ -66,6 +70,8 @@ npm run preview
 开启右上角声音按钮即可听到“马来语在前、英语在后”的车内广播。欢迎、下一站、进站换乘提示、停稳开门和终点广播与驾驶事件联动，字幕可在静音时显示。下一站卡片提供重播。广播稿参考公开实录列出的报站场景与运营方换乘资料，文字为游戏改写，语音使用 eSpeak NG 离线合成。 [KLIA Transit 车内报站实录索引](https://www.youtube.com/watch?v=U_O6CHkDhh4) · [ERL 换乘图](https://www.kliaekspres.com/media/uznlush5/erl_kv-integrated-transit-map_updated-0726.pdf) · [MRT Corp Putrajaya Sentral 换乘信息](https://www.mymrt.com.my/ms/awam/laluan-putrajaya/stesen/putrajaya-sentral/) · [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
 
 ## 实现与验证
+
+持续开发中的验收路线图与当前进度见 [开发记录](DEVELOPMENT.md)。
 
 | 模块 | 内容 |
 | --- | --- |

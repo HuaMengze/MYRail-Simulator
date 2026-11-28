@@ -1,0 +1,430 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, AudioLines, ChevronsDown, Layers3,
+  CircleHelp, Clock3, DoorClosed, DoorOpen, Gauge, Globe, Keyboard, MapPin, Megaphone, Play,
+  Maximize, Minimize, RotateCcw, Route as RouteIcon, ScanEye, Sun, TrainFront,
+  TriangleAlert, Trophy, Volume2, VolumeX, X, Zap,
+} from 'lucide-react'
+import { railwayKeys, formatClock, formatDistance } from './ui-format'
+import { routes, brakeNotches, powerNotches } from './route'
+import type { Direction, Route } from './route'
+import { TrainSimulation } from './physics'
+import type { Action, Snapshot } from './physics'
+import { RailwayView } from './rendering'
+import type { CameraMode } from './rendering'
+import { loadCorridor } from './corridor'
+import { TrainAudio } from './audio'
+import { lineText, locales, messages } from './i18n'
+import type { Locale, Message } from './i18n'
+import { AnnouncementCues } from './announcements'
+import type { Announcement } from './announcements'
+
+function savedLocale(): Locale {
+  try {
+    const choice = localStorage.getItem('myrail-language')
+    return choice && Object.hasOwn(locales, choice) ? choice as Locale : 'en'
+  } catch { return 'en' }
+}
+
+function Speedometer({ state, locale, designSpeed }: { state: Snapshot; locale: Locale; designSpeed: number }) {
+  const t = messages[locale]
+  const speed = state.speed * 3.6
+  const overspeed = speed > state.limit + 0.5
+  const max = Math.max(120, designSpeed + 20)
+  const arc = 'M 36 140 A 94 94 0 1 1 204 140'
+  const angle = (153 + Math.min(speed, max) / max * 234) * Math.PI / 180
+  const needle = { x: 120 + Math.cos(angle) * 94, y: 98 + Math.sin(angle) * 94 }
+  const limitAngle = (153 + state.limit / max * 234) * Math.PI / 180
+  const limitX = Math.cos(limitAngle)
+  const limitY = Math.sin(limitAngle)
+  return <section className={'speed-panel ' + (overspeed ? 'overspeed' : '')} aria-label={t.speed}>
+    <div className="panel-heading"><Gauge size={17} /><h2>{t.speed}</h2></div>
+    <div className="gauge">
+      <svg viewBox="0 0 240 168" aria-hidden="true">
+        <path d={arc} className="gauge-track" />
+        {Array.from({length: 25}, (_, index) => {
+          const a = (153 + index / 24 * 234) * Math.PI / 180
+          const c = Math.cos(a), s = Math.sin(a)
+          const major = index % 4 === 0
+          return <g key={index}><line x1={120 + c * 79} y1={98 + s * 79} x2={120 + c * (major ? 69 : 74)} y2={98 + s * (major ? 69 : 74)} className={major ? 'major' : 'minor'} />
+          {major && <text x={120 + c * 56} y={98 + s * 56} textAnchor="middle" dominantBaseline="central">{Math.round(index * max / 24)}</text>}</g>
+        })}
+        <path d={arc} className="gauge-fill" pathLength="120" strokeDasharray={Math.max(0.1, Math.min(speed, max)) + ' 120'} />
+        <line className="limit-tick" x1={120 + limitX * 88} y1={98 + limitY * 88} x2={120 + limitX * 99} y2={98 + limitY * 99} />
+        <circle cx={needle.x} cy={needle.y} r="4.1" className="needle" />
+      </svg>
+      <div className="speed-value"><strong data-testid="speed">{Math.round(speed)}</strong><span>km/h</span></div>
+    </div>
+    <div className="speed-limit"><span>{overspeed ? t.overspeed : t.limit}</span><strong data-testid="limit">{state.limit} <small>km/h</small></strong></div>
+  </section>
+}
+
+function Notch({ kind, value, count, locale, disabled, apply }: {
+  kind: 'power' | 'brake'; value: number; count: number; locale: Locale; disabled: boolean; apply(action: Action): void
+}) {
+  const t = messages[locale]
+  const isPower = kind === 'power'
+  return <section className={'notch ' + kind}>
+    <div className="notch-head">
+      <span className="notch-icon">{isPower ? <Zap size={18} /> : <ChevronsDown size={19} />}</span>
+      <div><h3>{t[kind]}</h3><div className="notch-value" data-testid={kind}>{value ? (isPower ? 'P' : 'B') + value : isPower ? t.coast : t.released}</div></div>
+    </div>
+    <div className="notch-controls">
+      <button className="square" onClick={() => apply(isPower ? 'powerDown' : 'brakeDown')} aria-label={t.less + ' · ' + t[kind]} disabled={disabled}><ArrowDown size={16} /><kbd>{isPower ? 'S' : 'E'}</kbd></button>
+      <div className="segments" aria-hidden="true">{Array.from({length: count}, (_, i) => <i key={i} className={i < value ? 'lit' : ''} />)}</div>
+      <button className="square" onClick={() => apply(isPower ? 'powerUp' : 'brakeUp')} aria-label={t.more + ' · ' + t[kind]} disabled={disabled}><ArrowUp size={16} /><kbd>{isPower ? 'W' : 'Q'}</kbd></button>
+    </div>
+  </section>
+}
+
+function GeographicMap({ route, position, locale }: { route: Route; position: number; locale: Locale }) {
+  const map = useMemo(() => {
+    const points = route.mapTrace
+    const minX = Math.min(...points.map(([, x]) => x))
+    const maxX = Math.max(...points.map(([, x]) => x))
+    const minZ = Math.min(...points.map(([, , z]) => z))
+    const maxZ = Math.max(...points.map(([, , z]) => z))
+    const scale = Math.min(102 / (maxX - minX), 82 / (maxZ - minZ))
+    const project = ({ x, z }: { x: number; z: number }) => [61 + (x - (minX + maxX) / 2) * scale, 51 + (z - (minZ + maxZ) / 2) * scale]
+    const path = points.map(([, x, z]) => project({ x, z }).map(value => value.toFixed(1)).join(',')).join(' ')
+    return { project, path, stations: route.stations.map(station => project(route.point(station.position))) }
+  }, [route])
+  const [cx, cy] = map.project(route.point(position))
+  return <svg className="geo-map" viewBox="0 0 122 104" role="img" aria-label={lineText[locale].map}>
+    <path d="M14 22 V12 M11 15 L14 12 L17 15" className="map-north" />
+    <text x="14" y="30" textAnchor="middle">N</text>
+    <polyline points={map.path} className="map-trace" />
+    {map.stations.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="2.6" className="map-stop" />)}
+    <circle cx={cx} cy={cy} r="4" className="map-train" />
+  </svg>
+}
+
+export function App() {
+  const [locale, setLocale] = useState<Locale>(savedLocale)
+  const [direction, setDirection] = useState<Direction>('airport')
+  const [startIndex, setStartIndex] = useState(0)
+  const route = routes[direction]
+  const [state, setState] = useState(() => new TrainSimulation(routes.airport).state)
+  const [feedback, setFeedback] = useState<Message | 'waitDwell' | null>(null)
+  const [currentAnnouncement, setCurrentAnnouncement] = useState<Announcement | null>(null)
+  const [lastAnnouncement, setLastAnnouncement] = useState<Announcement | null>(null)
+  const [audio, setAudio] = useState(false)
+  const [cameraMode, setCameraMode] = useState<CameraMode>('cab')
+  const [inspection, setInspection] = useState<string | null>(null)
+  const [full, setFull] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [sceneError, setSceneError] = useState<'webgl' | 'mapError' | null>(null)
+  const [simRef] = useState(() => ({ current: new TrainSimulation(routes.airport) }))
+  const [cuesRef] = useState(() => ({ current: new AnnouncementCues(routes.airport.stations) }))
+  const audioRef = useRef<TrainAudio | null>(null)
+  const viewRef = useRef<RailwayView | null>(null)
+  const hostRef = useRef<HTMLDivElement>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
+  const helpRef = useRef<HTMLDialogElement>(null)
+  const feedbackTimer = useRef(0)
+  const subtitleTimer = useRef(0)
+  const t = messages[locale]
+  const line = lineText[locale]
+  const origin = route.stations[startIndex]
+  const destination = route.stations.at(-1)!
+  const next = route.stations[state.stationIndex]
+  const lastScore = state.scores.at(-1)
+  const runScore = state.scores.length ? Math.round(state.scores.reduce((sum, score) => sum + score.total, 0) / state.scores.length) : null
+  const ended = state.phase === 'complete' || state.phase === 'overrun'
+  const underground = route.structures.some(([from, to, kind]) => kind === 'tunnel' && state.position >= from && state.position < to)
+  const hint = feedback === 'waitDwell' ? line.waitDwell : feedback ? t[feedback]
+    : state.phase === 'dwelling' ? state.dwellRemaining > 0 ? line.dwellingHelp : line.dwellDone
+    : t[`${state.phase}Help`]
+
+  useEffect(() => {
+    document.documentElement.lang = locale
+    try { localStorage.setItem('myrail-language', locale) } catch { /* storage is optional */ }
+  }, [locale])
+
+  useEffect(() => {
+    const sound = new TrainAudio()
+    audioRef.current = sound
+    return () => {
+      clearTimeout(feedbackTimer.current)
+      clearTimeout(subtitleTimer.current)
+      sound.dispose()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!hostRef.current) return
+    const sound = audioRef.current
+    let animation = 0
+    let previous = 0
+    let lastPublish = -Infinity
+    let speed = 0, throttle = 0, brake = 0, position = Number.NaN
+    let cached = simRef.current.state
+    let lastPublished = cached
+    let needsFrame = true
+    const invalidate = () => { needsFrame = true }
+    const resizeObserver = new ResizeObserver(invalidate)
+    resizeObserver.observe(hostRef.current)
+    const host = hostRef.current
+    let cancelled = false
+    let sceneLabel: string | null = null
+    setCameraMode('cab')
+    setInspection(null)
+    setSceneError(null)
+    setLoading(true)
+    void loadCorridor().then(corridor => {
+      if (cancelled) return
+      try {
+        viewRef.current = new RailwayView(host, route, corridor)
+        needsFrame = true
+      } catch (error) {
+        console.warn('3D view initialization failed', error)
+        setSceneError('webgl')
+      }
+      setLoading(false)
+    }).catch(error => {
+      if (cancelled) return
+      console.warn('Offline scenery failed to load', error)
+      setSceneError('mapError')
+      setLoading(false)
+    })
+    const tick = (now: number) => {
+      if (previous && viewRef.current) simRef.current.advance((now - previous) / 1000)
+      previous = now
+      const publish = now - lastPublish >= 65
+      if (publish) {
+        cached = simRef.current.state
+        if (cached.speed !== speed || cached.throttle !== throttle || cached.brake !== brake) {
+          ;({ speed, throttle, brake } = cached)
+          sound?.update(speed, throttle, cached.emergency ? brakeNotches : brake)
+        }
+        if (cached.position !== lastPublished.position || cached.speed !== lastPublished.speed ||
+          cached.elapsed !== lastPublished.elapsed || cached.phase !== lastPublished.phase) setState(cached)
+        lastPublished = cached
+        const cue = cuesRef.current.cue(cached)
+        if (cue) present(cue)
+        lastPublish = now
+      }
+      if (needsFrame || cached.speed > 0 || position !== cached.position) {
+        const current = publish ? cached : simRef.current.state
+        position = current.position
+        viewRef.current?.draw(current)
+        const label = viewRef.current?.inspectionName ?? null
+        if (label !== sceneLabel) { sceneLabel = label; setInspection(label) }
+        needsFrame = false
+      }
+      animation = requestAnimationFrame(tick)
+    }
+    const onVisibility = () => { previous = 0 }
+    const onFull = () => setFull(document.fullscreenElement === frameRef.current)
+    document.addEventListener('visibilitychange', onVisibility)
+    document.addEventListener('fullscreenchange', onFull)
+    animation = requestAnimationFrame(tick)
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(animation)
+      clearTimeout(feedbackTimer.current)
+      resizeObserver.disconnect()
+      document.removeEventListener('visibilitychange', onVisibility)
+      document.removeEventListener('fullscreenchange', onFull)
+      viewRef.current?.dispose()
+      viewRef.current = null
+    }
+  }, [route])
+
+  function notify(message: Message | 'waitDwell' | null) {
+    clearTimeout(feedbackTimer.current)
+    setFeedback(message)
+    if (message) feedbackTimer.current = window.setTimeout(() => setFeedback(null), 4200)
+  }
+  function present(cue: Announcement) {
+    clearTimeout(subtitleTimer.current)
+    setCurrentAnnouncement(cue)
+    setLastAnnouncement(cue)
+    subtitleTimer.current = window.setTimeout(() => setCurrentAnnouncement(null), cue.duration)
+    void audioRef.current?.announce(cue.id)
+  }
+  function apply(action: Action) {
+    const result = simRef.current.apply(action)
+    setState(simRef.current.state)
+    notify(result ?? null)
+  }
+  function configure(nextDirection: Direction, index: number) {
+    const nextRoute = routes[nextDirection]
+    simRef.current = new TrainSimulation(nextRoute, index)
+    cuesRef.current = new AnnouncementCues(nextRoute.stations)
+    setDirection(nextDirection)
+    setStartIndex(index)
+    setState(simRef.current.state)
+    if (nextDirection === direction && viewRef.current) {
+      viewRef.current.draw(simRef.current.state)
+      setInspection(viewRef.current.inspectionName)
+    }
+    notify(null)
+    clearTimeout(subtitleTimer.current)
+    setCurrentAnnouncement(null)
+    setLastAnnouncement(null)
+    audioRef.current?.stopAnnouncement()
+  }
+  function reset() { configure(direction, startIndex) }
+  function toggleView() {
+    if (!viewRef.current) return
+    setCameraMode(viewRef.current.toggleView())
+    viewRef.current.draw(simRef.current.state)
+    setInspection(viewRef.current.inspectionName)
+  }
+  async function toggleAudio() {
+    try {
+      const enabled = await audioRef.current?.toggle() ?? false
+      setAudio(enabled)
+      if (enabled && currentAnnouncement) present(currentAnnouncement)
+    } catch { notify('audioError') }
+  }
+  async function replay() {
+    if (!lastAnnouncement) return
+    try {
+      if (!audio) setAudio(await audioRef.current?.toggle() ?? false)
+      present(lastAnnouncement)
+    } catch { notify('audioError') }
+  }
+  async function toggleFull() {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else if (frameRef.current?.requestFullscreen) await frameRef.current.requestFullscreen()
+  }
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || helpRef.current?.open) return
+      const key = event.key.toLowerCase()
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
+      if (key === ' ' && event.target instanceof HTMLElement && event.target.closest('button') && event.target.matches(':focus-visible')) return
+      if (key === 'v') { toggleView(); return }
+      if (!Object.hasOwn(railwayKeys, key)) return
+      event.preventDefault()
+      apply(railwayKeys[key])
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  return <>
+    <header className="topbar">
+      <div className="header-inner">
+        <div className="brand"><span className="brand-icon"><TrainFront size={23} strokeWidth={2.4} /></span><div><strong>MYRail</strong><small>SIMULATOR</small></div></div>
+        <div className="header-actions">
+          <label className="language"><Globe size={16} /><select aria-label={t.language} value={locale} onChange={event => setLocale(event.target.value as Locale)}>{Object.entries(locales).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+          <button type="button" className="header-button icon-only" onClick={toggleAudio} aria-label={audio ? t.audioOn : t.audioOff} title={audio ? t.audioOn : t.audioOff}>{audio ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
+          <button type="button" className="header-button help-button" onClick={() => helpRef.current?.showModal()}><CircleHelp size={17} /><span>{t.help}</span></button>
+        </div>
+      </div>
+    </header>
+    <main className="layout" ref={frameRef}>
+      <div className="route-heading">
+        <div>
+          <div className="eyebrow"><span></span>{t.service}</div>
+          <h1>{route.service}</h1>
+          <div className="direction">{origin.name}<ArrowRight size={15} />{destination.name}</div>
+        </div>
+        <div className="run-settings">
+          <label className="route-select"><ArrowLeftRight size={15} /><select aria-label={line.direction} value={direction} onChange={event => configure(event.target.value as Direction, 0)}>
+            <option value="airport">KL Sentral → KLIA T2</option>
+            <option value="city">KLIA T2 → KL Sentral</option>
+          </select></label>
+          <div className={'run-state ' + state.phase}><span></span><span>{state.phase === 'dwelling' ? line.dwelling : t[state.phase]}</span></div>
+        </div>
+      </div>
+      <div className="drive-layout">
+        <section className="viewport" aria-label={t.viewport}>
+          <div className="scene" ref={hostRef} data-testid="scene" />
+          {loading && <div className="scene-message">{t.loading}</div>}
+          {sceneError && <div className="scene-message">{t[sceneError]}</div>}
+          <div className="scene-top">
+            <div className="view-tags"><div className="view-tag"><span></span>{t[cameraMode]}</div>
+              {cameraMode === 'overview' && inspection && <div className="view-tag landmark-label" data-testid="landmark">{inspection}</div>}
+            </div>
+            <div className="weather">{underground && cameraMode !== 'overview' ? <Layers3 size={15} /> : <Sun size={15} />}{underground && cameraMode !== 'overview' ? line.tunnel : t.weather}</div>
+          </div>
+          {currentAnnouncement && <div className="announcement" aria-live="polite" aria-label={line.announcement}>
+            <Megaphone size={17} /><div><p lang="ms">{currentAnnouncement.ms}</p><p lang="en">{currentAnnouncement.en}</p></div>
+          </div>}
+          <div className="scene-bottom">
+            <div className="hint" aria-live="polite"><span className="hint-icon">{feedback || state.phase === 'overrun' ? <TriangleAlert size={16} /> : <MapPin size={16} />}</span>{hint}</div>
+            <div className="camera-actions">
+              <button className="glass-button" onClick={toggleView} disabled={loading || Boolean(sceneError)} aria-label={t.view} title={t.view + ' (V)'}><ScanEye size={17} /></button>
+              {typeof document.documentElement.requestFullscreen === 'function' && <button className="glass-button" onClick={() => void toggleFull().catch(() => setFull(false))} aria-label={full ? t.exitFullscreen : t.fullscreen} title={full ? t.exitFullscreen : t.fullscreen}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>}
+            </div>
+          </div>
+          {ended && <div className="finish-overlay">
+            <div className="finish-card" role="status">
+              <span className="finish-icon">{state.phase === 'complete' ? <Trophy size={24} /> : <TriangleAlert size={24} />}</span>
+              <h2>{state.phase === 'complete' ? line.runScore : t.overrun}</h2>
+              {state.phase === 'complete' && runScore !== null && <>
+                <div className="total" data-testid="score">{runScore}<span> / 100</span></div>
+                <dl>
+                  {state.scores.map(score => <div key={score.stationIndex}><dt>{route.stations[score.stationIndex].name}</dt><dd>{score.total} / 100 · {score.error.toFixed(1)} m</dd></div>)}
+                </dl>
+              </>}
+              <button className="primary" onClick={reset}><RotateCcw size={15} />{t.restart}</button>
+            </div>
+          </div>}
+        </section>
+        <aside className="telemetry">
+          <Speedometer state={state} locale={locale} designSpeed={route.designSpeed} />
+          <section className="stop-panel">
+            <div className="panel-heading"><MapPin size={17} /><h2>{state.doors ? line.stopped : t.next}</h2></div>
+            <strong className="stop-name" data-testid="station">{next.name}</strong>
+            <div className="distance"><strong data-testid="remaining">{state.phase === 'dwelling' ? formatClock(Math.ceil(state.dwellRemaining)) : formatDistance(state.remaining, locale)}</strong><span>{state.phase === 'dwelling' ? line.dwell : t.distance}</span></div>
+            {state.nextLimit !== null && !state.doors && <div className="next-limit"><TriangleAlert size={13} /><span>{t.upcoming} <strong>{state.nextLimit} km/h</strong> · {formatDistance(state.limitDistance, locale)}</span></div>}
+            {lastScore && <div className="next-limit"><Trophy size={13} /><span title={t.precision + ' ' + lastScore.precision + '/60 · ' + t.compliance + ' ' + lastScore.compliance + '/25 · ' + t.comfort + ' ' + lastScore.comfort + '/15'}>{route.stations[lastScore.stationIndex].name} · <strong>{lastScore.total}/100</strong></span></div>}
+            <button className="text-button pa-replay" onClick={() => void replay()} disabled={!lastAnnouncement}><Play size={13} />{line.replay}</button>
+          </section>
+        </aside>
+      </div>
+      <section className="driver-panel">
+        <div className="section-line"><div className="panel-heading"><AudioLines size={17} /><h2>{t.controls}</h2></div><button className="text-button" onClick={reset}><RotateCcw size={15} />{t.reset}</button></div>
+        <div className="control-grid">
+          <Notch kind="power" value={state.throttle} count={powerNotches} locale={locale} disabled={ended || state.emergency || state.doors} apply={apply} />
+          <Notch kind="brake" value={state.emergency ? brakeNotches : state.brake} count={brakeNotches} locale={locale} disabled={ended || state.emergency} apply={apply} />
+          <section className="door-control">
+            <div className="notch-head"><span className="notch-icon">{state.doors ? <DoorOpen size={18} /> : <DoorClosed size={18} />}</span><div><h3>{t.doors}</h3><div className={'notch-value ' + (state.doors ? 'is-open' : '')} data-testid="door-state">{state.doors ? t.open : t.closed}</div></div></div>
+            <button className="door-button" onClick={() => apply('doors')} disabled={ended && !state.doors}>{state.doors ? t.doorClose : t.doorOpen}<kbd>D</kbd></button>
+          </section>
+          <button className={'emergency ' + (state.emergency ? 'engaged' : '')} onClick={() => apply('emergency')} disabled={ended}><TriangleAlert size={20} /><span>{state.emergency ? t.resetEmergency : t.emergency}</span><kbd>SPACE</kbd></button>
+        </div>
+      </section>
+      <section className="route-panel">
+        <div className="section-line"><div className="panel-heading"><RouteIcon size={17} /><h2>{t.route}</h2></div><div className="elapsed"><Clock3 size={14} /> <span>{t.elapsed}</span> <strong>{formatClock(state.elapsed)}</strong></div></div>
+        <div className="full-route">
+          <GeographicMap route={route} position={state.position} locale={locale} />
+          <div className="line-detail">
+            <div className="line-meta"><span><strong>{formatDistance(route.length, locale)}</strong> · {line.stationCount}</span>
+              <label className="route-select"><span>{line.departFrom}</span><select aria-label={line.departFrom} value={startIndex} onChange={event => configure(direction, Number(event.target.value))}>
+                {route.stations.slice(0, -1).map((station, index) => <option key={station.id} value={index}>{station.name}</option>)}
+              </select></label>
+            </div>
+            <ol className="station-list">
+              {route.stations.map((station, index) => <li key={station.id} className={index >= startIndex && (index < state.stationIndex || state.scores.some(score => score.stationIndex === index)) ? 'served' : index === state.stationIndex ? 'target' : ''} aria-current={index === state.stationIndex ? 'step' : undefined}>
+                <span className="station-node" aria-hidden="true" />
+                <strong>{station.name}</strong>
+                <small title={index === 0 ? t.start : line.segment + ' · ' + formatDistance(station.position - route.stations[index - 1].position, locale)}>{index === 0 ? '0 km' : formatDistance(station.position, locale)}</small>
+              </li>)}
+            </ol>
+            <a className="osm-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+          </div>
+        </div>
+      </section>
+    </main>
+    <dialog className="help-dialog" ref={helpRef} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
+      <div className="help-content">
+        <div className="section-line"><div className="panel-heading"><Keyboard size={20} /><h2>{t.keyboard}</h2></div><button className="header-button icon-only" onClick={() => helpRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
+        <p>{t.helpBody}</p>
+        <ul>
+          <li><Zap size={17} />{t.power}<span><kbd>W / ↑</kbd><kbd>S / ↓</kbd></span></li>
+          <li><ChevronsDown size={17} />{t.brake}<span><kbd>Q</kbd><kbd>E</kbd></span></li>
+          <li><ArrowLeftRight size={17} />{t.doors}<span><kbd>D</kbd></span></li>
+          <li><TriangleAlert size={17} />{t.emergency}<span><kbd>SPACE</kbd></span></li>
+          <li><ScanEye size={17} />{t.view}<span><kbd>V</kbd></span></li>
+        </ul>
+      </div>
+    </dialog>
+  </>
+}

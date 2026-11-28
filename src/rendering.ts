@@ -1,0 +1,592 @@
+import * as T from 'three'
+import type { Route, Station } from './route'
+import type { Snapshot } from './physics'
+import type { Corridor, Region } from './corridor'
+import { makeMappedScenery } from './corridor-mesh'
+
+export type CameraMode = 'cab' | 'window' | 'overview'
+
+const dummy = new T.Object3D()
+const up = new T.Vector3(0, 1, 0)
+const zAxis = new T.Vector3(0, 0, 1)
+const chunkSize = 546
+const box = new T.BoxGeometry(1, 1, 1)
+const trunk = new T.CylinderGeometry(0.24, 0.43, 1, 7)
+const foliage = new T.IcosahedronGeometry(1, 1)
+const leaf = new T.BufferGeometry()
+leaf.setAttribute('position', new T.Float32BufferAttribute([
+  0,0,0, 0.69,0.4,-0.23, 1.48,0.48,0, 0.69,0.4,0.23, 2.23,0.21,0, 2.9,-0.42,0,
+], 3))
+leaf.setIndex([0,1,2, 0,2,3, 1,4,2, 2,4,3, 2,4,5])
+leaf.computeVertexNormals()
+
+function material(color: string, roughness = 0.86) {
+  return new T.MeshStandardMaterial({ color, roughness })
+}
+
+function addBox(parent: T.Object3D, mat: T.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
+  const mesh = new T.Mesh(box, mat)
+  mesh.position.set(x, y, z)
+  mesh.scale.set(w, h, d)
+  parent.add(mesh)
+  return mesh
+}
+
+type Placement = { p: T.Vector3; s: T.Vector3; yaw?: number; q?: T.Quaternion; color?: T.Color }
+function placement(x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0): Placement {
+  return { p: new T.Vector3(x, y, z), s: new T.Vector3(sx, sy, sz), yaw }
+}
+function segment(a: T.Vector3, b: T.Vector3, width: number, height: number): Placement {
+  const delta = new T.Vector3().subVectors(b, a)
+  const length = delta.length()
+  if (delta.z < 0) delta.negate()
+  return { p: a.clone().lerp(b, 0.5), s: new T.Vector3(width, height, length + 0.015),
+    q: new T.Quaternion().setFromUnitVectors(zAxis, delta.normalize()) }
+}
+function batch(scene: T.Object3D, geometry: T.BufferGeometry, mat: T.Material, placements: Placement[]) {
+  const mesh = new T.InstancedMesh(geometry, mat, placements.length)
+  for (const [index, item] of placements.entries()) {
+    dummy.position.copy(item.p)
+    dummy.scale.copy(item.s)
+    if (item.q) dummy.quaternion.copy(item.q)
+    else dummy.quaternion.setFromAxisAngle(up, item.yaw ?? 0)
+    dummy.updateMatrix()
+    mesh.setMatrixAt(index, dummy.matrix)
+    if (item.color) mesh.setColorAt(index, item.color)
+  }
+  mesh.computeBoundingSphere()
+  scene.add(mesh)
+}
+function randomGenerator(seed: number) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+}
+
+export class RailwayView {
+  private scene = new T.Scene()
+  private camera = new T.PerspectiveCamera(56, 1, 0.14, 1550)
+  private rig = new T.Group()
+  private cab = new T.Group()
+  private renderer: T.WebGLRenderer
+  private observer: ResizeObserver
+  private sky: T.Mesh
+  private chunks = new Map<number, T.Group>()
+  private lastChunk = Number.NaN
+  private sampleCache?: Map<number, { x: number; y: number; z: number; nx: number; nz: number }>
+  private mode: CameraMode = 'cab'
+  private aim = new T.Vector3()
+  private lastInspection: string | null = null
+
+  constructor(private host: HTMLElement, private route: Route, private corridor: Corridor) {
+    this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6))
+    this.renderer.toneMapping = T.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.14
+    this.renderer.domElement.setAttribute('aria-hidden', 'true')
+    host.append(this.renderer.domElement)
+    this.scene.fog = new T.FogExp2('#adbfbd', 0.00168)
+    this.scene.add(new T.HemisphereLight('#b7d5f4', '#58643d', 1.9))
+    const sun = new T.DirectionalLight('#ffe0a6', 2.15)
+    sun.position.set(-40, 45, -85)
+    this.scene.add(sun)
+    this.sky = this.makeSky()
+    this.scene.add(this.sky, this.rig)
+    this.rig.add(this.camera, this.cab)
+    this.camera.rotation.x = -0.027
+    this.makeCab()
+    this.observer = new ResizeObserver(() => this.resize())
+    this.observer.observe(host)
+    this.resize()
+  }
+
+  private makeSky() {
+    const mat = new T.ShaderMaterial({
+      depthWrite: false, side: T.BackSide,
+      vertexShader: `
+        varying vec3 direction;
+        void main() {
+          direction = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 direction;
+        float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f=fract(p); f=f*f*(3.-2.*f);
+          return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+        }
+        void main(){
+          vec3 d=normalize(direction);
+          float y=max(d.y,0.);
+          vec3 horizon=vec3(.78,.84,.77);
+          vec3 blue=vec3(.22,.50,.69);
+          vec3 color=mix(horizon,blue,smoothstep(0.,.54,y));
+          float sun=max(0.,dot(d,normalize(vec3(-.32,.23,-.92))));
+          color += vec3(.20,.13,.04)*pow(sun,8.);
+          color += vec3(.19,.15,.09)*pow(sun,82.);
+          vec2 u=d.xz/(d.y+.19)*2.4;
+          float n=noise(u)*.56+noise(u*2.1)*.24+noise(u*4.3)*.13+noise(u*8.1)*.07;
+          float cloud=smoothstep(.54,.75,n)*smoothstep(.015,.13,y);
+          color=mix(color,vec3(.93,.93,.85),cloud*.85);
+          gl_FragColor=vec4(color,1.);
+        }`,
+    })
+    const sky = new T.Mesh(new T.SphereGeometry(1380, 36, 22), mat)
+    sky.renderOrder = -1
+    return sky
+  }
+
+  private frame(s: number) {
+    const known = this.sampleCache?.get(s)
+    if (known) return known
+    const { x, z } = this.route.point(s)
+    const before = this.route.point(s - 4)
+    const after = this.route.point(s + 4)
+    const dx = after.x - before.x
+    const dz = after.z - before.z
+    const span = Math.hypot(dx, dz) || 1
+    const point = { x, y: this.route.elevation(s) + this.corridor.railDatum(this.route, s), z, nx: -dz / span, nz: dx / span }
+    this.sampleCache?.set(s, point)
+    return point
+  }
+
+  private track(s: number, x = 0, y = 0) {
+    const point = this.frame(s)
+    return new T.Vector3(point.x + x * point.nx, point.y + y, point.z + x * point.nz)
+  }
+
+  private groundOffset(s: number, x: number, worldX?: number, worldZ?: number) {
+    const center = this.frame(s)
+    const outside = Math.min(1, Math.max(0, (Math.abs(x) - 7) / 48))
+    const ground = this.corridor.groundElevation(worldX ?? center.x + center.nx * x, worldZ ?? center.z + center.nz * x)
+    const world = Math.max(-38, Math.min(60, ground - center.y))
+    const roughness = 0.36 * Math.sin(s * 0.038 + x * 0.041) + 0.21 * Math.cos(x * 0.093 - s * 0.028)
+    const span = this.route.structures.find(([start, end, kind]) => kind === 'bridge' && s >= start && s <= end)
+    const lower = span ? Math.min(6.5, Math.min(s - span[0], span[1] - s) * 0.25) : 0
+    return -0.60 + outside * (world + roughness) - lower * (1 - outside)
+  }
+
+  private terrainAt(reference: number, x: number, z: number) {
+    const s = this.corridor.position(this.route, reference)
+    const center = this.frame(s)
+    const gap = Math.hypot(x - center.x, z - center.z)
+    const covered = this.route.structures.some(([start, end, kind]) => kind === 'tunnel' && s >= start && s < end)
+    return { ground: center.y + this.groundOffset(s, gap, x, z), rail: center.y, gap, covered }
+  }
+
+  private updateChunks(position: number) {
+    const current = Math.floor(position / chunkSize)
+    if (current === this.lastChunk) return
+    this.lastChunk = current
+    for (const [index, group] of this.chunks) {
+      if (index >= current - 1 && index <= current + 2) continue
+      this.scene.remove(group)
+      this.disposeMeshes(group)
+      this.chunks.delete(index)
+    }
+    for (const index of [current, current + 1, current + 2, current - 1]) {
+      if (this.chunks.has(index)) continue
+      const start = index * chunkSize
+      const end = start + chunkSize
+      const group = new T.Group()
+      this.sampleCache = new Map()
+      const region = this.corridor.region(this.route, start, end)
+      this.makeTerrain(group, start, end, region)
+      this.makeRailway(group, start, end)
+      this.makeScenery(group, start, end, region)
+      makeMappedScenery(group, region, (s, x, z) => this.terrainAt(s, x, z),
+        (name, x, y, z, facing, width) => {
+          const label = new T.Group()
+          label.position.set(x, y, z)
+          label.rotation.y = facing
+          this.sign(label, name, 0, 0, 0, width, Math.max(1.45, width * 0.11), '#1f5061', '#fff4d3')
+          group.add(label)
+        }, s => this.route.point(this.corridor.position(this.route, s)))
+      this.makeStructures(group, start, end)
+      this.sampleCache = undefined
+      this.chunks.set(index, group)
+      this.scene.add(group)
+    }
+  }
+
+  private makeTerrain(group: T.Group, start: number, end: number, region: Region) {
+    const coords: number[] = [], colors: number[] = [], indices: number[] = []
+    const offsets = [-850,-620,-450,-360,-250,-180,-128,-96,-72,-54,-40,-30,-24,-18,-13,-9,-5,0,5,9,13,18,24,30,40,54,72,96,128,180,250,360,450,620,850]
+    for (let s = start, row = 0; s <= end; s += 7, row++) {
+      for (const [column, offset] of offsets.entries()) {
+        const point = this.track(s, offset, this.groundOffset(s, offset))
+        coords.push(point.x, point.y, point.z)
+        const variation = 0.5 + 0.5 * Math.sin(s * 1.89 + offset * 2.48 + Math.sin(s * 0.63 + offset))
+        const cover = this.corridor.cover(region, point.x, point.z)
+        if (cover === 'lake' && Math.abs(offset) > 11) coords[coords.length - 2] -= 0.95
+        const color = new T.Color().setHSL(0.225 + variation * 0.066, 0.42 + variation * 0.2, 0.16 + variation * 0.105)
+        if (cover === 'solid' || cover === 'lot' || cover === 'apron') color.setHSL(0.12, 0.08, 0.22 + variation * 0.07)
+        if (cover === 'lake') color.setHSL(0.45, 0.22, 0.21 + variation * 0.05)
+        if (cover === 'forest') color.multiplyScalar(0.8)
+        if (cover === 'field') color.setHSL(0.205 + variation * 0.04, 0.39, 0.19 + variation * 0.075)
+        if (Math.abs(offset) < 7) color.setHSL(0.135, 0.19, 0.17 + variation * 0.07)
+        if (this.route.structures.some(([from, to, kind]) => kind === 'tunnel' && s >= from && s < to)) color.setHSL(0.11, 0.11, 0.13 + variation * 0.03)
+        colors.push(color.r, color.g, color.b)
+        if (column > 0 && row > 0) {
+          const a = row * offsets.length + column
+          indices.push(a - offsets.length - 1, a - offsets.length, a - 1, a - offsets.length, a, a - 1)
+        }
+      }
+    }
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.Float32BufferAttribute(coords, 3))
+    geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    geometry.setIndex(indices)
+    geometry.computeVertexNormals()
+    group.add(new T.Mesh(geometry, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 })))
+  }
+
+  private makeRailway(group: T.Group, start: number, end: number) {
+    const rails: Placement[] = [], sleepers: Placement[] = [], ballast: Placement[] = []
+    const wires: Placement[] = [], posts: Placement[] = [], hangers: Placement[] = [], footings: Placement[] = []
+    const stones: Placement[] = [], markers: Placement[] = []
+    const random = randomGenerator(213 + start)
+    for (let s = start; s < end; s += 3) {
+      for (const offset of [0, 3.9]) {
+        ballast.push(segment(this.track(s, offset, -0.29), this.track(s + 3, offset, -0.29), 2.65, 0.35))
+        for (const gauge of [-0.755, 0.755]) {
+          rails.push(segment(this.track(s, offset + gauge, 0.055), this.track(s + 3, offset + gauge, 0.055), 0.069, 0.13))
+        }
+      }
+    }
+    for (let index = Math.ceil(start / 0.76); index * 0.76 < end; index++) {
+      const s = index * 0.76
+      const frame = this.frame(s)
+      const yaw = Math.atan2(-frame.nz, frame.nx)
+      for (const offset of [0, 3.9]) {
+        const point = this.track(s, offset, -0.066)
+        sleepers.push(placement(point.x, point.y, point.z, 2.16, 0.15, 0.25, yaw))
+        const stone = this.track(s + random() * 0.5, offset + (random() - 0.5) * 2.55, -0.11)
+        stones.push({ ...placement(stone.x, stone.y, stone.z, 0.09 + random() * 0.14, 0.06, 0.09 + random() * 0.15, random() * 6),
+          color: new T.Color().setHSL(.08, .15, .23 + random() * .24) })
+      }
+    }
+    for (let s = start; s < end; s += 39) {
+      const base = this.track(s, 6.6)
+      posts.push(placement(base.x, base.y + 3.35, base.z, 0.22, 7.45, 0.24))
+      footings.push(placement(base.x, base.y - 0.1, base.z, 0.68, 0.63, 0.62))
+      posts.push(segment(this.track(s, -1.22, 6.58), this.track(s, 6.6, 6.58), 0.145, 0.16))
+      posts.push(segment(this.track(s, 6.6, 6.06), this.track(s, 4.75, 6.58), 0.08, 0.08))
+      for (const offset of [0, 3.9]) {
+        for (let i = 0; i < 39; i += 6.5) {
+          const a = Math.sin(i / 39 * Math.PI) * 0.48
+          const b = Math.sin((i + 6.5) / 39 * Math.PI) * 0.48
+          wires.push(segment(this.track(s + i, offset, 5.73), this.track(s + i + 6.5, offset, 5.73), 0.022, 0.022))
+          wires.push(segment(this.track(s + i, offset, 6.51 - a), this.track(s + i + 6.5, offset, 6.51 - b), 0.018, 0.018))
+          hangers.push(segment(this.track(s + i, offset, 5.73), this.track(s + i, offset, 6.51 - a), 0.018, 0.018))
+        }
+      }
+    }
+    for (let s = Math.ceil(start / 64) * 64; s < end; s += 64) {
+      const point = this.track(s, 2.03)
+      markers.push(placement(point.x, point.y - 0.08, point.z, 0.2, 0.64, 0.19))
+    }
+    batch(group, box, material('#8e9996', 0.38), rails)
+    batch(group, box, material('#6f6b5f'), sleepers)
+    batch(group, box, material('#57554c'), ballast)
+    batch(group, foliage, material('#ffffff'), stones)
+    batch(group, box, material('#565e58'), posts)
+    batch(group, box, material('#878376'), footings)
+    batch(group, box, material('#343f37'), wires.concat(hangers))
+    batch(group, box, material('#bcb7a2'), markers)
+  }
+
+  private makeScenery(group: T.Group, start: number, end: number, region: Region) {
+    const random = randomGenerator(52 + start)
+    const trunks: Placement[] = [], crowns: Placement[] = [], palms: Placement[] = [], brush: Placement[] = []
+    const shades = ['#38572b', '#4c6830', '#657a34', '#788a3b', '#496e46', '#274f36'].map(color => new T.Color(color))
+    for (let s = start; s < end; s += 4.1) {
+      const land = this.route.landscape(s)
+      if (this.route.structures.some(([from, to, kind]) => kind === 'tunnel' && s >= from - 5 && s < to + 5)) continue
+      if ((land === 'city' && random() < 0.66) || (land === 'airport' && random() < 0.54)) continue
+      for (const side of [-1, 1]) {
+        const depth = 9 + random() * 62
+        const along = s + random() * 4
+        if (this.route.stations.some(station => Math.abs(along - station.position) < station.platformLength * 0.62 && depth < 19)) continue
+        const { x, y, z } = this.track(along, side * depth, this.groundOffset(along, side * depth))
+        if (this.corridor.occupied(region, x, z)) continue
+        const height = 3.6 + random() * 9.7
+        trunks.push(placement(x, y + height * 0.47, z, 0.77 + height * 0.049, height, 0.77 + height * 0.049))
+        const shade = shades[Math.floor(random() * shades.length)]
+        if (random() < 0.56) {
+          const rotation = random() * 6.28
+          for (let frond = 0; frond < 9; frond++) {
+            const scale = 0.7 + random() * 0.81
+            palms.push({ ...placement(x, y + height * 0.97, z, scale, scale, scale, rotation + frond * 0.698), color: shade })
+          }
+        } else {
+          for (let crown = 0; crown < 4; crown++) {
+            const size = 1.25 + height * 0.19 + random()
+            crowns.push({ ...placement(x + (random() - 0.5) * size * 1.8, y + height + (random() - 0.5) * size, z + (random() - 0.5) * size * 1.8, size, size * 0.68, size, random() * 6), color: shade })
+          }
+        }
+        const verge = side * (8 + random() * 12)
+        const shrub = this.track(along, verge, this.groundOffset(along, verge) + 0.31)
+        if (this.corridor.occupied(region, shrub.x, shrub.z)) continue
+        brush.push({ ...placement(shrub.x, shrub.y, shrub.z, 1.1 + random() * 1.25, 0.48 + random() * 0.77, 1.2, random() * 6), color: shade })
+      }
+    }
+    batch(group, trunk, material('#7f7254'), trunks)
+    batch(group, foliage, material('#ffffff'), crowns.concat(brush))
+    const palmMat = material('#ffffff')
+    palmMat.side = T.DoubleSide
+    batch(group, leaf, palmMat, palms)
+    for (const station of this.route.stations) {
+      if (station.position >= start && station.position < end) this.makeStation(group, station)
+    }
+    for (const { from: s, limit } of this.route.speedZones.slice(1)) {
+      if (s < start || s >= end) continue
+      const sign = new T.Group()
+      sign.position.copy(this.track(s, 2.5))
+      sign.rotation.y = this.signHeading(s)
+      addBox(sign, material('#7d8377'), 0, 0.98, 0, 0.08, 2, 0.08)
+      this.sign(sign, String(limit), 0, 2.1, 0, 0.8, 0.6, '#e9d399', '#1a2226')
+      group.add(sign)
+    }
+  }
+
+  private makeStructures(group: T.Group, start: number, end: number) {
+    const tunnelWalls: Placement[] = [], bridgeDeck: Placement[] = [], pillars: Placement[] = []
+    const tunnelLamps: Placement[] = [], walkways: Placement[] = [], seams: Placement[] = []
+    for (const [a, b, kind] of this.route.structures) {
+      if (b <= start || a >= end) continue
+      for (let s = Math.max(start, a); s < Math.min(end, b); s += 5) {
+        const next = Math.min(s + 5, end, b)
+        if (kind === 'tunnel') {
+          tunnelWalls.push(segment(this.track(s, 1.5, 7.44), this.track(next, 1.5, 7.44), 18.5, 0.64))
+          for (const x of [-7.45, 10.45]) {
+            tunnelWalls.push(segment(this.track(s, x, 3.21), this.track(next, x, 3.21), 0.53, 7.91))
+            walkways.push(segment(this.track(s, x * 0.91, -0.02), this.track(next, x * 0.91, -0.02), 0.99, 0.29))
+          }
+        } else {
+          bridgeDeck.push(segment(this.track(s, 1.95, -0.79), this.track(next, 1.95, -0.79), 10.5, 0.88))
+          for (const x of [-2.9, 6.8]) bridgeDeck.push(segment(this.track(s, x, 0.18), this.track(next, x, 0.18), 0.26, 0.64))
+        }
+      }
+      for (let s = Math.ceil(Math.max(start, a) / 26) * 26; s < Math.min(end, b); s += 26) {
+        const p = this.track(s, kind === 'tunnel' ? -5.8 : 1.95, kind === 'tunnel' ? 6.88 : -3.45)
+        const yaw = this.signHeading(s)
+        if (kind === 'tunnel') {
+          for (const x of [-5.8, 8.3]) {
+            const light = this.track(s, x, 6.88)
+            tunnelLamps.push(placement(light.x, light.y, light.z, 0.24, 0.13, 3.4, yaw))
+          }
+          for (const x of [-7.12, 10.12]) {
+            const seam = this.track(s, x, 3.35)
+            seams.push(placement(seam.x, seam.y, seam.z, 0.14, 6.8, 0.22, yaw))
+          }
+        } else if (s >= a + 5 && s <= b - 5) pillars.push(placement(p.x, p.y, p.z, 2.46, 5.5, 2, yaw))
+      }
+    }
+    if (tunnelWalls.length) {
+      batch(group, box, new T.MeshBasicMaterial({ color: '#384149' }), tunnelWalls)
+      batch(group, box, new T.MeshBasicMaterial({ color: '#524e49' }), walkways)
+      batch(group, box, new T.MeshBasicMaterial({ color: '#252e35' }), seams)
+      batch(group, box, new T.MeshBasicMaterial({ color: '#f1d3a8' }), tunnelLamps)
+    }
+    if (bridgeDeck.length) batch(group, box, material('#7e827e'), bridgeDeck.concat(pillars))
+  }
+
+  private sign(group: T.Object3D, label: string, x: number, y: number, z: number, w: number, h: number, background: string, foreground: string) {
+    const canvas = document.createElement('canvas')
+    canvas.width = 512
+    canvas.height = 128
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = background
+    ctx.fillRect(0, 0, 512, 128)
+    ctx.fillStyle = foreground
+    ctx.font = 'bold 76px Arial'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(label, 256, 69, 465)
+    const texture = new T.CanvasTexture(canvas)
+    texture.colorSpace = T.SRGBColorSpace
+    const sign = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: texture }))
+    sign.position.set(x, y, z)
+    group.add(sign)
+  }
+
+  private signHeading(s: number) {
+    const { nx, nz } = this.frame(s)
+    return Math.atan2(-nz, nx)
+  }
+
+  private makeStation(group: T.Group, station: Station) {
+    const { position: s, name, platformLength: length, id } = station
+    const terminal = id === 'sentral' || id === 'terminal1' || id === 'terminal2'
+    const platform = material(terminal ? '#a6a398' : '#8c9185')
+    const stationLights = new T.MeshBasicMaterial({ color: '#f2d9a2' })
+    const line = material('#e4af46')
+    const canopy = material(terminal ? '#354955' : id === 'bandar' ? '#5a7884' : id === 'putrajaya' ? '#808f8d' : '#567069')
+    const atAirport = id === 'terminal1' || id === 'terminal2'
+    const hallRoof = atAirport ? material('#9fa6a6') : null
+    const pillar = material('#c0c0a8')
+    for (let offset = -length / 2; offset < length / 2; offset += 5) {
+      const from = s + offset
+      const to = Math.min(s + length / 2, from + 5)
+      const parts: { geometry: Placement; mat: T.Material }[] = [
+        { geometry: segment(this.track(from, -5.05, 0.04), this.track(to, -5.05, 0.04), 6.15, 0.48), mat: platform },
+        { geometry: segment(this.track(from, -2.09, 0.294), this.track(to, -2.09, 0.294), 0.18, 0.026), mat: line },
+        { geometry: segment(this.track(from, -5.2, 4.4), this.track(to, -5.2, 4.4), 6.6, 0.29), mat: canopy },
+      ]
+      const insideTunnel = this.route.structures.some(([a, b, kind]) => kind === 'tunnel' && from >= a && from < b)
+      if (hallRoof && !insideTunnel && Math.abs(offset) < length * 0.41) {
+        parts.push({ geometry: segment(this.track(from, 1.1, 8.04), this.track(to, 1.1, 8.04), 18.9, 0.75), mat: hallRoof })
+        parts.push({ geometry: segment(this.track(from, 8.1, 3.22), this.track(to, 8.1, 3.22), 0.31, 7.48), mat: hallRoof })
+        parts.push({ geometry: segment(this.track(from, 2.8, 7.57), this.track(to, 2.8, 7.57), 0.28, 0.095), mat: stationLights })
+      }
+      for (const { geometry, mat } of parts) {
+        const mesh = addBox(group, mat, geometry.p.x, geometry.p.y, geometry.p.z, geometry.s.x, geometry.s.y, geometry.s.z)
+        mesh.quaternion.copy(geometry.q!)
+      }
+      if (Math.round((offset + length / 2) / 5) % 3 === 0) {
+        const p = this.track(from, -5.27, 2.29)
+        addBox(group, pillar, p.x, p.y, p.z, 0.34, 4.15, 0.37)
+        const lamp = this.track(from, -3.45, 4.19)
+        addBox(group, stationLights, lamp.x, lamp.y, lamp.z, 0.14, 0.1, 2.8).rotation.y = this.signHeading(from)
+        if (hallRoof && !insideTunnel && Math.abs(offset) < length * 0.41) {
+          const support = this.track(from, -7.45, 3.96)
+          addBox(group, pillar, support.x, support.y, support.z, 0.53, 7.35, 0.55)
+        }
+      }
+    }
+    for (const offset of [-length * 0.35, 21]) {
+      const label = new T.Group()
+      label.position.copy(this.track(s + offset, -4.5, 3.12))
+      this.sign(label, name, 0, 0, 0, 3.6, 0.9, '#155851', '#fff4ce')
+      label.rotation.y = this.signHeading(s + offset)
+      group.add(label)
+    }
+    if (s > 0) {
+      const stop = new T.Group()
+      stop.position.copy(this.track(s, -1.62))
+      stop.rotation.y = this.signHeading(s)
+      addBox(stop, pillar, 0, 0.9, 0, 0.09, 1.8, 0.09)
+      this.sign(stop, 'STOP', 0, 1.8, 0, 1.04, 0.5, '#8a3e2d', '#fff4da')
+      group.add(stop)
+    }
+  }
+
+  private makeCab() {
+    const trim = material('#172329')
+    const padded = material('#263539')
+    const dark = material('#0f191e')
+    const steel = material('#52605d', 0.58)
+    const console = addBox(this.cab, padded, 0, -0.83, -1.38, 4.2, 0.42, 1.45)
+    console.rotation.x = -0.11
+    addBox(this.cab, trim, 0, -0.54, -2.04, 4.6, 0.18, 0.14)
+    addBox(this.cab, dark, 0, -0.64, -1.93, 4.4, 0.07, 0.23)
+    addBox(this.cab, trim, 0, 1.05, -2.05, 5, 0.37, 0.26)
+    for (const side of [-1, 1]) {
+      const pillar = addBox(this.cab, trim, side * 1.74, 0.19, -1.98, 0.18, 1.7, 0.27)
+      pillar.rotation.z = side * 0.085
+      addBox(this.cab, dark, side * 1.94, -0.3, -1.44, 0.22, 0.22, 1.15)
+      addBox(this.cab, steel, side * 0.84, -0.595, -1.31, 0.46, 0.035, 0.19)
+      for (let i = 0; i < 6; i++) addBox(this.cab, dark, side * 0.84 + (i - 2.5) * 0.057, -0.572, -1.31, 0.025, 0.016, 0.145)
+    }
+    const screen = addBox(this.cab, material('#12292b'), -0.43, -0.582, -1.43, 0.37, 0.06, 0.31)
+    screen.rotation.x = 0.16
+    for (let i = 0; i < 5; i++) {
+      addBox(this.cab, new T.MeshBasicMaterial({ color: i < 3 ? '#589b83' : '#a57d42' }), -0.53 + i * 0.052, -0.538, -1.49, 0.025, 0.006, 0.023)
+    }
+    addBox(this.cab, dark, 0.74, -0.63, -1.03, 0.26, 0.09, 0.33)
+    addBox(this.cab, steel, 0.74, -0.5, -1.04, 0.052, 0.2, 0.06)
+    addBox(this.cab, material('#926a3a'), 0.74, -0.39, -1.04, 0.18, 0.07, 0.095)
+    const wiperMat = new T.MeshBasicMaterial({ color: '#1c2729' })
+    const wiper = addBox(this.cab, wiperMat, 0.56, -0.44, -2.02, 0.025, 0.69, 0.027)
+    wiper.rotation.z = -1.28
+    const blade = addBox(this.cab, wiperMat, 0.88, -0.32, -2.04, 0.023, 0.55, 0.021)
+    blade.rotation.z = -1.39
+  }
+
+  private resize() {
+    const { clientWidth: width, clientHeight: height } = this.host
+    if (!width || !height) return
+    this.camera.aspect = width / height
+    const horizontalFov = 2 * Math.atan((this.mode === 'overview' ? 1.43 : 1.8) / 2.02)
+    this.camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(horizontalFov / 2) / this.camera.aspect))
+    this.camera.updateProjectionMatrix()
+    this.renderer.setSize(width, height, false)
+  }
+
+  toggleView() {
+    this.mode = this.mode === 'cab' ? 'window' : this.mode === 'window' ? 'overview' : 'cab'
+    this.cab.visible = this.mode === 'cab'
+    this.resize()
+    return this.mode
+  }
+
+  get inspectionName() { return this.lastInspection }
+
+  private drawOverview(position: number) {
+    const focus = this.corridor.inspection(this.route, position)
+    this.lastInspection = focus?.[3] ?? null
+    if (focus) {
+      const [reference, , style, , , , x, z] = focus
+      const anchor = this.corridor.position(this.route, reference)
+      const rail = this.track(anchor, 0)
+      const ahead = this.track(anchor + 24)
+      const dx = x - rail.x, dz = z - rail.z
+      const span = Math.hypot(dx, dz)
+      const side = this.frame(anchor).nx * dx + this.frame(anchor).nz * dz > 0 ? 1 : -1
+      const large = ['sentral', 'tbs', 't1', 'gateway', 'depot'].includes(style)
+      const airport = style === 't1' || style === 'gateway'
+      this.rig.position.copy(this.track(anchor - (airport ? 240 : large ? 180 : 110), -side * (airport ? 160 : large ? 122 : 82), airport ? 181 : large ? 145 : 97))
+      this.aim.set(x + (ahead.x - rail.x) * 0.65, this.terrainAt(reference, x, z).ground + (large ? 9 : 4), z + (ahead.z - rail.z) * 0.65)
+      if (span > 180) this.rig.position.y += 24
+    } else {
+      this.rig.position.copy(this.track(position - 44, -46, 35))
+      this.aim.copy(this.track(position + 58, 0, 2))
+    }
+    this.camera.rotation.x = 0
+    this.rig.lookAt(this.aim.multiplyScalar(-1).addScaledVector(this.rig.position, 2))
+  }
+
+  draw(state: Snapshot) {
+    const { position, speed } = state
+    this.updateChunks(position)
+    if (this.mode === 'overview') this.drawOverview(position)
+    else {
+      this.lastInspection = null
+      const bump = Math.sin(position * 0.67) * Math.min(speed / 27, 1) * 0.014
+      this.rig.position.copy(this.track(position, 0.09, (this.mode === 'cab' ? 3.18 : 2.78) + bump))
+      this.camera.rotation.x = -0.027
+      this.rig.rotation.set(0, this.signHeading(position), Math.sin(position * 0.054) * Math.min(speed / 30, 1) * 0.003)
+    }
+    this.sky.position.copy(this.rig.position)
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  dispose() {
+    this.observer.disconnect()
+    this.disposeMeshes(this.scene)
+    this.renderer.dispose()
+    this.renderer.domElement.remove()
+  }
+
+  private disposeMeshes(root: T.Object3D) {
+    const geometries = new Set<T.BufferGeometry>()
+    const materials = new Set<T.Material>()
+    root.traverse(object => {
+      if (!(object instanceof T.Mesh)) return
+      geometries.add(object.geometry)
+      for (const mat of Array.isArray(object.material) ? object.material : [object.material]) materials.add(mat)
+      if (object instanceof T.InstancedMesh) object.dispose()
+    })
+    for (const geometry of geometries) {
+      if (geometry !== box && geometry !== trunk && geometry !== foliage && geometry !== leaf) geometry.dispose()
+    }
+    for (const mat of materials) {
+      if (mat instanceof T.MeshBasicMaterial) mat.map?.dispose()
+      mat.dispose()
+    }
+  }
+}

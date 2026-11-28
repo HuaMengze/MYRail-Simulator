@@ -1,0 +1,80 @@
+# MYRail Simulator · KLIA Transit 全线版
+
+在浏览器中驾驶马来西亚机场铁路 ERL 7。支持 KL Sentral 至 KLIA T2 全线双向运行、从沿线车站发车练习、马来语和英语车内广播，以及简体中文、繁體中文、English 和 Bahasa Melayu 界面。沿线场景由真实建筑轮廓、道路和开源地形高程驱动。
+
+## 启动
+
+使用 Node.js 20.19+（20.x）或 22.12+。在解压后含有 `package.json` 的目录运行：
+
+```bash
+npm install
+npm run dev
+```
+
+打开终端显示的地址，通常是 `http://localhost:5173/`。使用 pnpm 时可运行 `pnpm install` 和 `pnpm dev`。浏览器需要 WebGL 2。
+
+```bash
+npm test
+npm run build
+npm run preview
+```
+
+交付包包含预构建的 `dist/`。它可以部署到静态文件服务器，也可以用 `python -m http.server 8080 --bind 127.0.0.1 --directory dist` 在本机运行。地图几何、地形高程和报站音频随项目提供，游戏运行无需后端、地图服务或在线语音 API。
+
+## 站序与里程
+
+| 机场方向站序 | 距上一站 | 累计 |
+| --- | ---: | ---: |
+| KL Sentral | — | 0.00 km |
+| Bandar Tasik Selatan | 9.14 km | 9.14 km |
+| Putrajaya & Cyberjaya | 22.48 km | 31.62 km |
+| Salak Tinggi | 15.18 km | 46.80 km |
+| KLIA T1 | 9.52 km | 56.31 km |
+| KLIA T2 | 2.44 km | 58.75 km |
+
+站名和顺序经运营方线路表核对。模拟里程按 OpenStreetMap 两个方向的铁路轨迹，在各方向标注的停车点之间累计测得，未做游戏尺度压缩。返程使用其独立轨迹，约 58.74 km。表中各项分别舍入。运营方公布 KL Sentral 至 KLIA T1 的名义距离为 57 km，马来西亚国会报告所列 T1 至 T2 延伸工程长度为 2.2 km。地图停车点测距、官方公布的整段距离和延伸工程长度使用不同的测量口径。 [运营方站序](https://www.kliaekspres.com/products-fares/klia-transit/) · [运营方里程](https://www.kliaekspres.com/about-us/) · [国会延伸工程资料](https://www.parlimen.gov.my/pac/review/docs-80-78.pdf)
+
+铁路轨迹关系为机场方向 `8119876` 和市区方向 `2082100`，由 Geofabrik 地区数据提取。以 KL Sentral 附近为原点，把经纬度投影到局部东、南坐标（米），沿轨道节点累计长度，再以首站停车点将里程归零。轨迹、停车点和部分隧道及桥梁标注属于 © OpenStreetMap contributors，使用 ODbL 1.0。站台细节、建筑立面与屋顶、轨道工程高程、车厢、限速区间及大部分站停时间为模拟设定。KLIA T1 的 2 分钟停站参考运营方时刻表。 [OpenStreetMap 版权与数据许可](https://www.openstreetmap.org/copyright) · [机场方向轨迹](https://www.openstreetmap.org/relation/8119876) · [市区方向轨迹](https://www.openstreetmap.org/relation/2082100) · [Geofabrik 数据包](https://download.geofabrik.de/asia/malaysia-singapore-brunei.html) · [官方时刻表及 T1 停站说明](https://kliaekspres.com/media/rojb45mf/kt-train-schedule_effective-21-mar-2026.pdf)
+
+## 沿线地标与路况
+
+| 区段 | 3D 场景中的地标 |
+| --- | --- |
+| KL Sentral | Stesen Sentral 站房、NU Sentral、邻近城市建筑及车站下方的 ERL 区段。 [KL Sentral 开发方资料](https://www.klsentral.com.my/overview.aspx) |
+| Bandar Tasik Selatan | Terminal Bersepadu Selatan 长途巴士总站、步行天桥、ERL／KTM／LRT 站区。 [ERL 换乘图](https://www.kliaekspres.com/media/uznlush5/erl_kv-integrated-transit-map_updated-0726.pdf) · [Railway Assets Corporation 站区资料](https://rac.gov.my/sites/default/files/2025-12/12.%20PRESS%20STATEMENT%20RAC-%20LACK%20OF%20BASIC%20FACILITIES%20%28THE%20STAR%29.pdf) |
+| Putrajaya & Cyberjaya | ERL 站旁的 Putrajaya Sentral 巴士总站、MRT 站及高架、停车楼。 [MRT Corp](https://www.mymrt.com.my/projects/putrajaya-line/stations/putrajaya-sentral/) · [布城规划文件](https://www.ppj.gov.my/storage/penerbitan/498/498.pdf) |
+| Salak Tinggi | ERL 车站、Park & Ride 多层停车场，以及北侧的 Air-Rail Complex 车厂。 [ERL 停车资料](https://www.kliaekspres.com/help-centre/) · [ERL 维护中心资料](https://www.kliaekspres.com/careers/technicians/) |
+| KLIA T1 | 主航站楼与模块化树形屋顶、天窗、铁路站区、机场道路及可见的部分跑道和停机坪。 [航站楼建筑设计方](https://www.ajm.com.my/projects/airport/klia.html) · [建筑评审资料](https://s3.us-east-1.amazonaws.com/media.archnet.org/system/publications/contents/1566/original/FLS1809.pdf) |
+| KLIA T2 | 主航站楼、gateway@klia2、交通换乘区、停车楼和部分机坪。 [WCT 项目资料](https://www.wct.com.my/our_businesses/engineering_and_construction/buildings/details.aspx?p=2&pj=56) · [Gateway 官方楼层及交通资料](https://gatewayklia2.com.my/directory/floors.aspx?c=5&f=2) |
+
+场景数据包包含 4,308 个地图建筑轮廓与 4,356 段道路、支线铁路、天桥、河道及机场线形要素。道路、桥面和跑道依地图走向布设。河湖、用地及周围地形也取自地图和高程资料，网格以约 70 米间距重采样，轨旁保留独立的行车空间。未标注的建筑高度和桥梁净空采用估算，巴士和飞机为静态场景道具。 [OpenStreetMap 数据与许可](https://www.openstreetmap.org/copyright) · [Mapzen/AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
+
+## 驾驶与报站
+
+| 按键 | 操作 |
+| --- | --- |
+| W / ↑ | 提升牵引档位（P1–P4），同时缓解常用制动 |
+| S / ↓ | 降低牵引档位，归零后惰行 |
+| Q | 提升常用制动档位（B1–B5），同时切除牵引 |
+| E | 降低常用制动档位 |
+| D | 开关客室车门 |
+| 空格 | 施加紧急制动。停稳后再次按下，恢复到 B5 |
+| V | 在驾驶室、前窗和沿线俯瞰间循环切换 |
+
+在页面上方设置运行方向，或在线路进度栏选择发车站。要快速查看一处地标，选相邻车站发车并从驾驶室按两次 V。查看 KLIA T2 时可先切换到市区方向。每站在 STOP 停车标前后 12 米内停稳，保持至少一档制动后开门。中途站等待乘降倒计时结束再关门。逐站记录停车精度、限速遵守和平稳制动分，终点显示各站结果及平均分。
+
+开启右上角声音按钮即可听到“马来语在前、英语在后”的车内广播。欢迎、下一站、进站换乘提示、停稳开门和终点广播与驾驶事件联动，字幕可在静音时显示。下一站卡片提供重播。广播稿参考公开实录列出的报站场景与运营方换乘资料，文字为游戏改写，语音使用 eSpeak NG 离线合成。 [KLIA Transit 车内报站实录索引](https://www.youtube.com/watch?v=U_O6CHkDhh4) · [ERL 换乘图](https://www.kliaekspres.com/media/uznlush5/erl_kv-integrated-transit-map_updated-0726.pdf) · [MRT Corp Putrajaya Sentral 换乘信息](https://www.mymrt.com.my/ms/awam/laluan-putrajaya/stesen/putrajaya-sentral/) · [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
+
+## 实现与验证
+
+| 模块 | 内容 |
+| --- | --- |
+| `src/track-data.ts`、`src/route.ts` | 双向轨迹、站点、停站时间、模拟限速和区段类型 |
+| `src/physics.ts` | 120 Hz 固定步长牵引、惰行、制动、车门联锁和逐站评分 |
+| `src/rendering.ts` | 沿轨迹分块加载双线、接触网、站台、隧道、高架与三种驾驶视角 |
+| `src/corridor.ts`、`src/corridor-mesh.ts`、`public/geography/` | 本地高程、建筑轮廓、道路和桥梁数据，以及分块生成的地标几何 |
+| `src/announcements.ts`、`src/audio.ts`、`public/pa/` | 双语文案、报站触发、音频播放和随包音频 |
+| `src/ui.tsx`、`src/styles.css`、`src/i18n.ts` | 驾驶控制、地理线路图、字幕和四语界面 |
+
+生产构建和类型检查已通过。浏览器验证了双向换线、选择发车站、3D 场景和发车时的双语广播。自动测试完成两个方向各五次站停，检查停站倒计时、车门联锁、报站音频文件、逐站评分和冲站失败。在本次测试驾驶策略下，两个方向均约 36 分钟。场景测试在两个方向逐块生成地图几何，验证地标、道路、高架、跑道等要素以及坐标有效性。
+

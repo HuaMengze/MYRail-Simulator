@@ -1,0 +1,105 @@
+export type StationId = 'sentral' | 'bandar' | 'putrajaya' | 'salak' | 'terminal1' | 'terminal2'
+export type AnnouncementKind = 'welcome' | 'next' | 'approach' | 'arrival' | 'terminal'
+export interface Announcement {
+  id: string
+  ms: string
+  en: string
+  duration: number
+}
+
+const names: Record<StationId, [string, string]> = {
+  sentral: ['KL Sentral', 'KL Sentral'],
+  bandar: ['Bandar Tasik Selatan', 'Bandar Tasik Selatan'],
+  putrajaya: ['Putrajaya dan Cyberjaya', 'Putrajaya and Cyberjaya'],
+  salak: ['Salak Tinggi', 'Salak Tinggi'],
+  terminal1: ['KLIA Terminal Satu', 'KLIA Terminal One'],
+  terminal2: ['KLIA Terminal Dua', 'KLIA Terminal Two'],
+}
+
+const transfers: Partial<Record<StationId, [string, string]>> = {
+  bandar: ['Pertukaran ke KTM Komuter, LRT dan Terminal Bersepadu Selatan.', 'Change here for KTM Komuter, the LRT and Terminal Bersepadu Selatan.'],
+  putrajaya: ['Pertukaran ke MRT Laluan Putrajaya.', 'Change here for the MRT Putrajaya Line.'],
+  terminal1: ['Sila pastikan terminal yang tertera pada tiket penerbangan anda.', 'Please check the terminal shown on your flight ticket.'],
+}
+
+export function announcement(kind: AnnouncementKind, station: StationId): Announcement {
+  const [ms, en] = names[station]
+  let phrases: [string, string]
+  switch (kind) {
+    case 'welcome':
+      phrases = [
+        'Selamat datang ke KLIA Transit. Tren ini menuju ke ' + ms + '.',
+        'Welcome aboard KLIA Transit. This train is bound for ' + en + '.',
+      ]
+      break
+    case 'next':
+      phrases = ['Stesen seterusnya, ' + ms + '.', 'Next station, ' + en + '.']
+      break
+    case 'approach': {
+      const connection = transfers[station]
+      phrases = ['Kita akan tiba di ' + ms + '.', 'We are approaching ' + en + '.']
+      if (connection) phrases = [phrases[0] + ' ' + connection[0], phrases[1] + ' ' + connection[1]]
+      break
+    }
+    case 'arrival':
+      phrases = [
+        'Kita telah tiba di ' + ms + '. Sila berhati-hati ketika melangkah keluar.',
+        'We have arrived at ' + en + '. Please mind the gap as you leave the train.',
+      ]
+      break
+    case 'terminal':
+      phrases = [
+        ms + ', stesen terakhir. Sila bawa semua barang anda. Terima kasih kerana menaiki KLIA Transit.',
+        en + ', the final stop. Please take all your belongings. Thank you for travelling with KLIA Transit.',
+      ]
+  }
+  return { id: kind + '-' + station, ms: phrases[0], en: phrases[1],
+    duration: Math.max(6500, 2600 + (phrases[0].length + phrases[1].length) * 83) }
+}
+
+export interface AnnouncementState {
+  position: number
+  speed: number
+  remaining: number
+  stationIndex: number
+  doors: boolean
+  phase: string
+}
+
+export class AnnouncementCues {
+  private index = -1
+  private nextPlayed = false
+  private approachPlayed = false
+  private doorPlayed = false
+  private started = false
+
+  constructor(private stations: readonly { id: StationId; position: number }[]) {}
+
+  cue(state: AnnouncementState): Announcement | undefined {
+    const station = this.stations[state.stationIndex]
+    if (this.index !== state.stationIndex) {
+      this.index = state.stationIndex
+      this.nextPlayed = false
+      this.approachPlayed = false
+      this.doorPlayed = false
+    }
+    if (state.doors && !this.doorPlayed) {
+      this.doorPlayed = true
+      return announcement(state.phase === 'complete' ? 'terminal' : 'arrival', station.id)
+    }
+    if (state.phase === 'overrun' || state.phase === 'complete' || state.doors) return
+    if (state.speed > 0.5 && !this.started) {
+      this.started = true
+      return announcement('welcome', this.stations.at(-1)!.id)
+    }
+    if (!this.started) return
+    if (!this.nextPlayed && state.position - this.stations[this.index - 1].position > 110) {
+      this.nextPlayed = true
+      return announcement('next', station.id)
+    }
+    if (!this.approachPlayed && this.nextPlayed && state.remaining <= 900 && state.remaining >= 0) {
+      this.approachPlayed = true
+      return announcement('approach', station.id)
+    }
+  }
+}

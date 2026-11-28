@@ -3,14 +3,16 @@ import { readFileSync, statSync } from 'node:fs'
 import { Group } from 'three'
 import { createServer } from 'vite'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel
 try {
-  const [physics, announcements, railway, geography, scenery] = await Promise.all([
+  const [physics, announcements, railway, geography, scenery, traffic, trainModel] = await Promise.all([
     vite.ssrLoadModule('/src/physics.ts'),
     vite.ssrLoadModule('/src/announcements.ts'),
     vite.ssrLoadModule('/src/route.ts'),
     vite.ssrLoadModule('/src/corridor.ts'),
     vite.ssrLoadModule('/src/corridor-mesh.ts'),
+    vite.ssrLoadModule('/src/traffic.ts'),
+    vite.ssrLoadModule('/src/emu-model.ts'),
   ])
   TrainSimulation = physics.TrainSimulation
   AnnouncementCues = announcements.AnnouncementCues
@@ -19,6 +21,8 @@ try {
   stopTolerance = railway.stopTolerance
   Corridor = geography.Corridor
   makeMappedScenery = scenery.makeMappedScenery
+  ;({ RailTraffic, trainLength, sidingOffsetAt } = traffic)
+  EmuModel = trainModel.EmuModel
 } finally {
   await vite.close()
 }
@@ -150,7 +154,7 @@ assert(drive.state.speed < duplicate.state.speed)
 assert.throws(() => new TrainSimulation(serviceRoutes.express.airport, 1), RangeError)
 console.log('Fixed timestep, service braking slew and express starting station checks passed.')
 
-const signalRun = new TrainSimulation(routes.airport)
+const signalRun = new TrainSimulation(routes.airport, 0, undefined, false)
 const departure = signalRun.state.signals.next
 assert(departure && signalRun.state.signals.aspect === 'danger')
 assert(signalRun.state.permitted < signalRun.state.limit)
@@ -167,7 +171,7 @@ assert.equal(signalRun.state.signals.aspect, 'clear')
 assert.equal(signalRun.apply('acknowledge'), 'protectionReset')
 assert.equal(signalRun.state.protection, 'normal')
 
-const redPass = new TrainSimulation(routes.airport)
+const redPass = new TrainSimulation(routes.airport, 0, undefined, false)
 for (let i = 0; i < 650; i++) redPass.advance(step)
 assert.equal(redPass.state.signals.aspect, 'clear')
 setControl(redPass, 4, 0)
@@ -180,7 +184,7 @@ assert.equal(redPass.state.phase, 'overrun')
 assert.equal(redPass.state.speed, 0)
 assert.equal(redPass.state.emergency, true)
 
-const caution = new TrainSimulation(routes.airport)
+const caution = new TrainSimulation(routes.airport, 0, undefined, false)
 for (let i = 0; i < 650; i++) caution.advance(step)
 const following = routes.airport.signals[departure.id + 1]
 caution.signalling.setBlockOccupied(following.id, true)
@@ -188,6 +192,61 @@ assert.equal(caution.state.signals.aspect, 'caution')
 caution.signalling.setBlockOccupied(following.id, false)
 assert.equal(caution.state.signals.aspect, 'clear')
 console.log('Departure release, caution, occupied block hold, protection reset and red-signal overrun passed.')
+
+let workings = 0
+for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
+  for (const origin of route.calls.slice(0, -1)) {
+    const station = route.stations[origin].position
+    const flow = new RailTraffic(route, station)
+    const first = flow.snapshot(station)
+    assert(first.siding, 'Expected an available siding after ' + route.stations[origin].id)
+    assert(first.occupyingAhead)
+    assert.equal(first.trains.length, 2)
+    const exit = first.siding.clearance
+    const boundary = route.signals.findLast(signal => signal.position < first.siding.from)
+    assert(boundary)
+    let sawReservation = false, sawRearFouling = false
+    let incoming = false, finished = false
+    for (let step = 0; step < 47000; step++) {
+      flow.step(1 / 30)
+      const state = flow.snapshot(station)
+      const ahead = state.trains.find(train => train.id === 'preceding')
+      const opposing = state.trains.find(train => train.id === 'opposing')
+      if (opposing.front < station) incoming = true
+      if (state.turnout === 'diverging') {
+        sawReservation = true
+        assert(state.blocked.includes(boundary.id))
+      }
+      if (ahead.front > exit && ahead.front - trainLength < exit) {
+        sawRearFouling = true
+        assert(state.blocked.length > 0)
+        assert.equal(state.turnout, 'diverging')
+      }
+      if (ahead.front - trainLength >= exit && ahead.speed === 0) {
+        assert.equal(state.blocked.length, 0)
+        assert.equal(state.turnout, 'main')
+        assert(ahead.front < first.siding.end)
+        assert(sidingOffsetAt(first.siding, ahead.front - trainLength) < -5.0)
+        finished = true
+        break
+      }
+    }
+    assert(sawReservation && sawRearFouling && incoming && finished, JSON.stringify({ route: route.id, direction: route.direction, origin, sawReservation, sawRearFouling, incoming, finished }))
+    workings++
+  }
+}
+for (const service of ['transit', 'express']) {
+  const model = new EmuModel(service)
+  assert.equal(model.cars.length, 4)
+  model.root.traverse(mesh => {
+    if (!mesh.isMesh) return
+    assert(mesh.geometry.getAttribute('position').array.every(Number.isFinite))
+    mesh.geometry.dispose()
+    mesh.material.dispose()
+  })
+}
+console.log('AI departure, four-car geometry, turnout lock and rear-clearance checks passed:', workings)
+
 
 
 

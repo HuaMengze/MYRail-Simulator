@@ -32,6 +32,7 @@ export function aspectAt(signals: readonly Signal[], index: number, restrictive:
 
 export class BlockSignalling {
   private occupied = new Set<number>()
+  private trafficBlocks: readonly number[] = []
   private departure?: { signal: number; releaseAt: number }
 
   constructor(private signals: readonly Signal[]) {}
@@ -47,17 +48,19 @@ export class BlockSignalling {
     else this.occupied.delete(signal)
   }
 
+  setTrafficBlocks(blocks: readonly number[]) { this.trafficBlocks = blocks }
+
   read(position: number, clock: number): SignalStatus {
     const held = this.departure && clock < this.departure.releaseAt ? this.departure : undefined
-    const restrictive = [...this.occupied]
-    if (held && !this.occupied.has(held.signal)) restrictive.push(held.signal)
+    const restrictive = [...this.trafficBlocks, ...Array.from(this.occupied).filter(id => !this.trafficBlocks.includes(id))]
+    if (held && !restrictive.includes(held.signal)) restrictive.push(held.signal)
     const index = this.signals.findIndex(signal => signal.position >= position)
     const next = this.signals[index] ?? null
     return {
       next, restrictive,
       aspect: next ? aspectAt(this.signals, next.id, restrictive) : null,
       distance: next ? next.position - position : 0,
-      releaseIn: next && held?.signal === next.id && !this.occupied.has(next.id) ? held.releaseAt - clock : null,
+      releaseIn: next && held?.signal === next.id && !this.occupied.has(next.id) && !this.trafficBlocks.includes(next.id) ? held.releaseAt - clock : null,
     }
   }
 

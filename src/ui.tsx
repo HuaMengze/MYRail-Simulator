@@ -172,6 +172,7 @@ export function App() {
     let lastPublished = cached
     let needsFrame = true
     let signalFrame = ''
+    let animateDoorsUntil = 0
     const invalidate = () => { needsFrame = true }
     const resizeObserver = new ResizeObserver(invalidate)
     resizeObserver.observe(hostRef.current)
@@ -213,16 +214,19 @@ export function App() {
         if (cached.position !== lastPublished.position || cached.speed !== lastPublished.speed ||
           cached.elapsed !== lastPublished.elapsed || cached.phase !== lastPublished.phase ||
           cached.signals.aspect !== lastPublished.signals.aspect || cached.protection !== lastPublished.protection ||
+          cached.traffic?.occupyingAhead !== lastPublished.traffic?.occupyingAhead ||
           Math.ceil(cached.signals.releaseIn ?? 0) !== Math.ceil(lastPublished.signals.releaseIn ?? 0)) setState(cached)
         if (cached.protection !== 'normal' && cached.protection !== lastPublished.protection) sound?.protectionAlarm(cached.protection === 'intervening')
         const signalKey = cached.signals.restrictive.join(',')
         if (signalKey !== signalFrame) { needsFrame = true; signalFrame = signalKey }
+        if (cached.doors !== lastPublished.doors) animateDoorsUntil = now + 1020
         lastPublished = cached
         const cue = cuesRef.current.cue(cached)
         if (cue) present(cue)
         lastPublish = now
       }
-      if (needsFrame || cached.speed > 0 || position !== cached.position) {
+      const movingTraffic = cached.traffic?.trains.some(train => train.speed > 0 && Math.abs(train.front - cached.position) < 1530)
+      if (needsFrame || cached.speed > 0 || position !== cached.position || movingTraffic || now < animateDoorsUntil) {
         const current = publish ? cached : simRef.current.state
         position = current.position
         viewRef.current?.draw(current)
@@ -394,6 +398,7 @@ export function App() {
           <section className={'signal-panel ' + (state.signals.aspect ?? '')}>
             <div className="signal-row"><span className="signal-indicator" aria-hidden="true" /><div><span>{signal.next}</span><strong data-testid="signal-aspect">{state.signals.aspect ? signal[state.signals.aspect] : '—'}</strong></div>
               {state.signals.next && <strong>{formatDistance(state.signals.distance, locale)}</strong>}</div>
+            {state.traffic?.occupyingAhead && <div className="signal-speed traffic-indication">{signal.occupied}</div>}
             {state.signals.releaseIn !== null && <div className="signal-speed"><span>{signal.dispatch}</span><strong>{Math.ceil(state.signals.releaseIn)} s</strong></div>}
             <div className="signal-speed"><span>{signal.supervised}</span><strong>{Math.floor(state.permitted)} km/h</strong></div>
             {state.protection === 'warning' && <div className="protection-warning" role="status">{signal.warning}</div>}

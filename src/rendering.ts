@@ -3,10 +3,13 @@ import type { Route, Station } from './route'
 import type { Snapshot } from './physics'
 import { aspectAt } from './signalling'
 import type { SignalAspect } from './signalling'
+import { EmuModel } from './emu-model'
+import { carLength, carPitch, oppositeTrack, sidingOffsetAt } from './traffic'
+import type { Siding, TrafficTrain } from './traffic'
 import type { Corridor, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
 
-export type CameraMode = 'cab' | 'window' | 'overview'
+export type CameraMode = 'cab' | 'window' | 'overview' | 'chase'
 
 const dummy = new T.Object3D()
 const up = new T.Vector3(0, 1, 0)
@@ -81,6 +84,12 @@ export class RailwayView {
   private mode: CameraMode = 'cab'
   private aim = new T.Vector3()
   private lastInspection: string | null = null
+  private siding: Siding | null = null
+  private switchBlades: T.Group | null = null
+  private fleet: Record<TrafficTrain['id'], EmuModel>
+  private playerTrain: EmuModel
+  private doorAmount = 0
+  private lastDraw = 0
 
   constructor(private host: HTMLElement, private route: Route, private corridor: Corridor) {
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
@@ -95,7 +104,9 @@ export class RailwayView {
     sun.position.set(-40, 45, -85)
     this.scene.add(sun)
     this.sky = this.makeSky()
-    this.scene.add(this.sky, this.rig)
+    this.fleet = { preceding: new EmuModel(route.serviceId), opposing: new EmuModel(route.serviceId === 'transit' ? 'express' : 'transit') }
+    this.playerTrain = new EmuModel(route.serviceId)
+    this.scene.add(this.sky, this.rig, this.fleet.preceding.root, this.fleet.opposing.root, this.playerTrain.root)
     this.rig.add(this.camera, this.cab)
     this.camera.rotation.x = -0.027
     this.makeCab()
@@ -186,6 +197,7 @@ export class RailwayView {
     this.lastChunk = current
     for (const [index, group] of this.chunks) {
       if (index >= current - 1 && index <= current + 2) continue
+      if (this.switchBlades?.parent === group) this.switchBlades = null
       this.scene.remove(group)
       this.disposeMeshes(group)
       this.chunks.delete(index)
@@ -211,9 +223,47 @@ export class RailwayView {
         }, s => this.route.point(this.corridor.position(this.route, s)))
       this.makeStructures(group, start, end)
       this.makeSignals(group, index, start, end)
+      this.makeSiding(group, start, end)
       this.sampleCache = undefined
       this.chunks.set(index, group)
       this.scene.add(group)
+    }
+  }
+
+  private makeSiding(group: T.Group, start: number, end: number) {
+    const siding = this.siding
+    if (!siding || siding.end < start || siding.from >= end) return
+    const rails: Placement[] = [], ties: Placement[] = [], contact: Placement[] = []
+    const offset = (s: number) => sidingOffsetAt(siding, s)
+    const first = Math.max(0, Math.ceil((start - siding.from) / 2.7))
+    for (let s = siding.from + first * 2.7; s < Math.min(end, siding.end); s += 2.7) {
+      const next = Math.min(s + 2.7, siding.end)
+      for (const g of [-0.75, 0.75]) rails.push(segment(this.track(s, offset(s) + g, 0.055), this.track(next, offset(next) + g, 0.055), 0.069, 0.13))
+      if (s >= siding.from + 74) contact.push(segment(this.track(s, offset(s), 5.73), this.track(next, offset(next), 5.73), 0.021, 0.021))
+    }
+    const firstTie = Math.max(0, Math.ceil((start - siding.from) / 0.76))
+    for (let s = siding.from + firstTie * 0.76; s < Math.min(end, siding.end); s += 0.76) {
+      const p = this.track(s, offset(s), -0.066)
+      ties.push(placement(p.x, p.y, p.z, 2.15, 0.15, 0.25, this.signHeading(s)))
+    }
+    batch(group, box, material('#8e9996', 0.38), rails)
+    batch(group, box, material('#777367'), ties)
+    batch(group, box, material('#404b41'), contact)
+    if (siding.from >= start && siding.from < end) {
+      const bladeOrigin = new T.Group()
+      const s = siding.from + 2.8
+      bladeOrigin.position.copy(this.track(s, -0.04, 0.125))
+      bladeOrigin.rotation.y = this.signHeading(s)
+      const blade = material('#bac6bf', 0.39)
+      for (const gauge of [-0.61, 0.61]) addBox(bladeOrigin, blade, gauge, 0, -1.95, 0.067, 0.072, 5.8)
+      const actuator = this.track(s, -1.65, 0.18)
+      addBox(group, material('#716d4f'), actuator.x, actuator.y, actuator.z, 0.68, 0.43, 0.66)
+      group.add(bladeOrigin)
+      this.switchBlades = bladeOrigin
+    }
+    if (siding.end >= start && siding.end < end) {
+      const p = this.track(siding.end, offset(siding.end), 0.57)
+      addBox(group, material('#7e4840'), p.x, p.y, p.z, 2.43, 1.03, 0.48).rotation.y = this.signHeading(siding.end)
     }
   }
 
@@ -331,6 +381,11 @@ export class RailwayView {
     batch(group, box, material('#bcb7a2'), markers)
   }
 
+  private besideSiding(position: number, offset: number) {
+    const siding = this.siding
+    return siding && position >= siding.from && position <= siding.end && Math.abs(offset - sidingOffsetAt(siding, position)) < 4
+  }
+
   private makeScenery(group: T.Group, start: number, end: number, region: Region) {
     const random = randomGenerator(52 + start)
     const trunks: Placement[] = [], crowns: Placement[] = [], palms: Placement[] = [], brush: Placement[] = []
@@ -343,6 +398,7 @@ export class RailwayView {
         const depth = 9 + random() * 62
         const along = s + random() * 4
         if (this.route.stations.some(station => Math.abs(along - station.position) < station.platformLength * 0.62 && depth < 19)) continue
+        if (this.besideSiding(along, side * depth)) continue
         const { x, y, z } = this.track(along, side * depth, this.groundOffset(along, side * depth))
         if (this.corridor.occupied(region, x, z)) continue
         const height = 3.6 + random() * 9.7
@@ -361,6 +417,7 @@ export class RailwayView {
           }
         }
         const verge = side * (8 + random() * 12)
+        if (this.besideSiding(along, verge)) continue
         const shrub = this.track(along, verge, this.groundOffset(along, verge) + 0.31)
         if (this.corridor.occupied(region, shrub.x, shrub.z)) continue
         brush.push({ ...placement(shrub.x, shrub.y, shrub.z, 1.1 + random() * 1.25, 0.48 + random() * 0.77, 1.2, random() * 6), color: shade })
@@ -550,7 +607,7 @@ export class RailwayView {
   }
 
   toggleView() {
-    this.mode = this.mode === 'cab' ? 'window' : this.mode === 'window' ? 'overview' : 'cab'
+    this.mode = this.mode === 'cab' ? 'window' : this.mode === 'window' ? 'overview' : this.mode === 'overview' ? 'chase' : 'cab'
     this.cab.visible = this.mode === 'cab'
     this.resize()
     return this.mode
@@ -582,9 +639,41 @@ export class RailwayView {
     this.rig.lookAt(this.aim.multiplyScalar(-1).addScaledVector(this.rig.position, 2))
   }
 
+  private placeTrain(model: EmuModel, train: { front: number; direction: 1 | -1 }, siding: Siding | null) {
+    const offset = (s: number) => train.direction === -1 ? oppositeTrack : siding ? sidingOffsetAt(siding, s) : 0
+    for (const [index, car] of model.cars.entries()) {
+      const distance = train.front - train.direction * (carLength / 2 + index * carPitch)
+      const center = this.track(distance, offset(distance), 0.13)
+      const back = this.track(distance - train.direction * 7.6, offset(distance - train.direction * 7.6), 0.13)
+      const front = this.track(distance + train.direction * 7.6, offset(distance + train.direction * 7.6), 0.13)
+      car.position.copy(center)
+      car.rotation.y = Math.atan2(back.x - front.x, back.z - front.z)
+      car.rotation.x = Math.atan2(front.y - back.y, Math.hypot(front.x - back.x, front.z - back.z))
+    }
+  }
+
   draw(state: Snapshot) {
     const { position, speed } = state
+    const siding = state.traffic?.siding ?? null
+    if (this.siding !== siding) { this.siding = siding; this.lastChunk = Number.NaN; this.clearChunks() }
     this.updateChunks(position)
+    if (this.switchBlades && siding) this.switchBlades.position.copy(this.track(siding.from + 2.8, state.traffic?.turnout === 'diverging' ? -0.19 : -0.04, 0.125))
+    for (const model of Object.values(this.fleet)) model.root.visible = false
+    for (const train of state.traffic?.trains ?? []) {
+      const model = this.fleet[train.id]
+      if (Math.abs(train.front - position) > 1450) continue
+      model.root.visible = true
+      this.placeTrain(model, train, train.id === 'preceding' ? this.siding : null)
+    }
+    this.playerTrain.root.visible = this.mode === 'chase' || this.mode === 'overview'
+    if (this.playerTrain.root.visible) {
+      this.placeTrain(this.playerTrain, { front: position, direction: 1 }, null)
+      const now = performance.now()
+      const rate = Math.min(0.12, (now - (this.lastDraw || now)) / 850)
+      this.doorAmount = T.MathUtils.clamp(this.doorAmount + (state.doors ? rate : -rate), 0, 1)
+      this.playerTrain.animateDoors(this.doorAmount)
+      this.lastDraw = now
+    }
     const colors = { danger: '#ff313a', caution: '#ffcd50', clear: '#64ff9b' }
     for (const [id, head] of this.signalHeads) {
       const aspect = aspectAt(this.route.signals, id, state.signals.restrictive)
@@ -593,7 +682,15 @@ export class RailwayView {
       head.aspect = aspect
     }
     if (this.mode === 'overview') this.drawOverview(position)
-    else {
+    else if (this.mode === 'chase') {
+      this.lastInspection = null
+      const nearbyStructure = this.route.structures.some(([a, b, kind]) => kind === 'tunnel' && position - 26 < b && position + 12 >= a)
+      const atStation = this.route.stations.some(station => Math.abs(station.position - position) < 170)
+      this.rig.position.copy(this.track(position - 26, 3.3, nearbyStructure || atStation ? 4.9 : 7.5))
+      this.aim.copy(this.track(position + 5, 0, 2.45))
+      this.camera.rotation.x = 0
+      this.rig.lookAt(this.aim.multiplyScalar(-1).addScaledVector(this.rig.position, 2))
+    } else {
       this.lastInspection = null
       const bump = Math.sin(position * 0.67) * Math.min(speed / 27, 1) * 0.014
       this.rig.position.copy(this.track(position, 0.09, (this.mode === 'cab' ? 3.18 : 2.78) + bump))
@@ -602,6 +699,16 @@ export class RailwayView {
     }
     this.sky.position.copy(this.rig.position)
     this.renderer.render(this.scene, this.camera)
+  }
+
+  private clearChunks() {
+    for (const group of this.chunks.values()) {
+      this.scene.remove(group)
+      this.disposeMeshes(group)
+    }
+    this.chunks.clear()
+    this.signalHeads.clear()
+    this.switchBlades = null
   }
 
   dispose() {

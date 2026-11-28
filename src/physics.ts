@@ -5,6 +5,8 @@ import { erlVehicle } from './rolling-stock'
 import type { VehicleSpec } from './rolling-stock'
 import { BlockSignalling } from './signalling'
 import type { SignalStatus } from './signalling'
+import { RailTraffic } from './traffic'
+import type { TrafficSnapshot } from './traffic'
 import { mustIntervene, protectionWarning, supervisedSpeed } from './protection'
 
 export type Notice = 'doorsLocked' | 'holdBrake' | 'waitDwell' | 'emergencyOn' | 'emergencyOff' | 'signalHold' | 'protectionReset' | 'protectionWait'
@@ -22,6 +24,7 @@ export interface Snapshot {
   permitted: number
   protection: 'normal' | 'warning' | 'intervening'
   signalPassed: boolean
+  traffic: TrafficSnapshot | null
   elapsed: number
   remaining: number
   limit: number
@@ -66,14 +69,17 @@ export class TrainSimulation {
   private legInterventions = 0
   private signalPassed = false
   readonly signalling: BlockSignalling
+  private readonly traffic: RailTraffic | null
 
-  constructor(readonly route: Route, startIndex = 0, readonly vehicle: VehicleSpec = erlVehicle) {
+  constructor(readonly route: Route, startIndex = 0, readonly vehicle: VehicleSpec = erlVehicle, trafficEnabled = true) {
     const call = route.calls.indexOf(startIndex)
     if (call < 0 || call >= route.calls.length - 1) throw new RangeError('Invalid starting station')
     this.stationIndex = route.calls[call + 1]
     this.position = route.stations[startIndex].position
     this.signalling = new BlockSignalling(route.signals)
     this.signalling.holdDeparture(startIndex, 20)
+    this.traffic = trafficEnabled ? new RailTraffic(route, this.position) : null
+    if (this.traffic) this.signalling.setTrafficBlocks(this.traffic.blocked)
   }
 
   get state(): Snapshot {
@@ -87,7 +93,7 @@ export class TrainSimulation {
     const phase: Phase = this.completed ? 'complete' : this.missed ? 'overrun' : doors ? 'dwelling'
       : Math.abs(remaining) <= stopTolerance && speed <= stopSpeed ? 'berth'
       : remaining < 1050 ? 'approach' : this.started ? 'running' : 'ready'
-    return { position, speed, acceleration, throttle, brake, doors, emergency, signals, permitted, protection, signalPassed: this.signalPassed, elapsed, remaining, limit, phase,
+    return { position, speed, acceleration, throttle, brake, doors, emergency, signals, permitted, protection, signalPassed: this.signalPassed, traffic: this.traffic?.snapshot(position) ?? null, elapsed, remaining, limit, phase,
       nextLimit: upcoming?.limit ?? null, limitDistance: upcoming ? upcoming.from - position : 0, stationIndex, scores, dwellRemaining }
   }
 
@@ -174,6 +180,10 @@ export class TrainSimulation {
   private step(dt: number) {
     if (this.completed || this.missed) return
     this.clock += dt
+    if (this.traffic) {
+      this.traffic.step(dt)
+      this.signalling.setTrafficBlocks(this.traffic.blocked)
+    }
     if (this.started) this.elapsed += dt
     if (this.doors) {
       this.dwellRemaining = Math.max(0, this.dwellRemaining - dt)

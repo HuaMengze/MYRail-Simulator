@@ -1,6 +1,6 @@
 # MYRail Simulator 开发记录
 
-## 当前里程碑 · Alpha 26
+## 当前里程碑 · Alpha 27
 
 KLIA Transit 与常规 KLIA Ekspres 均有机场方向和市区方向。两条服务有独立的 OpenStreetMap 线路关系、发车站与停站表，沿线场景共用同一地理坐标系。Ekspres 的三座通过站保留在轨道与线路图中，开门、广播、停站倒计时和成绩沿实际停站表推进。
 
@@ -71,6 +71,10 @@ Alpha 24 通过模拟快照派生双语车内屏内容，四节车厢共用一�
 Alpha 25 以 2025 年拍摄的长客 Equator T2-05 和 X2-09 为外观参考。原先的绿色车身改为照片所示的粉白涂装。两种服务都有深色窗带、白色车门和窗上方铭牌。Ekspres 用原创几何彩纹表现 Songket 特征。色值为照片估色，模型与纹样为简化设计。[Transit 实拍](https://commons.wikimedia.org/wiki/File:(MYS-Selangor)_KLIA_Transit_CRRC_Changchun_Equator_T2-05_%40_KLIA_T2_2025-01-30_-_1.jpg) · [Ekspres 实拍](https://commons.wikimedia.org/wiki/File:(MYS-Selangor)_KLIA_Ekspres_CRRC_Changchun_Equator_X2-09_%40_KLIA_T2_2025-01-27.jpg) · [ERL 涂装发布](https://kliaekspres.com/happenings/news-events/erl-unveils-new-klia-ekspres-train-with-songket-livery/)
 
 Salak Tinggi 依据站台侧拍与航拍重建双波浪棚。银灰屋面包含起伏剖面、卷翘端部、板缝、采光带和檐边，增加列柱、平台座椅、铺装和标志。跨线连廊保留原地理锚点，棚体预留通道，接触网支柱移入棚体净空之外。站内尺寸为程序化近似。[站台照片与航拍](https://www.klia2.info/rail/klia-transit/salak-tinggi-station/) · [波浪棚实拍](https://commons.wikimedia.org/wiki/File:Salak_Tinggi_ERL_station_distinctive_wave-shaped_roof_canopy_and_platform_(250508).jpg)
+
+Alpha 27 将远观固定镜头限制在车头进入站台至驶离站台期间。音频新增独立的广播声路、隧道短反射、分层电机和轮轨声。合成音色参考电动车组的工作状态，属于游戏近似。
+
+常规运行当前包含玩家列车、循环运行的对向 AI，以及有可用侧线时驶入侧线停靠的同向 AI。时刻表模式的八个样本用于玩家发车和评分。全线调度可读取 ERL 正班公开表，按服务日、方向、各站班次和跨午夜规则驱动 AI。站间通过时刻、次序冲突、闭塞占用、车场出入及车组折返需要游戏调度逻辑与明示的模拟假设。[ERL 官方时刻表入口](https://www.kliaekspres.com/schedule)
 
 ## 正式发行路线图
 

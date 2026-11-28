@@ -27,7 +27,7 @@ interface FootprintMask {
 }
 const referenceStops = [0, 9141.42, 31617.3, 46795.87, 56312.35, 58753.25]
 const reverseStops = [...referenceStops].reverse()
-const inspectionBuildings = new Set([638688527, 154451439, 122345016, 1164909160, 165373122, 544590740, 6848621, 1033454782])
+const inspectionBuildings = new Set([638688527, 122345016, 1164909160, 165373122, 6848621, 1033454782])
 
 function forRange<T extends [number, ...unknown[]]>(features: T[], start: number, end: number) {
   let low = 0
@@ -224,7 +224,9 @@ export class Corridor {
   }
 
   inspection(route: Route, position: number) {
-    const reference = this.reference(route, position)
+    const station = route.stations.find(stop => Math.abs(stop.position - position) <= stop.platformLength / 2)
+    if (!station) return
+    const reference = this.reference(route, station.position)
     return this.focus.reduce<Building | undefined>((nearest, building) => {
       const gap = Math.abs(building[0] - reference)
       return gap < 560 && (!nearest || gap < Math.abs(nearest[0] - reference)) ? building : nearest

@@ -230,6 +230,7 @@ export function App() {
     let lastPublish = -Infinity
     let speed = 0, throttle = 0, brake = 0, position = Number.NaN
     let listening: ListeningPosition = 'cab'
+    let covered = false
     let doorRun = simRef.current
     let cached = simRef.current.state
     let lastPublished = cached
@@ -313,7 +314,7 @@ export function App() {
       const worldSecond = Math.floor(worldClock.read(now))
       if (paused) {
         photoPrevious = 0
-        sound?.update(speed, throttle, brake, listening)
+        sound?.update(speed, throttle, brake, listening, covered)
         paused = false
       }
       if (previous && viewRef.current) {
@@ -327,15 +328,18 @@ export function App() {
         frameWeather = environmentFor(now)
         announceWeather(frameWeather)
         const view = viewRef.current
-        sound?.setRain(view?.weatherExposed(cached.position) ? frameWeather.rain : 0, view?.insideTrain ?? true)
+        const exposed = view?.weatherExposed(cached.position) ?? true
+        const nextCovered = !exposed
+        sound?.setRain(view && exposed ? frameWeather.rain : 0, view?.insideTrain ?? true)
         observeLesson(cached)
         const brakeDemand = cached.emergency || cached.protection === 'intervening' ? brakeNotches : cached.brake
         const nextListening = view?.listeningPosition ?? 'cab'
-        if (cached.speed !== speed || cached.throttle !== throttle || brakeDemand !== brake || listening !== nextListening) {
+        if (cached.speed !== speed || cached.throttle !== throttle || brakeDemand !== brake || listening !== nextListening || covered !== nextCovered) {
           listening = nextListening
+          covered = nextCovered
           ;({ speed, throttle } = cached)
           brake = brakeDemand
-          sound?.update(speed, throttle, brake, listening)
+          sound?.update(speed, throttle, brake, listening, covered)
         }
         const signalKey = cached.signals.restrictive.join(',')
         if (cached.position !== lastPublished.position || cached.speed !== lastPublished.speed || signalKey !== signalFrame ||

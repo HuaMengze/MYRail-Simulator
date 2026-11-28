@@ -46,6 +46,7 @@ try {
       frequency: parameter(),
       gain: parameter(),
       Q: parameter(),
+      delayTime: parameter(),
     }
   }
   globalThis.AudioContext = class {
@@ -57,6 +58,7 @@ try {
     createGain() { const node = mockNode(); gainLevels.push(node.gain); return node }
     createOscillator() { const node = mockNode(); oscillators.push(node); return node }
     createBiquadFilter() { return mockNode() }
+    createDelay() { return mockNode() }
     createBuffer() { return { getChannelData: () => new Float32Array(4) } }
     createBufferSource() { const node = mockNode(); buffers.push(node); return node }
   }
@@ -65,24 +67,37 @@ try {
     audio.horn('cab')
     assert.equal(oscillators.length, 0, 'Sound is off before the player enables it')
     assert.equal(await audio.toggle(), true)
-    const [master, tractionGain, , brakeGain] = gainLevels
+    const [master, reflection, announcementGain, tractionGain, tractionHarmonic, rollingGain, rumbleGain, brakeGain] = gainLevels
     audio.update(18, 3, 5, 'outside')
     const outsideBrake = brakeGain.value
-    assert(outsideBrake > 0 && tractionGain.value > 0 && master.value > 0)
-    audio.update(18, 3, 5, 'passenger')
+    const outsideAnnouncement = announcementGain.value
+    assert(outsideBrake > 0 && tractionGain.value > 0 && tractionHarmonic.value > 0 && master.value > 0)
+    assert.equal(reflection.value, 0)
+    const outdoorPitch = oscillators[0].frequency.value
+    audio.update(26, 3, 5, 'passenger', true)
     assert(brakeGain.value < outsideBrake, 'Coach acoustics attenuate the brake')
+    assert(reflection.value > 0 && announcementGain.value > outsideAnnouncement, 'Tunnel reflections and coach PA mix follow the current view')
+    assert(oscillators[0].frequency.value > outdoorPitch && oscillators[1].frequency.value > oscillators[0].frequency.value)
+    audio.update(26, 0, 0, 'passenger', true)
+    assert(rollingGain.value > 0 && rumbleGain.value > 0 && tractionGain.value === 0 && tractionHarmonic.value === 0)
     audio.update(0, 0, 5, 'cab')
     assert.equal(brakeGain.value, 0)
+    assert.equal(rollingGain.value, 0)
+    assert.equal(rumbleGain.value, 0)
     audio.horn('cab')
     audio.horn('cab')
-    assert.equal(oscillators.length, 3, 'Rapid repeated horn input creates a single two-tone burst')
-    assert(oscillators.slice(1).every(node => node.started && node.stopped))
+    assert.equal(oscillators.length, 4, 'Rapid repeated horn input creates a single two-tone burst')
+    assert(oscillators.slice(2).every(node => node.started && node.stopped))
     audio.doors(true, 'cab')
     assert.equal(buffers.length, 2)
     assert(buffers[1].started)
     assert.equal(await audio.toggle(), false)
     audio.doors(false, 'outside')
     assert.equal(buffers.length, 2, 'Muted doors add no audio sources')
+    audio.update(0, 0, 0, 'outside', true)
+    await audio.toggle()
+    assert.equal(announcementGain.value, outsideAnnouncement, 'Enable sound with the latest listening position')
+    assert(reflection.value > 0)
     audio.dispose()
     const pending = new TrainAudio()
     const activation = pending.setEnabled(true)
@@ -93,7 +108,7 @@ try {
     if (nativeAudio === undefined) delete globalThis.AudioContext
     else globalThis.AudioContext = nativeAudio
   }
-  console.log('Horn, door sound, brake intensity and mute behavior passed.')
+  console.log('Traction layers, tunnel and PA acoustics, brake intensity, horn, doors and mute behavior passed.')
   const { qualityPresets, parseQuality, renderRatio } = await vite.ssrLoadModule('/src/rendering/quality.ts')
   assert.equal(parseQuality(null), 'high')
   assert.equal(parseQuality('constructor'), 'high')

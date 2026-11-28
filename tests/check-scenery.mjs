@@ -173,8 +173,17 @@ for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
     clearedStations++
   }
   for (const station of route.stations) {
-    assert(model.inspection(route, station.position), station.name)
+    const focus = model.inspection(route, station.position)
+    assert(focus, station.name)
+    if (station.id === 'salak') assert.equal(focus[3], 'Salak Tinggi')
+    for (const side of [-1, 1]) {
+      const platformEnd = station.position + side * station.platformLength / 2
+      assert.equal(model.inspection(route, platformEnd - side * .25), focus, 'Keep one fixed frame along the entire platform')
+      assert.equal(model.inspection(route, platformEnd + side * .25), undefined, 'Overview follows the train just beyond the platform')
+    }
   }
+  assert.equal(model.inspection(route, model.position(route, 45968.7)), undefined, 'No fixed frame at the ERL depot outside Salak Tinggi')
+  assert.equal(model.inspection(route, model.position(route, 2075.5)), undefined, 'No fixed frame at KTM Mid Valley outside the ERL platforms')
   for (let start = -546; start < route.length + 546; start += 546) {
     const region = model.region(route, start, start + 546)
     const group = new Group()

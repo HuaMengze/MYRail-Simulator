@@ -43,13 +43,14 @@ export class EmuModel implements TrainModel {
   private readonly doors: { mesh: T.Object3D; center: number; sign: number; side: number }[] = []
 
   constructor(service: ServiceId, withInterior = false) {
-    if (withInterior) this.observation = { car: observationCar, seats: seatCameras }
     const { carCount } = this.layout
+    if (withInterior) this.observation = { car: observationCar, seats: seatCameras, coaches: Array.from({ length: carCount }, (_, index) => index) }
     const box = new T.BoxGeometry()
     const wheel = new T.CylinderGeometry(0.38, 0.38, 0.145, 10)
     wheel.rotateZ(Math.PI / 2)
     const paint = new T.MeshStandardMaterial({ color: '#dee2df', roughness: 0.49, metalness: 0.12, side: T.DoubleSide })
     const band = new T.MeshStandardMaterial({ color: service === 'express' ? '#9b3474' : '#08746a', roughness: 0.56 })
+    const interior = withInterior ? buildPassengerCoach(box, band, service === 'express') : null
     const trim = new T.MeshStandardMaterial({ color: '#212630', roughness: 0.66 })
     const glass = new T.MeshStandardMaterial({ color: '#243846', roughness: 0.31, metalness: 0.19 })
     const roof = new T.MeshStandardMaterial({ color: '#69767a', roughness: 0.78 })
@@ -70,9 +71,9 @@ export class EmuModel implements TrainModel {
       car.scale.y = 1.18
       this.cars.push(car)
       this.root.add(car)
-      const detailed = withInterior && index === observationCar
+      const detailed = withInterior
       car.add(new T.Mesh(bodyShell(front, rear, detailed), paint))
-      if (detailed) buildPassengerCoach(car, box, band, service === 'express')
+      if (interior) car.add(index === 0 ? interior : interior.clone())
       add(car, trim, 0, 0.82, 0, 2.47, 0.29, 19.4)
       add(car, roof, 0, 2.82, 0.3, 1.56, 0.27, 8.4)
       for (const side of [-1, 1]) {

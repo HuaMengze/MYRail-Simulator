@@ -809,16 +809,28 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
     assert(Math.abs(faster.frames * rate - normal.frames) <= rate)
   }
   console.log('All four sightseeing time scales preserve the fixed-step arrival and score.')
-  const model = new EmuModel('transit', true)
-  const car = model.cars[model.observation.car]
-  assert.equal(car.getObjectByName('twenty-seat-saloon').count, 60)
-  assert(car.getObjectByName('clear-glazing').material.transparent)
-  const leaves = car.children.filter(child => child.name === 'passenger-door-leaf')
-  const closed = leaves.map(leaf => leaf.position.z)
-  model.animateDoors(1)
-  assert.equal(leaves.filter((leaf, index) => leaf.position.z !== closed[index]).length, 4)
-  assert(leaves.every((leaf, index) => (leaf.position.x < 0) === (leaf.position.z !== closed[index])))
-  console.log('Four automatic passenger routes, station doors, saved ride and detailed observation coach passed.')
+  for (const service of ['transit', 'express']) {
+    const model = new EmuModel(service, true)
+    const ai = new EmuModel(service)
+    assert.deepEqual(model.observation.coaches, [0, 1, 2, 3])
+    assert.equal(ai.observation, undefined)
+    assert(ai.cars.every(car => !car.getObjectByName('passenger-interior')))
+    const glazings = model.cars.map(car => car.getObjectByName('clear-glazing'))
+    assert(glazings.every(glass => glass.material.transparent && glass.material === glazings[0].material))
+    for (const car of model.cars) {
+      assert.equal(car.getObjectByName('twenty-seat-saloon').count, 60)
+      const leaves = car.children.filter(child => child.name === 'passenger-door-leaf')
+      assert.equal(leaves.length, 8)
+      model.animateDoors(0)
+      const closed = leaves.map(leaf => leaf.position.z)
+      model.animateDoors(1)
+      assert.equal(leaves.filter((leaf, index) => leaf.position.z !== closed[index]).length, 4)
+      assert(leaves.every((leaf, index) => (leaf.position.x < 0) === (leaf.position.z !== closed[index])))
+      model.animateDoors(0)
+      assert.deepEqual(leaves.map(leaf => leaf.position.z), closed)
+    }
+  }
+  console.log('Automatic passenger routes, saved rides and all four detailed coaches on both services passed.')
 }
 
 {

@@ -33,10 +33,9 @@ function finish(color: string, glow = .13) {
   return new T.MeshStandardMaterial({ color, roughness: .82, emissive: color, emissiveIntensity: glow })
 }
 
-export function buildPassengerCoach(car: T.Group, box: T.BoxGeometry, legacyPaint: T.MeshStandardMaterial, express: boolean) {
+export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStandardMaterial, express: boolean) {
   const cabin = new T.Group()
   cabin.name = 'passenger-interior'
-  car.add(cabin)
   const lining = finish('#d1d3c5', .23)
   const gasket = finish('#444e52', .1)
   const floor = finish('#4a545a', .11)
@@ -69,6 +68,11 @@ export function buildPassengerCoach(car: T.Group, box: T.BoxGeometry, legacyPain
     }
     section(cursor, 9.6, 1.16, 2.4)
     furniture.push([side*.99, 2.25, 0, .49, .047, 8.65])
+    for (const z of [-7.65, 7.65]) {
+      for (const y of [1.22, 1.61, 2]) furniture.push([side*.99, y, z, .62, .05, 1.09])
+      for (const end of [-.53, .53]) frames.push([side*.70, 1.61, z + end, .043, .83, .043])
+    }
+    for (const z of doorCenters) frames.push([side*.44, 1.79, z + .86, .043, 1.33, .043])
     for (const z of [-3.70, -2.05, -.4, 1.25, 2.9]) {
       for (const x of [.56, 1.01]) {
         furniture.push([side*x, 1.31, z, .13, .28, .19], [side*x, 1.66, z+.36, .43, .68, .085])
@@ -78,8 +82,10 @@ export function buildPassengerCoach(car: T.Group, box: T.BoxGeometry, legacyPain
     }
     pools.push([side*.69,2.512,0,.11,.033,17.4])
   }
-  chassis.push([0,1.08,0,2.69,.09,19.5], [0,2.60,0,2.23,.13,19.28])
-  chassis.push([0,1.92,-9.58,2.64,1.43,.10], [0,1.92,9.58,2.64,1.43,.10])
+  chassis.push([0,1.08,0,2.69,.09,19.5], [0,2.60,0,2.01,.13,19.20])
+  for (const z of [-9.55, 9.55]) {
+    chassis.push([0,1.79,z,2.64,1.27,.10], [0,2.53,z,2.01,.23,.10])
+  }
   for (const z of [-9.51,9.51]) {
     frames.push([0,1.88,z,.84,1.38,.044])
     panes.push([0,2.02,z,.55,.49,.050])
@@ -93,6 +99,7 @@ export function buildPassengerCoach(car: T.Group, box: T.BoxGeometry, legacyPain
   boxBatch(cabin, box, seats, cushions, 'twenty-seat-saloon')
   boxBatch(cabin, box, pane, panes, 'clear-glazing')
   boxBatch(cabin, box, lamp, pools, 'ceiling-lights')
+  return cabin
 }
 
 export function observationDoor(leaf: T.Group, box: T.BoxGeometry, paint: T.Material, glass: T.Material) {

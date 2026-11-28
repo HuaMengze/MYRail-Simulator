@@ -102,6 +102,8 @@ export class RailwayView {
   private mode: CameraMode = 'cab'
   private photo: PhotoCamera | null = null
   private seat: SeatView = 'leftSeat'
+  private coach: number | null
+  readonly passengerCoaches: readonly number[]
   private aim = new T.Vector3()
   private lastInspection: string | null = null
   private siding: Siding | null = null
@@ -125,6 +127,9 @@ export class RailwayView {
     this.stationClearance = new StationClearance(route, s => this.track(s))
     this.fleet = { preceding: models.preceding, opposing: models.opposing }
     this.playerTrain = models.player
+    const observation = this.playerTrain.observation
+    this.coach = observation?.car ?? null
+    this.passengerCoaches = observation?.coaches ?? (observation ? [observation.car] : [])
     this.scene.add(this.rig, this.fleet.preceding.root, this.fleet.opposing.root, this.playerTrain.root)
     this.rig.add(this.camera, this.cab)
     this.camera.rotation.x = -0.027
@@ -590,6 +595,7 @@ export class RailwayView {
     const canvas = this.renderer.domElement
     return {
       quality: this.quality, camera: this.mode,
+      ...(this.mode === 'passenger' && this.coach !== null ? { coach: this.coach + 1, seat: this.seat } : {}),
       viewport: [this.host.clientWidth, this.host.clientHeight],
       buffer: [canvas.width, canvas.height],
     }
@@ -679,6 +685,12 @@ export class RailwayView {
   }
 
   get currentSeat() { return this.seat }
+  get currentCoach() { return this.coach }
+
+  setPassengerCoach(index: number) {
+    if (this.passengerCoaches.includes(index)) this.coach = index
+    return this.coach
+  }
 
   get inspectionName() { return this.lastInspection }
   get inCab() { return this.mode === 'cab' }
@@ -688,8 +700,7 @@ export class RailwayView {
   weatherExposed(position: number) {
     if (this.photo && this.photo.position.y > this.frame(position).y + 9) return true
     const { carLength, carPitch } = this.playerTrain.layout
-    const observation = this.playerTrain.observation
-    const offset = this.mode === 'chase' ? 26 : this.mode === 'passenger' && observation ? carLength / 2 + observation.car * carPitch : 0
+    const offset = this.mode === 'chase' ? 26 : this.mode === 'passenger' && this.coach !== null ? carLength / 2 + this.coach * carPitch : 0
     const viewPosition = position - offset
     return this.mode === 'overview' || !this.route.structures.some(([a, b, type]) => type === 'tunnel' && viewPosition >= a && viewPosition < b)
   }
@@ -763,10 +774,10 @@ export class RailwayView {
       this.rig.rotation.set(pitch, yaw, 0, 'YXZ')
       this.camera.rotation.set(0, 0, 0)
     } else if (this.mode === 'overview') this.drawOverview(position)
-    else if (this.mode === 'passenger' && this.playerTrain.observation) {
+    else if (this.mode === 'passenger' && this.playerTrain.observation && this.coach !== null) {
       this.lastInspection = null
       const observation = this.playerTrain.observation
-      const car = this.playerTrain.cars[observation.car]
+      const car = this.playerTrain.cars[this.coach]
       const { eye, target } = observation.seats[this.seat]
       this.rig.position.copy(car.localToWorld(this.rig.position.set(...eye)))
       car.localToWorld(this.aim.set(...target))

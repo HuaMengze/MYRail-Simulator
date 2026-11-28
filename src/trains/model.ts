@@ -10,7 +10,7 @@ export interface TrainModel {
   readonly cars: readonly Group[]
   readonly layout: ConsistLayout
   readonly connections?: readonly Object3D[]
-  readonly observation?: { readonly car: number; readonly seats: SeatCameras }
+  readonly observation?: { readonly car: number; readonly seats: SeatCameras; readonly coaches?: readonly number[] }
   animateDoors(amount: number): void
 }
 

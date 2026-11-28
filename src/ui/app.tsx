@@ -122,6 +122,7 @@ export function App() {
   const rideSpeedRef = useRef(rideSpeed)
   const passengerRef = useRef(false)
   const [seat, setSeat] = useState<SeatView>('leftSeat')
+  const [coach, setCoach] = useState<number | null>(null)
   const [inspection, setInspection] = useState<string | null>(null)
   const [setup, setSetup] = useState<RunSetupValues | null>(null)
   const [screenControls, setScreenControls] = useState(() => matchMedia('(pointer: coarse)').matches)
@@ -244,6 +245,7 @@ export function App() {
     let sceneLabel: string | null = null
     setCameraMode(passengerRef.current ? 'passenger' : 'cab')
     setSeat('leftSeat')
+    setCoach(null)
     setInspection(null)
     setSceneError(null)
     if (benchmark) setBenchmarkReport(null)
@@ -267,6 +269,7 @@ export function App() {
         const view = new RailwayView(host, route, corridor, createErlFleet(route.serviceId), qualityRef.current, unitRef.current)
         if (passengerRef.current) view.setView('passenger')
         viewRef.current = view
+        setCoach(view.currentCoach)
         needsFrame = true
       } catch (error) {
         if (cancelled) return
@@ -498,6 +501,7 @@ export function App() {
     if (nextRoute === route && viewRef.current) {
       if (changedRide) setCameraMode(viewRef.current.setView(ride ? 'passenger' : 'cab'))
       setSeat(viewRef.current.currentSeat)
+      setCoach(viewRef.current.currentCoach)
       drawScene(snapshot)
       setInspection(viewRef.current.inspectionName)
     }
@@ -607,6 +611,12 @@ export function App() {
     setSeat(viewRef.current.nextSeat())
     drawScene(simRef.current.state)
   }
+  function changeCoach(next: number) {
+    const view = viewRef.current
+    if (!view) return
+    setCoach(view.setPassengerCoach(next))
+    drawScene(simRef.current.state)
+  }
   async function toggleAudio() {
     try {
       const next = !audioWanted.current
@@ -713,6 +723,10 @@ export function App() {
                   {rideSpeeds.map(rate => <option key={rate} value={rate}>{rate}×</option>)}
                 </select>}
                 {cameraMode === 'passenger' && <button className="glass-button" onClick={changeSeat} aria-label={riding.changeSeat} title={riding.changeSeat + ' (C)'}><Armchair size={17} /></button>}
+                {cameraMode === 'passenger' && coach !== null && (viewRef.current?.passengerCoaches.length ?? 0) > 1 &&
+                  <select className="ride-speed" aria-label={riding.coach} value={coach} onChange={event => changeCoach(Number(event.currentTarget.value))}>
+                    {viewRef.current?.passengerCoaches.map(index => <option key={index} value={index}>{riding.coach} {index + 1}</option>)}
+                  </select>}
                 <button className="glass-button" ref={ended ? undefined : photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)} aria-label={photography.title} title={photography.title + ' (P)'}><Camera size={17} /></button>
                 <button className="glass-button" onClick={toggleView} disabled={loading || Boolean(sceneError)} aria-label={t.view} title={t.view + ' (V)'}><ScanEye size={17} /></button>
                 {typeof document.documentElement.requestFullscreen === 'function' && <button className="glass-button" onClick={() => void toggleFull().catch(() => setFull(false))} aria-label={full ? t.exitFullscreen : t.fullscreen} title={full ? t.exitFullscreen : t.fullscreen}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>}

@@ -1,4 +1,5 @@
 import { checkpointNumber, checkpointObject } from '../engine/checkpoint-data'
+import { secondsPerDay, timeOfDay } from './clock'
 
 export const weatherModes = ['clear', 'overcast', 'storm', 'fog', 'dynamic'] as const
 export const wiperModes = ['auto', 'on', 'off'] as const
@@ -50,22 +51,21 @@ const sequence: readonly [number, Weather][] = [
   [0, 'clear'], [30, 'clear'], [78, 'overcast'], [125, 'storm'], [240, 'storm'],
   [305, 'fog'], [365, 'fog'], [435, 'clear'], [540, 'clear'],
 ]
-const day = 86_400
 const modulo = (value: number, maximum: number) => (value % maximum + maximum) % maximum
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const curve = (t: number) => t * t * (3 - 2 * t)
 const smooth = (from: number, to: number, value: number) => curve(Math.max(0, Math.min(1, (value - from) / (to - from))))
 
-export function environmentAt(settings: EnvironmentSettings, seconds: number, timetableTime?: number): EnvironmentFrame {
-  const localTime = modulo(timetableTime ?? settings.startMinute * 60 + seconds, day)
+export function environmentAt(settings: EnvironmentSettings, seconds: number, clockTime?: number): EnvironmentFrame {
+  const localTime = timeOfDay(clockTime ?? settings.startMinute * 60 + seconds)
   // A near-equatorial equinox approximation. Malaysia civil time places
   // local solar noon in the early afternoon.
-  const angle = (localTime - 47_400) / day * Math.PI * 2
+  const angle = (localTime - 47_400) / secondsPerDay * Math.PI * 2
   const sunX = -Math.sin(angle) * 0.99
   const sunY = Math.cos(angle) * 0.99
   const sunZ = -0.14
   const daylight = smooth(-0.19, 0.28, sunY)
-  const twilight = smooth(-0.21, 0.015, sunY) * (1 - smooth(0.025, 0.3, sunY))
+  const twilight = smooth(-0.23, -0.02, sunY) * (1 - smooth(0.075, 0.48, sunY))
   let condition: Weather
   let climate
   if (settings.weather === 'dynamic') {

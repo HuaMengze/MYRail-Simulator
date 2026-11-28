@@ -45,7 +45,6 @@ export function DrivePreferences({ locale, setLocale, audio, toggleAudio, enviro
       <label><span>{climate.wipers}</span><select aria-label={climate.wipers} value={environment.wipers} onChange={event => changeEnvironment({ ...environment, wipers: event.target.value as WiperMode })}>
         {wiperModes.map(mode => <option key={mode} value={mode}>{climate[mode]}</option>)}
       </select><kbd>F</kbd></label>
-      {!scheduled && <div className="environment-clock"><span>{climate.local}</span> <strong data-testid="environment-clock">{formatServiceClock(weatherStatus.localTime)}</strong></div>}
     </div>
   </details>
 }

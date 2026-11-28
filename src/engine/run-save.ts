@@ -9,6 +9,7 @@ import { diagramsFor } from '../gameplay/timetable'
 import { DrivingLesson } from '../gameplay/tutorial'
 import { environmentSettings } from '../environment/weather'
 import type { EnvironmentSettings } from '../environment/weather'
+import { secondsPerDay, timeOfDay } from '../environment/clock'
 
 const key = 'myrail-checkpoint'
 // Increment when physical route, timetable or simulation state compatibility changes.
@@ -31,6 +32,7 @@ export interface SavedRun {
   readonly announcement: ReturnType<typeof announcementFromId> | null
   readonly lesson: DrivingLesson | null
   readonly environment: EnvironmentSettings
+  readonly environmentClock: number
   readonly passenger: boolean
 }
 
@@ -60,7 +62,12 @@ export function readCheckpoint(value: unknown): SavedRun {
   const lesson = save.lesson == null ? null : DrivingLesson.restore(save.lesson, route, startIndex, state)
   const passenger = save.passenger === undefined ? false : save.passenger
   if (typeof passenger !== 'boolean' || (passenger && (diagram || lesson))) throw new Error('Invalid passenger working')
-  return { identity: { id, service, direction, startIndex, diagramId: diagram?.id ?? null }, savedAt, sim, cues, announcement, lesson, environment: environmentSettings(save.environment), passenger }
+  const environment = environmentSettings(save.environment)
+  const environmentClock = save.environmentClock === undefined
+    ? timeOfDay(state.timetable?.time ?? environment.startMinute * 60 + sim.simulatedSeconds)
+    : checkpointNumber(save.environmentClock, [0, secondsPerDay])
+  if (environmentClock === secondsPerDay) throw new Error('Invalid environment time')
+  return { identity: { id, service, direction, startIndex, diagramId: diagram?.id ?? null }, savedAt, sim, cues, announcement, lesson, environment, environmentClock, passenger }
 }
 
 export function loadRun(storage: Reader): RunSlot {
@@ -72,10 +79,10 @@ export function loadRun(storage: Reader): RunSlot {
   catch { return { status: 'invalid' } }
 }
 
-export function saveRun(storage: Writer, identity: RunIdentity, sim: TrainSimulation<Route>, cues: AnnouncementCues, announcementId: string | null, lesson?: DrivingLesson | null, environment?: EnvironmentSettings, passenger = false) {
+export function saveRun(storage: Writer, identity: RunIdentity, sim: TrainSimulation<Route>, cues: AnnouncementCues, announcementId: string | null, lesson?: DrivingLesson | null, environment?: EnvironmentSettings, passenger = false, environmentClock?: number) {
   const checkpoint = {
     ...identity, version, savedAt: Date.now(), vehicle: sim.vehicle.id, route: sim.route.id, length: sim.route.length,
-    simulation: sim.checkpoint(), cues: cues.checkpoint(), announcementId, lesson: lesson?.checkpoint() ?? null, environment, passenger,
+    simulation: sim.checkpoint(), cues: cues.checkpoint(), announcementId, lesson: lesson?.checkpoint() ?? null, environment, passenger, environmentClock,
   }
   const run = readCheckpoint(checkpoint)
   storage.setItem(key, JSON.stringify(checkpoint))

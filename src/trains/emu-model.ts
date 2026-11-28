@@ -3,6 +3,7 @@ import type { ServiceId } from '../routes/services'
 import { erlConsist } from './consist'
 import type { TrainModel } from './model'
 import { buildPassengerCoach, doorCenters, observationCar, observationDoor, seatCameras, windowCenters } from './passenger-coach'
+import { erlLivery, erlSideMarking } from './erl-livery'
 
 function bodyShell(front: boolean, rear: boolean, openSides: boolean) {
   const sections = [
@@ -49,7 +50,8 @@ export class EmuModel implements TrainModel {
     const wheel = new T.CylinderGeometry(0.38, 0.38, 0.145, 10)
     wheel.rotateZ(Math.PI / 2)
     const paint = new T.MeshStandardMaterial({ color: '#dee2df', roughness: 0.49, metalness: 0.12, side: T.DoubleSide })
-    const band = new T.MeshStandardMaterial({ color: service === 'express' ? '#9b3474' : '#08746a', roughness: 0.56 })
+    const band = new T.MeshStandardMaterial({ color: erlLivery[service], roughness: 0.56 })
+    const marking = erlSideMarking(service)
     const interior = withInterior ? buildPassengerCoach(box, band, service === 'express') : null
     const trim = new T.MeshStandardMaterial({ color: '#212630', roughness: 0.66 })
     const glass = new T.MeshStandardMaterial({ color: '#243846', roughness: 0.31, metalness: 0.19 })
@@ -73,11 +75,12 @@ export class EmuModel implements TrainModel {
       this.root.add(car)
       const detailed = withInterior
       car.add(new T.Mesh(bodyShell(front, rear, detailed), paint))
+      car.add(index === 0 ? marking : marking.clone())
       if (interior) car.add(index === 0 ? interior : interior.clone())
       add(car, trim, 0, 0.82, 0, 2.47, 0.29, 19.4)
       add(car, roof, 0, 2.82, 0.3, 1.56, 0.27, 8.4)
       for (const side of [-1, 1]) {
-        if (!detailed) add(car, band, side * 1.409, 1.27, 0, 0.052, 0.26, 19.1)
+        if (!detailed) add(car, band, side * 1.409, 1.34, 0, 0.052, 0.35, 19.1)
         if (!detailed) for (const z of windowCenters) {
           if ((front && z < -7.5) || (rear && z > 7.5)) continue
           add(car, glass, side * 1.411, 1.88, z, 0.06, 0.65, 1.27)

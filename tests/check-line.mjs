@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, EnvironmentClock, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
 try {
   const [physics, announcements, railway, traffic, trainModel, schedule, records, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
@@ -189,6 +189,7 @@ try {
   ;({ loadRun, saveRun } = saves)
   ;({ DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue } = tutorial)
   ;({ defaultEnvironment, environmentAt } = environment)
+  ;({ EnvironmentClock } = await vite.ssrLoadModule('/src/environment/clock.ts'))
   ;({ Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } = atmosphere)
 } finally {
   await vite.close()
@@ -627,6 +628,23 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
 }
 
 {
+  const clock = new EnvironmentClock(86_398, 1000)
+  assert.equal(clock.read(2000), 86_399)
+  clock.setRate(2000, 8)
+  assert.equal(clock.read(2500), 3)
+  clock.setPaused(2500, true)
+  assert.equal(clock.read(5000), 3)
+  clock.setRate(5000, 2)
+  assert.equal(clock.read(9000), 3)
+  clock.setPaused(9000, false)
+  assert.equal(clock.read(10_000), 5)
+  clock.setTime(10_000, 9 * 3600)
+  assert.equal(clock.read(11_000), 9 * 3600 + 2)
+  for (const rate of [1, 1.5, 2, 4, 8]) {
+    const playback = new EnvironmentClock(0, 0)
+    playback.setRate(0, rate)
+    assert.equal(playback.read(120_000), 120 * rate)
+  }
   const settings = { weather: 'dynamic', startMinute: 23 * 60 + 58, wipers: 'off' }
   const modes = [0, 78, 125, 305, 435].map(seconds => environmentAt(settings, seconds))
   assert.deepEqual(modes.map(frame => frame.condition), ['clear', 'overcast', 'storm', 'fog', 'clear'])
@@ -637,6 +655,7 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert(transition.rain > 0 && transition.rain < 1)
   assert.equal(environmentAt(settings, 540).rain, 0)
   assert(environmentAt(settings, 125, 13 * 3600).daylight > .98)
+  assert(environmentAt(settings, 125, 18.5 * 3600).twilight > .55)
   assert.equal(environmentAt(settings, 125, 0).localTime, 0)
   const route = serviceRoutes.express.city
   const diagram = diagramsFor('express', 'city')[0]
@@ -647,6 +666,7 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   const identity = { id: 'weather-test', service: 'express', direction: 'city', startIndex: 0, diagramId: diagram.id }
   saveRun(storage, identity, sim, cues, null, null, settings)
   const resumed = loadRun(storage).run
+  assert.equal(resumed.environmentClock, environmentAt(settings, sim.simulatedSeconds, sim.state.timetable.time).localTime)
   assert.deepEqual(resumed.environment, settings)
   assert.deepEqual(environmentAt(resumed.environment, resumed.sim.simulatedSeconds, resumed.sim.state.timetable.time),
     environmentAt(settings, sim.simulatedSeconds, sim.state.timetable.time))
@@ -655,6 +675,10 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert.deepEqual(loadRun({ getItem: () => JSON.stringify(raw) }).run.environment, defaultEnvironment)
   raw.environment = { ...settings, startMinute: 1440 }
   assert.equal(loadRun({ getItem: () => JSON.stringify(raw) }).status, 'invalid')
+  saveRun(storage, identity, sim, cues, null, null, settings, false, 71_000.25)
+  assert.equal(loadRun(storage).run.environmentClock, 71_000.25)
+  const invalidClock = { ...JSON.parse(storage.encoded), environmentClock: 86_400 }
+  assert.equal(loadRun({ getItem: () => JSON.stringify(invalidClock) }).status, 'invalid')
 
   const scene = new Scene(), rig = new Group(), cab = new Group()
   const sky = new Atmosphere(scene, rig, cab)
@@ -812,6 +836,12 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   for (const service of ['transit', 'express']) {
     const model = new EmuModel(service, true)
     const ai = new EmuModel(service)
+    const branding = service === 'express' ? 'KLIA Ekspres' : 'KLIA Transit'
+    for (const train of [model, ai]) for (const car of train.cars) {
+      const marking = car.getObjectByName(branding + ' exterior lettering')
+      assert.deepEqual(marking.children.map(mesh => Math.sign(mesh.position.x)), [-1, 1])
+      assert.deepEqual(marking.children.map(mesh => mesh.rotation.y), [-Math.PI / 2, Math.PI / 2])
+    }
     assert.deepEqual(model.observation.coaches, [0, 1, 2, 3])
     assert.equal(ai.observation, undefined)
     assert(ai.cars.every(car => !car.getObjectByName('passenger-interior')))

@@ -27,6 +27,7 @@ import type { LessonStep } from '../gameplay/tutorial'
 import { TutorialPanel } from './tutorial-panel'
 import { tutorialText } from '../locales/tutorial'
 import { defaultEnvironment, environmentAt, wiperModes } from '../environment/weather'
+import { EnvironmentClock } from '../environment/clock'
 import type { EnvironmentFrame, EnvironmentSettings } from '../environment/weather'
 import { environmentText } from '../locales/environment'
 import type { RunRecord } from '../gameplay/run-history'
@@ -89,6 +90,7 @@ export function App() {
   const [diagramId, setDiagramId] = useState<string | null>(null)
   const [lessonStep, setLessonStep] = useState<LessonStep | null>(null)
   const [environment, setEnvironment] = useState(defaultEnvironment)
+  const [worldClock] = useState(() => new EnvironmentClock(defaultEnvironment.startMinute * 60, performance.now()))
   const environmentRef = useRef(environment)
   const [weatherStatus, setWeatherStatus] = useState(() => environmentAt(defaultEnvironment, 0))
   const weatherStatusRef = useRef(weatherStatus)
@@ -234,7 +236,8 @@ export function App() {
     let signalFrame = ''
     let animateDoorsUntil = 0
     let lastEnvironmentPaint = -1
-    let frameWeather = environmentAt(environmentRef.current, simRef.current.simulatedSeconds, cached.timetable?.time)
+    let lastWorldPaint = -1
+    let frameWeather = environmentFor()
     let paused = false
     let benchmark = wantsBenchmark ? new FrameBenchmark() : null
     const invalidate = () => { needsFrame = true }
@@ -281,7 +284,10 @@ export function App() {
     }
     void prepareScene()
     const tick = (now: number) => {
-      if (photoRef.current || menuRef.current?.open || routeRef.current?.open || helpRef.current?.open || historyRef.current?.open || checkpointRef.current?.open || simRef.current.route !== route) {
+      const shouldPause = Boolean(photoRef.current || menuRef.current?.open || routeRef.current?.open || helpRef.current?.open ||
+        historyRef.current?.open || checkpointRef.current?.open)
+      worldClock.setPaused(now, shouldPause)
+      if (shouldPause || simRef.current.route !== route) {
         benchmark?.reset()
         if (!paused) {
           sound?.update(0, 0, 0)
@@ -295,7 +301,7 @@ export function App() {
           const input = new Set([...photoHeld.current].map(key => photoKeys[key]))
           const moved = input.size && viewRef.current?.movePhoto(input, delta * 19)
           if (needsFrame || moved || photoDirty.current) {
-            drawScene(simRef.current.state)
+            drawScene(simRef.current.state, now)
             photoDirty.current = false
             needsFrame = false
           }
@@ -303,6 +309,7 @@ export function App() {
         animation = requestAnimationFrame(tick)
         return
       }
+      const worldSecond = Math.floor(worldClock.read(now))
       if (paused) {
         photoPrevious = 0
         sound?.update(speed, throttle, brake, listening)
@@ -316,7 +323,7 @@ export function App() {
       const publish = now - lastPublish >= 65
       if (publish) {
         cached = simRef.current.state
-        frameWeather = environmentFor(cached)
+        frameWeather = environmentFor(now)
         announceWeather(frameWeather)
         const view = viewRef.current
         sound?.setRain(view?.weatherExposed(cached.position) ? frameWeather.rain : 0, view?.insideTrain ?? true)
@@ -352,10 +359,11 @@ export function App() {
       const view = viewRef.current
       const fastWeather = (view?.weatherExposed(cached.position) && frameWeather.rain > .025) || (view?.inCab && frameWeather.wipers === 'on')
       const environmentPaint = Math.floor(simRef.current.simulatedSeconds * (fastWeather ? 60 : 5))
-      if (needsFrame || cached.speed > 0 || position !== cached.position || movingTraffic || now < animateDoorsUntil || environmentPaint !== lastEnvironmentPaint) {
+      if (needsFrame || cached.speed > 0 || position !== cached.position || movingTraffic || now < animateDoorsUntil ||
+        environmentPaint !== lastEnvironmentPaint || worldSecond !== lastWorldPaint) {
         const current = publish ? cached : simRef.current.state
         position = current.position
-        drawScene(current)
+        drawScene(current, now)
         if (benchmark && view) {
           if (document.hidden || current.speed < 20 || (passengerRef.current && rideSpeedRef.current !== 1)) {
             benchmark.reset()
@@ -372,6 +380,7 @@ export function App() {
           }
         }
         lastEnvironmentPaint = environmentPaint
+        lastWorldPaint = worldSecond
         const label = viewRef.current?.inspectionName ?? null
         if (label !== sceneLabel) { sceneLabel = label; setInspection(label) }
         needsFrame = false
@@ -408,18 +417,18 @@ export function App() {
     subtitleTimer.current = window.setTimeout(() => setCurrentAnnouncement(null), cue.duration)
     void audioRef.current?.announce(cue.id)
   }
-  function environmentFor(snapshot: Snapshot) {
-    return environmentAt(environmentRef.current, simRef.current.simulatedSeconds, snapshot.timetable?.time)
+  function environmentFor(now = performance.now()) {
+    return environmentAt(environmentRef.current, simRef.current.simulatedSeconds, worldClock.read(now))
   }
   function announceWeather(frame: EnvironmentFrame) {
     const previous = weatherStatusRef.current
-    if (frame.condition === previous.condition && Math.floor(frame.localTime / 60) === Math.floor(previous.localTime / 60)
+    if (frame.condition === previous.condition && Math.floor(frame.localTime) === Math.floor(previous.localTime)
       && (frame.daylight < .3) === (previous.daylight < .3)) return
     weatherStatusRef.current = frame
     setWeatherStatus(frame)
   }
-  function drawScene(snapshot: Snapshot) {
-    viewRef.current?.draw(snapshot, environmentFor(snapshot))
+  function drawScene(snapshot: Snapshot, now?: number) {
+    viewRef.current?.draw(snapshot, environmentFor(now))
   }
   function changeQuality(next: Quality) {
     qualityRef.current = next
@@ -431,10 +440,11 @@ export function App() {
   }
 
   function changeEnvironment(settings: EnvironmentSettings) {
+    if (settings.startMinute !== environmentRef.current.startMinute) worldClock.setTime(performance.now(), settings.startMinute * 60)
     environmentRef.current = settings
     setEnvironment(settings)
     const snapshot = simRef.current.state
-    announceWeather(environmentFor(snapshot))
+    announceWeather(environmentFor())
     drawScene(snapshot)
   }
   function cycleWipers() {
@@ -479,7 +489,7 @@ export function App() {
     const cues = new AnnouncementCues(tutorialRoute.stations, tutorialOrigin, tutorialRoute.serviceId)
     installRun(sim, cues, createRunId(), tutorialOrigin, null, null, new DrivingLesson())
   }
-  function installRun(sim: TrainSimulation<Route>, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null, settings = environmentRef.current, ride = false) {
+  function installRun(sim: TrainSimulation<Route>, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null, settings = environmentRef.current, ride = false, restoredClock?: number) {
     const nextRoute = sim.route
     simRef.current = sim
     cuesRef.current = cues
@@ -496,8 +506,12 @@ export function App() {
     environmentRef.current = settings
     setEnvironment(settings)
     const snapshot = sim.state
+    const now = performance.now()
+    const nextTime = restoredClock ?? snapshot.timetable?.time
+    if (nextTime !== undefined) worldClock.setTime(now, nextTime)
+    worldClock.setRate(now, ride ? rideSpeedRef.current : 1)
     setState(snapshot)
-    announceWeather(environmentFor(snapshot))
+    announceWeather(environmentFor(now))
     if (nextRoute === route && viewRef.current) {
       if (changedRide) setCameraMode(viewRef.current.setView(ride ? 'passenger' : 'cab'))
       setSeat(viewRef.current.currentSeat)
@@ -538,7 +552,7 @@ export function App() {
   function saveCheckpoint() {
     try {
       const run = saveRun(localStorage, { id: runId, service, direction, startIndex, diagramId },
-        simRef.current, cuesRef.current, lastCue.current?.id ?? null, lessonRef.current, environmentRef.current, passengerRef.current)
+        simRef.current, cuesRef.current, lastCue.current?.id ?? null, lessonRef.current, environmentRef.current, passengerRef.current, worldClock.read(performance.now()))
       setSlot({ status: 'ready', run })
       setSlotFeedback('saved')
     } catch { setSlotFeedback('writeError') }
@@ -549,7 +563,7 @@ export function App() {
     setSlotFeedback(null)
     if (latest.status !== 'ready') return
     const { sim, cues, identity, announcement, lesson } = latest.run
-    installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement, lesson, latest.run.environment, latest.run.passenger)
+    installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement, lesson, latest.run.environment, latest.run.passenger, latest.run.environmentClock)
     checkpointRef.current?.close()
   }
   function reset() {
@@ -591,7 +605,7 @@ export function App() {
     const snapshot = simRef.current.state
     setPhotoFailed(false)
     try {
-      const image = await view.capturePhoto(snapshot, environmentFor(snapshot))
+      const image = await view.capturePhoto(snapshot, environmentFor())
       const url = URL.createObjectURL(image)
       const download = document.createElement('a')
       download.href = url
@@ -703,7 +717,7 @@ export function App() {
               {cameraMode === 'overview' && inspection && <div className="view-tag landmark-label" data-testid="landmark">{inspection}</div>}
               <div className="weather" aria-label={climate.weather}>{underground && cameraMode !== 'overview' ? <Layers3 size={14} /> : <WeatherIcon size={14} />}
                 <span>{underground && cameraMode !== 'overview' ? line.tunnel : climate[weatherStatus.condition]}</span>
-                <strong data-testid={state.timetable ? 'service-clock' : 'environment-clock'}>{formatServiceClock(state.timetable?.time ?? weatherStatus.localTime, Boolean(state.timetable))}</strong>
+                <strong data-testid="environment-clock">{formatServiceClock(weatherStatus.localTime, true)}</strong>
               </div>
             </div>
           </div>
@@ -716,6 +730,7 @@ export function App() {
               <div className="camera-actions">
                 {passenger && !ended && <select className="ride-speed" aria-label={riding.speed} title={riding.speed} value={rideSpeed} onChange={event => {
                   const next = parseRideSpeed(event.target.value)
+                  worldClock.setRate(performance.now(), next)
                   rideSpeedRef.current = next
                   setRideSpeed(next)
                   try { localStorage.setItem(rideSpeedStorage, String(next)) } catch { /* storage is optional */ }

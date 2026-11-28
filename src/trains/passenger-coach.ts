@@ -53,7 +53,8 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
     const section = (from: number, to: number, bottom: number, top: number) => {
       if (to <= from || top <= bottom) return
       walls.push([side*1.371, (bottom+top)/2, (from+to)/2, .073, top-bottom, to-from])
-      if (bottom <= 1.27 && top >= 1.27) strip.push([side*1.413, 1.27, (from+to)/2, .045, .22, to-from])
+      const stripeBottom = Math.max(bottom, 1.165), stripeTop = Math.min(top, 1.515)
+      if (stripeBottom < stripeTop) strip.push([side*1.413, (stripeBottom+stripeTop)/2, (from+to)/2, .045, stripeTop-stripeBottom, to-from])
     }
     let cursor = -9.6
     for (const cut of cuts) {

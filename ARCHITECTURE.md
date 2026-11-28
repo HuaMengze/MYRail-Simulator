@@ -9,7 +9,7 @@
 | `src/rendering` | Three.js 渲染、相机、分块场景与地图库渲染适配。`station-clearance.ts` 负责站台和洞口净空，`footprint-clearance.ts` 裁切重叠的架空通道，`train-placement.ts` 根据转向架采样计算车体姿态和连接。自由摄影位姿独立于列车运行，导出仅写入渲染画布 |
 | `src/audio` | 声音播放、合成与车内广播 |
 | `src/signalling` | 区间闭塞、信号灯与列车保护曲线 |
-| `src/environment` | 由模拟时间驱动的天气、日照与兼容存档默认值 |
+| `src/environment` | 天气、昼夜循环与兼容存档默认值。环境时钟单独处理菜单暂停、倍速及 24 小时循环 |
 | `src/gameplay` | 时刻表、练习、自动观光、停车评分和驾驶历史 |
 | `src/ui` | 操作入口、HUD、视角和无障碍交互。运行配置草稿由 `run-setup.tsx` 管理，提交后交给现有运行入口 |
 | `src/locales` | 简体中文、繁体中文、英语和马来语 |
@@ -27,7 +27,7 @@
 | 信号、AI、停车或观光 | `signalling/blocks.ts`、`engine/traffic.ts`、`gameplay/stops.ts`、`gameplay/passenger.ts` 按需求选读 | `pnpm test:line` |
 | 新车站、线路或时刻表 | `routes/erl.ts`、`routes/services.ts`、`gameplay/timetable.ts` | `pnpm test:line` |
 | 站台穿模、桥面或建筑 | `rendering/station-clearance.ts`、`rendering/corridor-mesh.ts`、`rendering/road-surface.ts` | `pnpm test:scenery` |
-| 车体、车厢和连接 | `trains/emu-model.ts`、`trains/passenger-coach.ts`、`rendering/train-placement.ts` | `pnpm test:line` |
+| 车体、车厢和连接 | `trains/emu-model.ts`、`trains/erl-livery.ts`、`trains/passenger-coach.ts`、`rendering/train-placement.ts` | `pnpm test:line` |
 | HUD、线路图、设置 | `ui/driver-hud.tsx`、`ui/geographic-map.tsx`、`ui/route-dialog.tsx`、`ui/drive-preferences.tsx` 按界面选读 | 构建与浏览器 |
 | 存档、记录、操作说明 | `ui/run-record-dialogs.tsx`、`ui/controls-dialog.tsx`。存档格式见 `engine/run-save.ts` | `pnpm test:line` 与浏览器 |
 | 模块依赖 | `tests/module-boundaries.mjs` | `pnpm test:architecture` |

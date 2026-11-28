@@ -1,4 +1,4 @@
-# MYRail Simulator · Alpha 27
+# MYRail Simulator · Alpha 28
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
 

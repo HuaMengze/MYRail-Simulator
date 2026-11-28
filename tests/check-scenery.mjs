@@ -4,9 +4,9 @@ import { Group, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak, tunnel
+let railway, geography, mesh, surface, clearance, salak, tunnel, overview
 try {
-  [railway, geography, mesh, surface, clearance, salak, tunnel] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel, overview] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
@@ -14,6 +14,7 @@ try {
     vite.ssrLoadModule('/src/rendering/station-clearance.ts'),
     vite.ssrLoadModule('/src/rendering/salak-platform.ts'),
     vite.ssrLoadModule('/src/rendering/tunnel-shell.ts'),
+    vite.ssrLoadModule('/src/rendering/overview-camera.ts'),
   ])
 } finally {
   await vite.close()
@@ -24,6 +25,9 @@ const { makeMappedScenery } = mesh
 const { roadOffsets, roadApproachLift } = surface
 const { StationClearance, stationShoulder } = clearance
 const { renderedStructures, makeTunnelShell } = tunnel
+const { overviewPlatformAt, platformLens } = overview
+assert(platformLens(180, 45) < platformLens(90, 45), 'The fixed camera zoom compensates for distance')
+assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view')
 
 {
   const station = new Group(), signs = []
@@ -173,17 +177,16 @@ for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
     clearedStations++
   }
   for (const station of route.stations) {
-    const focus = model.inspection(route, station.position)
-    assert(focus, station.name)
-    if (station.id === 'salak') assert.equal(focus[3], 'Salak Tinggi')
+    const focus = overviewPlatformAt(route.stations, station.position)
+    assert.equal(focus, station)
     for (const side of [-1, 1]) {
       const platformEnd = station.position + side * station.platformLength / 2
-      assert.equal(model.inspection(route, platformEnd - side * .25), focus, 'Keep one fixed frame along the entire platform')
-      assert.equal(model.inspection(route, platformEnd + side * .25), undefined, 'Overview follows the train just beyond the platform')
+      assert.equal(overviewPlatformAt(route.stations, platformEnd - side * .25), focus, 'Keep one fixed frame along the entire platform')
+      assert.equal(overviewPlatformAt(route.stations, platformEnd + side * .25), undefined, 'Overview follows the train just beyond the platform')
     }
   }
-  assert.equal(model.inspection(route, model.position(route, 45968.7)), undefined, 'No fixed frame at the ERL depot outside Salak Tinggi')
-  assert.equal(model.inspection(route, model.position(route, 2075.5)), undefined, 'No fixed frame at KTM Mid Valley outside the ERL platforms')
+  assert.equal(overviewPlatformAt(route.stations, model.position(route, 45968.7)), undefined, 'No fixed frame at the ERL depot outside Salak Tinggi')
+  assert.equal(overviewPlatformAt(route.stations, model.position(route, 2075.5)), undefined, 'No fixed frame at KTM Mid Valley outside the ERL platforms')
   for (let start = -546; start < route.length + 546; start += 546) {
     const region = model.region(route, start, start + 546)
     const group = new Group()

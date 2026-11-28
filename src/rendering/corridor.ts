@@ -27,7 +27,6 @@ interface FootprintMask {
 }
 const referenceStops = [0, 9141.42, 31617.3, 46795.87, 56312.35, 58753.25]
 const reverseStops = [...referenceStops].reverse()
-const inspectionBuildings = new Set([638688527, 122345016, 1164909160, 165373122, 6848621, 1033454782])
 
 function forRange<T extends [number, ...unknown[]]>(features: T[], start: number, end: number) {
   let low = 0
@@ -83,7 +82,7 @@ class ElevationGrid {
   }
 }
 
-export type ScenerySource = Pick<Corridor, 'position' | 'region' | 'railDatum' | 'groundElevation' | 'cover' | 'occupied' | 'inspection'>
+export type ScenerySource = Pick<Corridor, 'position' | 'region' | 'railDatum' | 'groundElevation' | 'cover' | 'occupied'>
 
 export class Corridor {
   private grid: ElevationGrid
@@ -93,7 +92,6 @@ export class Corridor {
   private roadBridges = new Map<string, Path[]>()
   private roadJunctions = new Set<string>()
   private masks = new Map<Building | Area, FootprintMask>()
-  private focus: Building[]
   private profiles = new WeakMap<Route, Float32Array>()
   private routeMeters = new WeakMap<Route, { forward: number[]; reverse: number[] }>()
 
@@ -117,7 +115,6 @@ export class Corridor {
         this.roadBridges.set(key, peers)
       }
     }
-    this.focus = this.buildings.filter(([, id]) => inspectionBuildings.has(id))
   }
 
   private remap(value: number, source: number[], target: number[]) {
@@ -223,15 +220,6 @@ export class Corridor {
     return profile[low] * (1 - blend) + profile[low + 1] * blend
   }
 
-  inspection(route: Route, position: number) {
-    const station = route.stations.find(stop => Math.abs(stop.position - position) <= stop.platformLength / 2)
-    if (!station) return
-    const reference = this.reference(route, station.position)
-    return this.focus.reduce<Building | undefined>((nearest, building) => {
-      const gap = Math.abs(building[0] - reference)
-      return gap < 560 && (!nearest || gap < Math.abs(nearest[0] - reference)) ? building : nearest
-    }, undefined)
-  }
 }
 
 let loading: Promise<Corridor> | undefined

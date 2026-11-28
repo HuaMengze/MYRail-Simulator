@@ -22,6 +22,7 @@ import type { PhotoDirection } from './photo-camera'
 import { passengerDisplayFor } from '../gameplay/passenger-display'
 import { makeSalakPlatforms } from './salak-platform'
 import { makeTunnelShell, renderedStructures } from './tunnel-shell'
+import { overviewPlatformAt, platformLens } from './overview-camera'
 
 const cameraModes = ['cab', 'window', 'overview', 'chase', 'passenger'] as const
 export type CameraMode = typeof cameraModes[number]
@@ -87,6 +88,7 @@ function randomGenerator(seed: number) {
 export class RailwayView {
   private scene = new T.Scene()
   private camera = new T.PerspectiveCamera(56, 1, 0.14, 1550)
+  private overviewWideFov = 56
   private rig = new T.Group()
   private cab = new T.Group()
   private desk: CabDesk
@@ -658,6 +660,7 @@ export class RailwayView {
     const horizontalFov = 2 * Math.atan((this.mode === 'overview' ? 1.43 : this.mode === 'passenger' ? 1.91 : 1.8) / 2.02)
     const verticalFov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(horizontalFov / 2) / this.camera.aspect))
     this.camera.fov = this.photo?.fov ?? Math.min(verticalFov, this.inCab ? 62 : 90)
+    if (this.mode === 'overview' && !this.photo) this.overviewWideFov = this.camera.fov
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(width, height, false)
   }
@@ -738,26 +741,23 @@ export class RailwayView {
   }
 
   private drawOverview(position: number) {
-    const focus = this.corridor.inspection(this.route, position)
-    this.lastInspection = focus?.[3] ?? null
-    if (focus) {
-      const [reference, , style, , , , x, z] = focus
-      const anchor = this.corridor.position(this.route, reference)
-      const rail = this.track(anchor, 0)
-      const ahead = this.track(anchor + 24)
-      const dx = x - rail.x, dz = z - rail.z
-      const span = Math.hypot(dx, dz)
-      const side = this.frame(anchor).nx * dx + this.frame(anchor).nz * dz > 0 ? 1 : -1
-      const large = ['sentral', 'tbs', 't1', 'gateway', 'depot'].includes(style)
-      const airport = style === 't1' || style === 'gateway'
-      this.rig.position.copy(this.track(anchor - (airport ? 240 : large ? 180 : 110), -side * (airport ? 160 : large ? 122 : 82), airport ? 181 : large ? 145 : 97))
-      this.aim.set(x + (ahead.x - rail.x) * 0.65, this.terrainAt(reference, x, z).ground + (large ? 9 : 4), z + (ahead.z - rail.z) * 0.65)
-      if (span > 180) this.rig.position.y += 24
+    const platform = overviewPlatformAt(this.route.stations, position)
+    this.lastInspection = platform?.name ?? null
+    if (platform) {
+      const end = platform.position + platform.platformLength / 2
+      this.rig.position.copy(this.track(end + 16, 2, 5.1))
     } else {
-      this.rig.position.copy(this.track(position - 44, -46, 35))
-      this.aim.copy(this.track(position + 58, 0, 2))
+      const enclosed = this.inTunnel(position) || this.inTunnel(position + 23)
+      this.rig.position.copy(this.track(position + (enclosed ? 16 : 23), enclosed ? 3 : 7.1, enclosed ? 4.6 : 8.8))
     }
-    this.camera.rotation.x = 0
+    const { carLength } = this.playerTrain.layout
+    this.playerTrain.cars[0].localToWorld(this.aim.set(0, 1.8, -carLength / 2))
+    const fov = platform ? platformLens(this.rig.position.distanceTo(this.aim), this.overviewWideFov) : this.overviewWideFov
+    if (Math.abs(this.camera.fov - fov) > .08) {
+      this.camera.fov = fov
+      this.camera.updateProjectionMatrix()
+    }
+    this.camera.rotation.set(0, 0, 0)
     this.rig.lookAt(this.aim.multiplyScalar(-1).addScaledVector(this.rig.position, 2))
   }
 

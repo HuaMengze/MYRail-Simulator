@@ -1,32 +1,44 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { build } from 'vite'
 
-const dist = new URL('../dist/', import.meta.url)
+const root = fileURLToPath(new URL('../', import.meta.url))
+const publicFiles = new URL('../public/', import.meta.url)
 const output = process.argv[2]
   ? resolve(process.argv[2])
   : fileURLToPath(new URL('../portable/MYRail-Simulator.html', import.meta.url))
 const encoding = 'utf8'
-const resourceFiles = async (dir, extension) => (await readdir(new URL(dir + '/', dist)))
+const resourceFiles = async (dir, extension) => (await readdir(new URL(dir + '/', publicFiles)))
   .filter(name => name.endsWith(extension)).sort().map(name => dir + '/' + name)
 const makeEmbeddedAsset = async (file, mime) => {
-  const bytes = await readFile(new URL(file, dist))
+  const bytes = await readFile(new URL(file, publicFiles))
   return `<script type="application/octet-stream" id="myrail-asset:${file}" data-mime="${mime}">${bytes.toString('base64')}</script>`
 }
 
-let page = await readFile(new URL('index.html', dist), encoding)
+const result = await build({ root, mode: 'portable', build: { write: false, copyPublicDir: false } })
+const files = (Array.isArray(result) ? result : [result]).flatMap(bundle => bundle.output)
+const scripts = files.filter(file => file.type === 'chunk')
+const html = files.find(file => file.fileName === 'index.html')
+if (scripts.length !== 1 || html?.type !== 'asset') {
+  throw new Error('The portable build must contain one JavaScript chunk and an HTML entry.')
+}
+let page = String(html.source)
 const scriptTag = /<script type="module"[^>]* src="(\.\/assets\/[^"]+\.js)"[^>]*><\/script>/
 const cssLink = /<link rel="stylesheet"[^>]* href="(\.\/assets\/[^"]+\.css)"[^>]*>/
 const scriptPath = page.match(scriptTag)?.[1]
 const cssPath = page.match(cssLink)?.[1]
-if (!scriptPath || !cssPath) throw new Error('Build the production game before creating the portable HTML.')
+const style = cssPath && files.find(file => file.fileName === cssPath.slice(2))
+if (scripts[0].fileName !== scriptPath?.slice(2) || !style || style.type !== 'asset') {
+  throw new Error('The portable HTML must reference its bundled script and stylesheet.')
+}
+const js = scripts[0].code
+const css = String(style.source)
 
-const [js, css, geometry, announcements, notices] = await Promise.all([
-  readFile(new URL(scriptPath, dist), encoding),
-  readFile(new URL(cssPath, dist), encoding),
+const [geometry, announcements, notices] = await Promise.all([
   resourceFiles('geography', '.json'),
   resourceFiles('pa', '.wav'),
-  readdir(new URL('notices/', dist)),
+  readdir(new URL('notices/', publicFiles)),
 ])
 if (!geometry.includes('geography/corridor.json') || !geometry.includes('geography/terrain.json') || announcements.length === 0) {
   throw new Error('The production build is missing scenery or announcement files.')
@@ -35,7 +47,7 @@ const assets = await Promise.all([
   ...geometry.map(file => makeEmbeddedAsset(file, 'application/json')),
   ...announcements.map(file => makeEmbeddedAsset(file, 'audio/wav')),
 ])
-const thirdParty = await Promise.all(notices.sort().map(file => readFile(new URL('notices/' + file, dist), encoding)))
+const thirdParty = await Promise.all(notices.sort().map(file => readFile(new URL('notices/' + file, publicFiles), encoding)))
 const licenseText = thirdParty.join('\n\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 page = page.replace(scriptTag, () => '<script type="module">\n' + js.replace(/<\/script/gi, '<\\/script') + '\n</script>')
   .replace(cssLink, () => '<style>\n' + css.replace(/<\/style/gi, '<\\/style') + '\n</style>')

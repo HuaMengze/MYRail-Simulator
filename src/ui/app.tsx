@@ -15,10 +15,7 @@ import { services } from '../routes/services'
 import type { ServiceId } from '../routes/services'
 import { TrainSimulation } from '../engine/simulation'
 import type { Action, Notice, Snapshot } from '../engine/simulation'
-import { RailwayView } from '../rendering/railway-view'
-import { createErlFleet } from '../trains/erl-fleet'
-import type { CameraMode } from '../rendering/railway-view'
-import { loadCorridor } from '../rendering/corridor'
+import type { CameraMode, RailwayView } from '../rendering/railway-view'
 import { TrainAudio } from '../audio/sound'
 import type { ListeningPosition } from '../audio/sound'
 import { lineText, locales, messages } from '../locales/messages'
@@ -132,7 +129,7 @@ export function App() {
   const routeRef = useRef<HTMLDialogElement>(null)
   const [full, setFull] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [sceneError, setSceneError] = useState<'webgl' | 'mapError' | null>(null)
+  const [sceneError, setSceneError] = useState<'webgl' | 'mapError' | 'sceneLoadError' | null>(null)
   const [cuesRef] = useState(() => ({ current: new AnnouncementCues(routes.airport.stations) }))
   const lessonRef = useRef<DrivingLesson | null>(null)
   const audioRef = useRef<TrainAudio | null>(null)
@@ -252,24 +249,35 @@ export function App() {
     setInspection(null)
     setSceneError(null)
     setLoading(true)
-    void loadCorridor().then(corridor => {
-      if (cancelled) return
+    async function prepareScene() {
+      let stage: NonNullable<typeof sceneError> = 'sceneLoadError'
       try {
+        const [{ RailwayView }, { createErlFleet }, map] = await Promise.all([
+          import('../rendering/railway-view'),
+          import('../trains/erl-fleet'),
+          import('../rendering/corridor').then(({ loadCorridor }) =>
+            loadCorridor().then(corridor => ({ corridor }), error => ({ error } as const))),
+        ])
+        if (cancelled) return
+        if ('error' in map) {
+          stage = 'mapError'
+          throw map.error
+        }
+        stage = 'webgl'
+        const { corridor } = map
         const view = new RailwayView(host, route, corridor, createErlFleet(route.serviceId), qualityRef.current, unitRef.current)
         if (passengerRef.current) view.setView('passenger')
         viewRef.current = view
         needsFrame = true
       } catch (error) {
-        console.warn('3D view initialization failed', error)
-        setSceneError('webgl')
+        if (cancelled) return
+        console.warn('Railway scene initialization failed', error)
+        setSceneError(stage)
+      } finally {
+        if (!cancelled) setLoading(false)
       }
-      setLoading(false)
-    }).catch(error => {
-      if (cancelled) return
-      console.warn('Offline scenery failed to load', error)
-      setSceneError('mapError')
-      setLoading(false)
-    })
+    }
+    void prepareScene()
     const tick = (now: number) => {
       if (photoRef.current || menuRef.current?.open || routeRef.current?.open || helpRef.current?.open || historyRef.current?.open || checkpointRef.current?.open || simRef.current.route !== route) {
         if (!paused) {

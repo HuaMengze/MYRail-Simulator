@@ -26,6 +26,7 @@ const en = {
   start: 'Origin', end: 'Destination', upcoming: 'Next limit', ahead: 'ahead',
   helpBody: 'Drive KLIA Transit in either direction. Reduce speed on approach, stop within 12 m of the STOP board, apply the brake and open the doors. Wait for the dwell timer before closing the doors.',
   webgl: 'The 3D view needs WebGL 2. Enable hardware acceleration or use a browser with WebGL 2 support.',
+  sceneLoadError: 'The 3D components could not load. Reload the page to try again.',
   viewport: 'First-person railway driving view',
 }
 type Dictionary = Record<keyof typeof en, string>
@@ -54,6 +55,7 @@ const cn: Dictionary = {
   start:'始发站', end:'终点站', upcoming:'下一限速', ahead:'前方',
   helpBody:'KLIA Transit 支持双向驾驶。进站减速，在 STOP 停车标 12 米以内停稳，施加制动并开门。停站倒计时结束后可关门发车。',
   webgl:'3D 驾驶需要 WebGL 2。请启用硬件加速，或使用支持 WebGL 2 的浏览器。',
+  sceneLoadError:'三维组件加载失败。请刷新页面重试。',
   viewport:'第一人称铁路驾驶画面',
 }
 const tw: Dictionary = {
@@ -80,6 +82,7 @@ const tw: Dictionary = {
   start:'起站', end:'終點站', upcoming:'下一限速', ahead:'前方',
   helpBody:'KLIA Transit 支援雙向駕駛。進站減速，在 STOP 停車標 12 公尺內停妥，施加煞車並開門。停站倒數結束後可關門發車。',
   webgl:'3D 駕駛需要 WebGL 2。請啟用硬體加速，或使用支援 WebGL 2 的瀏覽器。',
+  sceneLoadError:'三維元件載入失敗。請重新整理網頁。',
   viewport:'第一人稱鐵路駕駛畫面',
 }
 const ms: Dictionary = {
@@ -106,6 +109,7 @@ const ms: Dictionary = {
   start:'Asal', end:'Destinasi', upcoming:'Had seterusnya', ahead:'di hadapan',
   helpBody:'Pandu KLIA Transit dalam kedua-dua arah. Perlahankan tren, berhenti dalam lingkungan 12 m dari papan STOP, gunakan brek dan buka pintu. Tunggu kira detik sebelum menutup pintu.',
   webgl:'Paparan 3D memerlukan WebGL 2. Hidupkan pecutan perkakasan atau gunakan pelayar yang menyokong WebGL 2.',
+  sceneLoadError:'Komponen 3D gagal dimuatkan. Muat semula halaman untuk mencuba lagi.',
   viewport:'Pandangan pemanduan rel orang pertama',
 }
 export const messages: Record<Locale, Dictionary> = { en, 'zh-CN': cn, 'zh-TW': tw, ms }

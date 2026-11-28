@@ -1,4 +1,4 @@
-# MYRail Simulator · Alpha 18
+# MYRail Simulator · Alpha 19
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
 
@@ -6,7 +6,7 @@
 
 ## 单文件网页版
 
-下载 `MYRail-Simulator.html` 后，用支持 WebGL 2 的 Edge 或 Chrome 打开即可游玩。该文件内置游戏、地图与报站音频，可离线运行。源代码中运行 `npm run build:portable` 可生成 `portable/MYRail-Simulator.html`。浏览器对本地文件的存档支持可能不同。
+下载 `MYRail-Simulator.html` 后，用支持 WebGL 2 的 Edge 或 Chrome 打开即可游玩。该文件内置游戏、地图与报站音频，可离线运行。源代码中运行 `pnpm build:portable` 可生成 `portable/MYRail-Simulator.html`。浏览器对本地文件的存档支持可能不同。
 
 ## 启动
 

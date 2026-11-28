@@ -1,0 +1,25 @@
+# MYRail Simulator 架构
+
+| 目录 | 职责与入口 |
+| --- | --- |
+| `src/engine` | `simulation.ts` 在 120 Hz 固定步长编排运行、信号与停车，`traffic.ts` 管理列车占用，`run-save.ts` 组装与恢复存档 |
+| `src/physics` | `motion.ts` 计算牵引、阻力、坡度、制动与加速度变化，`controls.ts` 定义当前输入档位 |
+| `src/routes` | `model.ts` 定义独立线路契约与校验，`erl.ts`、`track-data.ts` 和 `services.ts` 实现当前线路数据 |
+| `src/trains` | 车辆性能、尺寸、编组、模型接口与 ERL 模型。渲染器接收外部注入的车队模型 |
+| `src/rendering` | Three.js 渲染、相机、分块场景与地图库渲染适配 |
+| `src/audio` | 声音播放、合成与车内广播 |
+| `src/signalling` | 区间闭塞、信号灯与列车保护曲线 |
+| `src/environment` | 由模拟时间驱动的天气、日照与兼容存档默认值 |
+| `src/gameplay` | 时刻表、练习、停车评分和驾驶历史 |
+| `src/ui` | 操作入口、HUD、视角和无障碍交互 |
+| `src/locales` | 简体中文、繁体中文、英语和马来语 |
+| `tests` | 模块边界、独立线路与车辆、全线运行、存档与场景回归 |
+
+`TrainSimulation` 接收 `RailRoute` 和 `VehicleSpec`。核心控制只读取线路距离、停站表、限速、信号、曲线和坡度，按注入的列车参数计算运动。测试用非 ERL 线路和两种车组验证了这条接入路径。渲染层通过 `FleetModels` 接收 Three.js 车厢组和编组尺寸，与运行时模型类型解耦。停车和评分由玩法模块维护。同一模拟状态供 HUD、渲染和音频使用。
+
+## 导入线路与车型
+
+1. 在 `routes` 用 `defineRoute` 注册各方向的轨迹、站点、停站表、限速及坡度。距离和轨迹使用米。需要自定义闭塞时提供线路的信号数组。
+2. 在 `trains` 提供车辆质量、牵引、制动、阻力和编组参数。模型按 `TrainModel` 暴露车组根节点、逐节车厢及门动画，位置和转向由渲染层处理。
+3. 在应用组装入口接入线路、列车和可用模式。新增服务的本地化、地景、广播和时刻表归对应内容模块。当前 ERL 使用 `gameplay/erl-catalog.ts` 登记线路和车型，`trains/erl-fleet.ts` 创建车队，界面负责组合地景来源和四语资料。其他铁路可通过自己的内容目录和 `ScenerySource` 接入。独立线路和车型已通过模拟测试，尚无通用 MOD 安装入口。
+4. 按 `pnpm build`、`pnpm test` 和浏览器运行路径验证。可在 `tests/check-line.mjs` 参考独立线路和车型的验证案例。无需修改核心运行或运动计算。

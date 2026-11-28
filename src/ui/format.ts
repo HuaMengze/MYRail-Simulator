@@ -1,0 +1,19 @@
+import type { Locale } from '../locales/messages'
+import type { Action } from '../engine/simulation'
+
+export const railwayKeys: Record<string, Action> = {
+  w: 'powerUp', arrowup: 'powerUp', s: 'powerDown', arrowdown: 'powerDown',
+  q: 'brakeUp', e: 'brakeDown', d: 'doors', ' ': 'emergency', r: 'acknowledge',
+}
+
+export function formatDistance(signedMeters: number, locale: Locale) {
+  const meters = Math.abs(signedMeters)
+  const unit = meters >= 1000 ? 'km' : 'm'
+  const number = meters >= 1000 ? meters / 1000 : meters
+  const formatted = number.toLocaleString(locale, { maximumFractionDigits: meters >= 1000 ? 2 : 0, minimumFractionDigits: meters >= 1000 ? 2 : 0 })
+  return (signedMeters < -0.5 ? '−' : '') + formatted + ' ' + unit
+}
+
+export function formatClock(seconds: number) {
+  return [Math.floor(seconds / 60), Math.floor(seconds % 60)].map(value => String(value).padStart(2, '0')).join(':')
+}

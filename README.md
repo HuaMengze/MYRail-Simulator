@@ -108,20 +108,7 @@ npm run preview
 
 持续开发中的验收路线图与当前进度见 [开发记录](DEVELOPMENT.md)。
 
-| 模块 | 内容 |
-| --- | --- |
-| `src/track-data.ts`、`src/route.ts` | 双向轨迹、站点、停站时间、模拟限速和区段类型 |
-| `src/timetable.ts`、`src/run-history.ts` | 公开班次样本、准点结算与浏览器运行记录 |
-| `src/run-save.ts`、`src/checkpoint-data.ts` | 版本化存档、状态校验与恢复 |
-| `src/tutorial.ts`、`src/tutorial-panel.tsx` | 基于列车状态的教学判定与四语指导 |
-| `src/environment.ts`、`src/atmosphere.ts` | 基于模拟时间的日照、天气状态、天空、降雨和湿表面 |
-| `src/traffic.ts`、`src/emu-model.ts` | AI 运行、道岔占用与四节编组外部模型 |
-| `src/signalling.ts`、`src/protection.ts` | 信号布局、区间占用、出站联锁与速度保护曲线 |
-| `src/physics.ts` | 120 Hz 固定步长牵引、惰行、制动、车门联锁和逐站评分 |
-| `src/rendering.ts` | 沿轨迹分块加载双线、接触网、站台、隧道、高架与三种驾驶视角 |
-| `src/corridor.ts`、`src/corridor-mesh.ts`、`public/geography/` | 本地高程、建筑轮廓、道路和桥梁数据，以及分块生成的地标几何 |
-| `src/announcements.ts`、`src/audio.ts`、`public/pa/` | 双语文案、报站触发、音频播放和随包音频 |
-| `src/ui.tsx`、`src/styles.css`、`src/i18n.ts` | 驾驶控制、地理线路图、字幕和四语界面 |
+项目目录、依赖边界及新增线路和车型的方法见 [架构文档](ARCHITECTURE.md)。
 
 生产构建和类型检查已通过。浏览器验证了双向换线、选择发车站、3D 场景和发车时的双语广播。自动测试完成两个方向各五次站停，检查停站倒计时、车门联锁、报站音频文件、逐站评分和冲站失败。在本次测试驾驶策略下，两个方向均约 36 分钟。场景测试在两个方向逐块生成地图几何，验证地标、道路、高架、跑道等要素以及坐标有效性。
 

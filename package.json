@@ -1,13 +1,13 @@
 {
   "name": "myrail-simulator",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node scripts/check-line.mjs"
+    "test": "node tests/module-boundaries.mjs && node tests/check-line.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",

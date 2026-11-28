@@ -45,6 +45,8 @@ import { RouteDialog } from './route-dialog'
 import { CheckpointDialog, HistoryDialog } from './run-record-dialogs'
 import { DrivePreferences, weatherIcon } from './drive-preferences'
 import { ControlsDialog } from './controls-dialog'
+import { BenchmarkPanel } from './benchmark-panel'
+import { FrameBenchmark } from '../rendering/frame-benchmark'
 import { RunSetup } from './run-setup'
 import type { RunSetupValues } from './run-setup'
 import { sessionText } from '../locales/session'
@@ -68,6 +70,7 @@ function savedLocale(): Locale {
 
 const qualityStorage = 'myrail-graphics-quality'
 const rideSpeedStorage = 'myrail-ride-speed'
+const wantsBenchmark = new URLSearchParams(window.location.search).get('benchmark') === '1'
 
 function savedQuality(): Quality {
   try { return parseQuality(localStorage.getItem(qualityStorage)) }
@@ -76,6 +79,7 @@ function savedQuality(): Quality {
 
 export function App() {
   const [locale, setLocale] = useState<Locale>(savedLocale)
+  const [benchmarkReport, setBenchmarkReport] = useState<string | null>(null)
   const [quality, setQuality] = useState(savedQuality)
   const qualityRef = useRef(quality)
   const [direction, setDirection] = useState<Direction>('airport')
@@ -231,6 +235,7 @@ export function App() {
     let lastEnvironmentPaint = -1
     let frameWeather = environmentAt(environmentRef.current, simRef.current.simulatedSeconds, cached.timetable?.time)
     let paused = false
+    let benchmark = wantsBenchmark ? new FrameBenchmark() : null
     const invalidate = () => { needsFrame = true }
     const resizeObserver = new ResizeObserver(invalidate)
     resizeObserver.observe(hostRef.current)
@@ -241,6 +246,7 @@ export function App() {
     setSeat('leftSeat')
     setInspection(null)
     setSceneError(null)
+    if (benchmark) setBenchmarkReport(null)
     setLoading(true)
     async function prepareScene() {
       let stage: NonNullable<typeof sceneError> = 'sceneLoadError'
@@ -273,6 +279,7 @@ export function App() {
     void prepareScene()
     const tick = (now: number) => {
       if (photoRef.current || menuRef.current?.open || routeRef.current?.open || helpRef.current?.open || historyRef.current?.open || checkpointRef.current?.open || simRef.current.route !== route) {
+        benchmark?.reset()
         if (!paused) {
           sound?.update(0, 0, 0)
           sound?.setRain(0, true)
@@ -346,6 +353,21 @@ export function App() {
         const current = publish ? cached : simRef.current.state
         position = current.position
         drawScene(current)
+        if (benchmark && view) {
+          if (document.hidden || current.speed < 20 || (passengerRef.current && rideSpeedRef.current !== 1)) {
+            benchmark.reset()
+          } else {
+            const configuration = view.benchmarkConfiguration
+            const result = benchmark.record(now, current.position, JSON.stringify(configuration))
+            if (result) {
+              setBenchmarkReport(JSON.stringify({
+                service: route.service, direction: route.direction, ...configuration,
+                renderer: view.benchmarkRenderer, ...result,
+              }, null, 2))
+              benchmark = null
+            }
+          }
+        }
         lastEnvironmentPaint = environmentPaint
         const label = viewRef.current?.inspectionName ?? null
         if (label !== sceneLabel) { sceneLabel = label; setInspection(label) }
@@ -353,7 +375,7 @@ export function App() {
       }
       animation = requestAnimationFrame(tick)
     }
-    const onVisibility = () => { previous = 0; photoPrevious = 0; photoHeld.current.clear() }
+    const onVisibility = () => { previous = 0; photoPrevious = 0; photoHeld.current.clear(); benchmark?.reset() }
     const onFull = () => setFull(document.fullscreenElement === frameRef.current)
     document.addEventListener('visibilitychange', onVisibility)
     document.addEventListener('fullscreenchange', onFull)
@@ -660,6 +682,7 @@ export function App() {
             close={togglePhoto} capture={() => void savePhoto()} move={movePhoto} rotate={rotatePhoto} zoom={zoomPhoto} />}
           {loading && <div className="scene-message">{t.loading}</div>}
           {sceneError && <div className="scene-message">{t[sceneError]}</div>}
+          {wantsBenchmark && <BenchmarkPanel locale={locale} report={benchmarkReport} />}
           <div className="scene-top">
             <div className="drive-label">
               <button className="glass-button" ref={menuEntry} onClick={openDriveMenu} aria-label={session.menu} title={session.menu + ' (Esc)'}><Menu size={20} /></button>

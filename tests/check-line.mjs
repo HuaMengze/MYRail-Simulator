@@ -108,10 +108,24 @@ try {
   let sampleMotion = { speed: 130 / 3.6, acceleration: 0, throttle: 4, brake: 0, emergency: false, intervention: false, grade: -.025 }
   for (let tick = 0; tick < 2400; tick++) {
     const motion = integrateMotion(rollingStock.erlVehicle, sampleMotion, 1 / 120)
+    assert(Math.abs(motion.acceleration - sampleMotion.acceleration) <= rollingStock.erlVehicle.comfortJerk / 120 + 1e-12)
     sampleMotion = { ...sampleMotion, speed: motion.nextSpeed, acceleration: motion.acceleration }
-    assert(sampleMotion.speed * 3.6 <= 140.01, 'The governor respects 140 km/h on a descent')
+    assert(sampleMotion.speed * 3.6 <= 140 + 1e-5, 'The governor respects 140 km/h on a descent')
   }
-  assert(sampleMotion.speed * 3.6 >= 139.9)
+  assert(Math.abs(sampleMotion.speed * 3.6 - 140) <= 1e-5)
+  const { FrameBenchmark } = await vite.ssrLoadModule('/src/rendering/frame-benchmark.ts')
+  const benchmark = new FrameBenchmark()
+  benchmark.record(0, 0, 'low')
+  benchmark.record(3000, 30, 'medium')
+  assert.equal(benchmark.record(5990, 60, 'medium'), undefined)
+  for (let frame = 0; frame < 1990; frame++) {
+    assert.equal(benchmark.record(6000 + frame * 10, 60 + frame * .3, 'medium'), undefined)
+  }
+  const performance = benchmark.record(26000, 660, 'medium')
+  assert.equal(performance.distanceMetres, 600)
+  assert.equal(performance.p99Ms, 10)
+  assert.equal(performance.worstMs, 110)
+  assert.equal(performance.framesOver50Ms, 1)
   for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
     assert.equal(route.designSpeed, 145)
     assert(route.speedZones.every(zone => zone.limit <= 145))
@@ -712,17 +726,17 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
 {
   function recordCruise(cruiseByLeg, { speed, limit, permitted, stationIndex }) {
     const kmh = speed * 3.6
-    assert(kmh <= 140.001, 'Passenger driver exceeded the vehicle speed cap')
+    assert(kmh <= 140 + 1e-5, 'Passenger driver exceeded the vehicle speed cap')
     const cruise = cruiseByLeg.get(stationIndex) ?? { peak: 0, streak: 0, longest: 0 }
     cruise.peak = Math.max(cruise.peak, kmh)
-    cruise.streak = limit === 145 && permitted >= 140 && Math.round(kmh) === 140 ? cruise.streak + .12 : 0
+    cruise.streak = limit === 145 && permitted >= 140 && Math.abs(kmh - 140) <= 1e-5 ? cruise.streak + .12 : 0
     cruise.longest = Math.max(cruise.longest, cruise.streak)
     cruiseByLeg.set(stationIndex, cruise)
   }
   function verifyCruise(route, cruiseByLeg, traffic) {
     for (const stop of route.calls.slice(1)) {
       const { peak, longest } = cruiseByLeg.get(stop)
-      assert(longest >= 1, `${route.service} ${route.direction} to ${route.stations[stop].name} (${traffic}): peak ${peak.toFixed(2)} km/h, cruise ${longest.toFixed(2)} s`)
+      assert(longest >= 1, `${route.service} ${route.direction} to ${route.stations[stop].name} (${traffic}): peak ${peak.toFixed(6)} km/h, cruise ${longest.toFixed(2)} s`)
     }
   }
   for (const service of ['transit', 'express']) {

@@ -586,6 +586,21 @@ export class RailwayView {
 
   setSpeedUnit(unit: string) { this.desk.setUnit(unit) }
 
+  get benchmarkConfiguration() {
+    const canvas = this.renderer.domElement
+    return {
+      quality: this.quality, camera: this.mode,
+      viewport: [this.host.clientWidth, this.host.clientHeight],
+      buffer: [canvas.width, canvas.height],
+    }
+  }
+
+  get benchmarkRenderer() {
+    const context = this.renderer.getContext()
+    const debug = context.getExtension('WEBGL_debug_renderer_info')
+    return String(context.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER))
+  }
+
   setQuality(quality: Quality) {
     if (quality === this.quality) return
     this.quality = quality

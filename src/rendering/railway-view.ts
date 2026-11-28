@@ -3,7 +3,8 @@ import type { RailRoute as Route, Station } from '../routes/model'
 import type { Snapshot } from '../engine/simulation'
 import { aspectAt } from '../signalling/blocks'
 import type { SignalAspect } from '../signalling/blocks'
-import type { FleetModels, TrainModel } from '../trains/model'
+import { seatViews } from '../trains/model'
+import type { FleetModels, SeatView, TrainModel } from '../trains/model'
 import { oppositeTrack, sidingOffsetAt } from '../engine/traffic'
 import type { Siding, TrafficTrain } from '../engine/traffic'
 import type { ScenerySource, Region } from './corridor'
@@ -11,7 +12,8 @@ import { makeMappedScenery } from './corridor-mesh'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
 
-export type CameraMode = 'cab' | 'window' | 'overview' | 'chase'
+const cameraModes = ['cab', 'window', 'overview', 'chase', 'passenger'] as const
+export type CameraMode = typeof cameraModes[number]
 
 const dummy = new T.Object3D()
 const up = new T.Vector3(0, 1, 0)
@@ -87,6 +89,7 @@ export class RailwayView {
   private lastChunk = Number.NaN
   private sampleCache?: Map<number, { x: number; y: number; z: number; nx: number; nz: number }>
   private mode: CameraMode = 'cab'
+  private seat: SeatView = 'leftSeat'
   private aim = new T.Vector3()
   private lastInspection: string | null = null
   private siding: Siding | null = null
@@ -570,24 +573,40 @@ export class RailwayView {
     const { clientWidth: width, clientHeight: height } = this.host
     if (!width || !height) return
     this.camera.aspect = width / height
-    const horizontalFov = 2 * Math.atan((this.mode === 'overview' ? 1.43 : 1.8) / 2.02)
+    const horizontalFov = 2 * Math.atan((this.mode === 'overview' ? 1.43 : this.mode === 'passenger' ? 1.91 : 1.8) / 2.02)
     this.camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(horizontalFov / 2) / this.camera.aspect))
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(width, height, false)
   }
 
   toggleView() {
-    this.mode = this.mode === 'cab' ? 'window' : this.mode === 'window' ? 'overview' : this.mode === 'overview' ? 'chase' : 'cab'
+    const views = this.playerTrain.observation ? cameraModes : cameraModes.slice(0, -1)
+    return this.setView(views[(views.indexOf(this.mode) + 1) % views.length])
+  }
+
+  setView(mode: CameraMode) {
+    this.mode = mode === 'passenger' && !this.playerTrain.observation ? 'cab' : mode
     this.cab.visible = this.mode === 'cab'
     this.resize()
     return this.mode
   }
 
+  nextSeat() {
+    this.seat = seatViews[(seatViews.indexOf(this.seat) + 1) % seatViews.length]
+    return this.seat
+  }
+
+  get currentSeat() { return this.seat }
+
   get inspectionName() { return this.lastInspection }
   get inCab() { return this.mode === 'cab' }
+  get insideTrain() { return this.inCab || this.mode === 'passenger' }
 
   weatherExposed(position: number) {
-    const viewPosition = this.mode === 'chase' ? position - 26 : position
+    const { carLength, carPitch } = this.playerTrain.layout
+    const observation = this.playerTrain.observation
+    const offset = this.mode === 'chase' ? 26 : this.mode === 'passenger' && observation ? carLength / 2 + observation.car * carPitch : 0
+    const viewPosition = position - offset
     return this.mode === 'overview' || !this.route.structures.some(([a, b, type]) => type === 'tunnel' && viewPosition >= a && viewPosition < b)
   }
 
@@ -647,7 +666,7 @@ export class RailwayView {
       model.root.visible = true
       this.placeTrain(model, train, train.id === 'preceding' ? this.siding : null)
     }
-    this.playerTrain.root.visible = this.mode === 'chase' || this.mode === 'overview'
+    this.playerTrain.root.visible = this.mode === 'chase' || this.mode === 'overview' || this.mode === 'passenger'
     if (this.playerTrain.root.visible) {
       this.placeTrain(this.playerTrain, { front: position, direction: 1 }, null)
       const now = performance.now()
@@ -664,7 +683,16 @@ export class RailwayView {
       head.aspect = aspect
     }
     if (this.mode === 'overview') this.drawOverview(position)
-    else if (this.mode === 'chase') {
+    else if (this.mode === 'passenger' && this.playerTrain.observation) {
+      this.lastInspection = null
+      const observation = this.playerTrain.observation
+      const car = this.playerTrain.cars[observation.car]
+      const { eye, target } = observation.seats[this.seat]
+      this.rig.position.copy(car.localToWorld(this.rig.position.set(...eye)))
+      car.localToWorld(this.aim.set(...target))
+      this.camera.rotation.set(0, 0, 0)
+      this.rig.lookAt(this.aim.multiplyScalar(-1).addScaledVector(this.rig.position, 2))
+    } else if (this.mode === 'chase') {
       this.lastInspection = null
       const nearbyStructure = this.route.structures.some(([a, b, kind]) => kind === 'tunnel' && position - 26 < b && position + 12 >= a)
       const atStation = this.route.stations.some(station => Math.abs(station.position - position) < 170)

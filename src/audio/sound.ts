@@ -57,13 +57,13 @@ export class TrainAudio {
     Object.assign(this, { output, motor, motorGain, rolling, rollingGain, rainGain })
   }
 
-  update(speed: number, throttle: number, brake: number) {
+  update(speed: number, throttle: number, brake: number, inPassenger = false) {
     if (!this.enabled || !this.context || !this.motor || !this.motorGain || !this.rolling || !this.rollingGain) return
     const now = this.context.currentTime
     this.motor.frequency.setTargetAtTime(42 + speed * 4.7 + throttle * 9, now, 0.13)
-    this.motorGain.gain.setTargetAtTime(throttle * 0.016, now, 0.15)
-    this.rolling.frequency.setTargetAtTime(135 + speed * 33 + brake * 96, now, 0.15)
-    this.rollingGain.gain.setTargetAtTime(Math.min(0.28, speed * (0.007 + brake * 0.002)), now, 0.16)
+    this.motorGain.gain.setTargetAtTime(throttle * (inPassenger ? 0.008 : 0.016), now, 0.15)
+    this.rolling.frequency.setTargetAtTime((135 + speed * 33 + brake * 96) * (inPassenger ? .62 : 1), now, 0.15)
+    this.rollingGain.gain.setTargetAtTime(Math.min(0.28, speed * (0.007 + brake * 0.002)) * (inPassenger ? .72 : 1), now, 0.16)
   }
 
   setRain(amount: number, inCab: boolean) {

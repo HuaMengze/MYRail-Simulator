@@ -4,7 +4,7 @@ import type { FleetModels } from './model'
 
 export function createErlFleet(service: ServiceId): FleetModels {
   return {
-    player: new EmuModel(service),
+    player: new EmuModel(service, true),
     preceding: new EmuModel(service),
     opposing: new EmuModel(service === 'transit' ? 'express' : 'transit'),
   }

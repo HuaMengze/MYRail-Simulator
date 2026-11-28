@@ -3,9 +3,9 @@ import { readFileSync, statSync } from 'node:fs'
 import { Group, Scene, MeshStandardMaterial } from 'three'
 import { createServer } from 'vite'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain
 try {
-  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist] = await Promise.all([
+  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
     vite.ssrLoadModule('/src/audio/announcements.ts'),
     vite.ssrLoadModule('/src/routes/erl.ts'),
@@ -24,6 +24,7 @@ try {
     vite.ssrLoadModule('/src/trains/rolling-stock.ts'),
     vite.ssrLoadModule('/src/routes/model.ts'),
     vite.ssrLoadModule('/src/trains/consist.ts'),
+    vite.ssrLoadModule('/src/gameplay/passenger.ts'),
   ])
   TrainSimulation = physics.TrainSimulation
   AnnouncementCues = announcements.AnnouncementCues
@@ -32,6 +33,7 @@ try {
   stopTolerance = stops.stopTolerance
   erlVehicle = rollingStock.erlVehicle
   defineRoute = routeModel.defineRoute
+  drivePassengerTrain = passenger.drivePassengerTrain
   Corridor = geography.Corridor
   makeMappedScenery = scenery.makeMappedScenery
   ;({ RailTraffic, sidingOffsetAt } = traffic)
@@ -563,6 +565,55 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   const resumed = TrainSimulation.fromCheckpoint(testLine, 0, null, working.checkpoint(), light)
   assert.deepEqual(resumed.state, working.state)
   console.log('Independent route and injected vehicle integration passed.')
+}
+
+{
+  for (const service of ['transit', 'express']) {
+    for (const direction of ['airport', 'city']) {
+      const route = serviceRoutes[service][direction]
+      let sim = new TrainSimulation(route, 0, erlVehicle)
+      let cues = new AnnouncementCues(route.stations, 0, service)
+      let saved = false, cue = null
+      for (let i = 0; i < 50; i++) sim.advance(.12, drivePassengerTrain)
+      assert.equal(sim.state.position, route.stations[0].position, 'Passenger driver must wait at the red departure signal')
+      const slot = memorySlot()
+      const identity = { id: 'passenger-proof', service, direction, startIndex: 0, diagramId: null }
+      for (let i = 0; i < 48_000 && sim.state.phase !== 'complete'; i++) {
+        sim.advance(.12, drivePassengerTrain)
+        const state = sim.state
+        assert.notEqual(state.phase, 'overrun', service + ' ' + direction + ' automatic driver overran')
+        cue = cues.cue(state) ?? cue
+        if (!saved && state.phase === 'running' && state.speed > 7) {
+          saveRun(slot, identity, sim, cues, cue?.id ?? null, null, defaultEnvironment, true)
+          const restored = loadRun(slot)
+          assert.equal(restored.status, 'ready')
+          assert(restored.run.passenger)
+          for (let tick = 0; tick < 30; tick++) {
+            sim.advance(.047, drivePassengerTrain)
+            restored.run.sim.advance(.047, drivePassengerTrain)
+          }
+          assert.deepEqual(restored.run.sim.checkpoint(), sim.checkpoint())
+          ;({ sim, cues } = restored.run)
+          saved = true
+        }
+      }
+      assert(saved)
+      assert.equal(sim.state.phase, 'complete', service + ' ' + direction + ' automatic driver did not finish')
+      assert.deepEqual(sim.state.scores.map(score => score.stationIndex), route.calls.slice(1))
+      assert(sim.state.scores.every(score => score.error <= stopTolerance))
+      assert(!sim.state.signalPassed)
+    }
+  }
+  const model = new EmuModel('transit', true)
+  const car = model.cars[model.observation.car]
+  assert.equal(car.getObjectByName('twenty-seat-saloon').count, 60)
+  assert(car.getObjectByName('clear-glazing').material.transparent)
+  const leaves = car.children.filter(child => child.name === 'passenger-door-leaf')
+  const closed = leaves.map(leaf => leaf.position.z)
+  model.animateDoors(1)
+  assert.equal(leaves.filter((leaf, index) => leaf.position.z !== closed[index]).length, 4)
+  assert(leaves.every((leaf, index) => (leaf.position.x < 0) === (leaf.position.z !== closed[index])))
+  console.log('Four automatic passenger routes, station doors, saved ride and detailed observation coach passed.')
 }
 
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))

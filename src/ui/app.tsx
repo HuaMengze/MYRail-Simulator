@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, AudioLines, ChevronsDown, Cloud, CloudFog, CloudRain, Layers3, Moon,
-  CircleHelp, Clock3, History, DoorClosed, DoorOpen, Gauge, Globe, HardDrive, Keyboard, MapPin, Megaphone, Play,
+  CircleHelp, Clock3, History, DoorClosed, DoorOpen, Gauge, Globe, HardDrive, Keyboard, MapPin, Megaphone, Play, Armchair,
   Maximize, Minimize, RotateCcw, Route as RouteIcon, ScanEye, Sun, TrainFront,
   TriangleAlert, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
@@ -38,6 +38,9 @@ import type { RunRecord } from '../gameplay/run-history'
 import type { Locale, Message } from '../locales/messages'
 import { AnnouncementCues } from '../audio/announcements'
 import type { Announcement } from '../audio/announcements'
+import { drivePassengerTrain } from '../gameplay/passenger'
+import { passengerText } from '../locales/passenger'
+import type { SeatView } from '../trains/model'
 
 type Feedback = Message | Notice
 
@@ -152,6 +155,9 @@ export function App() {
   const [lastAnnouncement, setLastAnnouncement] = useState<Announcement | null>(null)
   const [audio, setAudio] = useState(false)
   const [cameraMode, setCameraMode] = useState<CameraMode>('cab')
+  const [passenger, setPassenger] = useState(false)
+  const passengerRef = useRef(false)
+  const [seat, setSeat] = useState<SeatView>('leftSeat')
   const [inspection, setInspection] = useState<string | null>(null)
   const [full, setFull] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -176,6 +182,7 @@ export function App() {
   const checkpoint = checkpointText[locale]
   const training = tutorialText[locale]
   const climate = environmentText[locale]
+  const riding = passengerText[locale]
   const WeatherIcon = weatherStatus.condition === 'storm' ? CloudRain : weatherStatus.condition === 'fog' ? CloudFog
     : weatherStatus.condition === 'overcast' ? Cloud : weatherStatus.daylight < .3 ? Moon : Sun
   const lessonOutcome = lessonRef.current?.outcome(state) ?? null
@@ -204,7 +211,7 @@ export function App() {
   }, [locale])
 
   useEffect(() => {
-    if (!ended || savedRun.current === runId) return
+    if (passenger || !ended || savedRun.current === runId) return
     savedRun.current = runId
     const outcome = state.phase === 'complete' ? 'complete' : state.signalPassed ? 'red' : 'overrun'
     const record: RunRecord = {
@@ -215,7 +222,7 @@ export function App() {
     }
     try { setHistory(storeRun(localStorage, record, history)) }
     catch { setHistory(history => [record, ...history].slice(0, 24)) }
-  }, [ended, runId, service, direction, origin.name, diagram, runScore, punctuality, state.phase, state.signalPassed, state.energyKWh, history, lessonOutcome])
+  }, [ended, runId, service, direction, origin.name, diagram, runScore, punctuality, state.phase, state.signalPassed, state.energyKWh, history, lessonOutcome, passenger])
 
   useEffect(() => {
     const sound = new TrainAudio()
@@ -233,7 +240,7 @@ export function App() {
     let animation = 0
     let previous = 0
     let lastPublish = -Infinity
-    let speed = 0, throttle = 0, brake = 0, position = Number.NaN
+    let speed = 0, throttle = 0, brake = 0, inPassenger = false, position = Number.NaN
     let cached = simRef.current.state
     let lastPublished = cached
     let needsFrame = true
@@ -248,14 +255,17 @@ export function App() {
     const host = hostRef.current
     let cancelled = false
     let sceneLabel: string | null = null
-    setCameraMode('cab')
+    setCameraMode(passengerRef.current ? 'passenger' : 'cab')
+    setSeat('leftSeat')
     setInspection(null)
     setSceneError(null)
     setLoading(true)
     void loadCorridor().then(corridor => {
       if (cancelled) return
       try {
-        viewRef.current = new RailwayView(host, route, corridor, createErlFleet(route.serviceId))
+        const view = new RailwayView(host, route, corridor, createErlFleet(route.serviceId))
+        if (passengerRef.current) view.setView('passenger')
+        viewRef.current = view
         needsFrame = true
       } catch (error) {
         console.warn('3D view initialization failed', error)
@@ -280,10 +290,10 @@ export function App() {
         return
       }
       if (paused) {
-        sound?.update(speed, throttle, brake)
+        sound?.update(speed, throttle, brake, inPassenger)
         paused = false
       }
-      if (previous && viewRef.current) simRef.current.advance((now - previous) / 1000)
+      if (previous && viewRef.current) simRef.current.advance((now - previous) / 1000, passengerRef.current ? drivePassengerTrain : undefined)
       previous = now
       const publish = now - lastPublish >= 65
       if (publish) {
@@ -291,13 +301,15 @@ export function App() {
         frameWeather = environmentFor(cached)
         announceWeather(frameWeather)
         const view = viewRef.current
-        sound?.setRain(view?.weatherExposed(cached.position) ? frameWeather.rain : 0, view?.inCab ?? true)
+        sound?.setRain(view?.weatherExposed(cached.position) ? frameWeather.rain : 0, view?.insideTrain ?? true)
         observeLesson(cached)
         const brakeDemand = cached.emergency || cached.protection === 'intervening' ? brakeNotches : cached.brake
-        if (cached.speed !== speed || cached.throttle !== throttle || brakeDemand !== brake) {
+        const seatAudio = Boolean(view?.insideTrain && !view.inCab)
+        if (cached.speed !== speed || cached.throttle !== throttle || brakeDemand !== brake || seatAudio !== inPassenger) {
+          inPassenger = seatAudio
           ;({ speed, throttle } = cached)
           brake = brakeDemand
-          sound?.update(speed, throttle, brake)
+          sound?.update(speed, throttle, brake, inPassenger)
         }
         if (cached.position !== lastPublished.position || cached.speed !== lastPublished.speed ||
           cached.elapsed !== lastPublished.elapsed || cached.phase !== lastPublished.phase ||
@@ -391,30 +403,34 @@ export function App() {
     if (lesson.step !== previous) setLessonStep(lesson.step)
   }
   function apply(action: Action) {
+    if (passengerRef.current) return
     const result = simRef.current.apply(action)
     const snapshot = simRef.current.state
     observeLesson(snapshot)
     setState(snapshot)
     notify(result ?? null)
   }
-  function configure(nextDirection: Direction, index: number, nextService = service, selection = diagramId) {
+  function configure(nextDirection: Direction, index: number, nextService = service, selection = diagramId, ride = passengerRef.current) {
     const nextRoute = serviceRoutes[nextService][nextDirection]
     const options = diagramsFor(nextService, nextDirection)
     const nextDiagram = selection === null ? null : options.find(option => option.id === selection) ?? options[0]
     const start = nextDiagram ? nextRoute.calls[0] : index
     installRun(new TrainSimulation(nextRoute, start, vehicleForService(nextRoute.serviceId), true, nextDiagram),
-      new AnnouncementCues(nextRoute.stations, start, nextService), createRunId(), start, nextDiagram?.id ?? null, null)
+      new AnnouncementCues(nextRoute.stations, start, nextService), createRunId(), start, nextDiagram?.id ?? null, null, null, environmentRef.current, ride)
   }
   function startLesson() {
     const sim = new TrainSimulation(tutorialRoute, tutorialOrigin, vehicleForService(tutorialRoute.serviceId), false)
     const cues = new AnnouncementCues(tutorialRoute.stations, tutorialOrigin, tutorialRoute.serviceId)
     installRun(sim, cues, createRunId(), tutorialOrigin, null, null, new DrivingLesson())
   }
-  function installRun(sim: TrainSimulation<Route>, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null, settings = environmentRef.current) {
+  function installRun(sim: TrainSimulation<Route>, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null, settings = environmentRef.current, ride = false) {
     const nextRoute = sim.route
     simRef.current = sim
     cuesRef.current = cues
     lessonRef.current = lesson
+    const changedRide = passengerRef.current !== ride
+    passengerRef.current = ride
+    setPassenger(ride)
     setLessonStep(lesson?.step ?? null)
     setService(nextRoute.serviceId)
     setDirection(nextRoute.direction)
@@ -427,6 +443,8 @@ export function App() {
     setState(snapshot)
     announceWeather(environmentFor(snapshot))
     if (nextRoute === route && viewRef.current) {
+      if (changedRide) setCameraMode(viewRef.current.setView(ride ? 'passenger' : 'cab'))
+      setSeat(viewRef.current.currentSeat)
       drawScene(snapshot)
       setInspection(viewRef.current.inspectionName)
     }
@@ -448,7 +466,7 @@ export function App() {
   function saveCheckpoint() {
     try {
       const run = saveRun(localStorage, { id: runId, service, direction, startIndex, diagramId },
-        simRef.current, cuesRef.current, lastCue.current?.id ?? null, lessonRef.current, environmentRef.current)
+        simRef.current, cuesRef.current, lastCue.current?.id ?? null, lessonRef.current, environmentRef.current, passengerRef.current)
       setSlot({ status: 'ready', run })
       setSlotFeedback('saved')
     } catch { setSlotFeedback('writeError') }
@@ -459,7 +477,7 @@ export function App() {
     setSlotFeedback(null)
     if (latest.status !== 'ready') return
     const { sim, cues, identity, announcement, lesson } = latest.run
-    installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement, lesson, latest.run.environment)
+    installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement, lesson, latest.run.environment, latest.run.passenger)
     checkpointRef.current?.close()
   }
   function reset() {
@@ -471,6 +489,11 @@ export function App() {
     setCameraMode(viewRef.current.toggleView())
     drawScene(simRef.current.state)
     setInspection(viewRef.current.inspectionName)
+  }
+  function changeSeat() {
+    if (!viewRef.current || !viewRef.current.insideTrain || viewRef.current.inCab) return
+    setSeat(viewRef.current.nextSeat())
+    drawScene(simRef.current.state)
   }
   async function toggleAudio() {
     try {
@@ -499,6 +522,7 @@ export function App() {
       if (key === ' ' && event.target instanceof HTMLElement && event.target.closest('button') && event.target.matches(':focus-visible')) return
       if (key === 'v') { toggleView(); return }
       if (key === 'f') { cycleWipers(); return }
+      if (key === 'c') { changeSeat(); return }
       if (!Object.hasOwn(railwayKeys, key)) return
       event.preventDefault()
       apply(railwayKeys[key])
@@ -535,12 +559,12 @@ export function App() {
             <option value="airport">KL Sentral → KLIA T2</option>
             <option value="city">KLIA T2 → KL Sentral</option>
           </select></label></>}
-          <label className="route-select"><Clock3 size={15} /><select aria-label={schedule.mode} value={lessonStep ? 'tutorial' : diagram ? 'scheduled' : 'free'} onChange={event => {
+          <label className="route-select"><Clock3 size={15} /><select aria-label={schedule.mode} value={lessonStep ? 'tutorial' : passenger ? 'passenger' : diagram ? 'scheduled' : 'free'} onChange={event => {
             const mode = event.target.value
             if (mode === 'tutorial') startLesson()
-            else configure(direction, 0, service, mode === 'scheduled' ? diagrams[0].id : null)
+            else configure(direction, mode === 'passenger' && !lessonStep && !diagram ? startIndex : 0, service, mode === 'scheduled' ? diagrams[0].id : null, mode === 'passenger')
           }}>
-            <option value="free">{schedule.free}</option><option value="scheduled">{schedule.timetable}</option><option value="tutorial">{training.mode}</option>
+            <option value="free">{schedule.free}</option><option value="scheduled">{schedule.timetable}</option><option value="tutorial">{training.mode}</option><option value="passenger">{riding.mode}</option>
           </select></label>
           <div className={'run-state ' + state.phase}><span></span><span>{state.phase === 'dwelling' ? line.dwelling : t[state.phase]}</span></div>
         </div>
@@ -575,7 +599,7 @@ export function App() {
           {loading && <div className="scene-message">{t.loading}</div>}
           {sceneError && <div className="scene-message">{t[sceneError]}</div>}
           <div className="scene-top">
-            <div className="view-tags"><div className="view-tag"><span></span>{t[cameraMode]}</div>
+            <div className="view-tags"><div className="view-tag"><span></span>{cameraMode === 'passenger' ? riding.passenger + ' · ' + riding[seat] : t[cameraMode]}</div>
               {cameraMode === 'overview' && inspection && <div className="view-tag landmark-label" data-testid="landmark">{inspection}</div>}
             </div>
             <div className="weather">{underground && cameraMode !== 'overview' ? <Layers3 size={15} /> : <WeatherIcon size={15} />}{underground && cameraMode !== 'overview' ? line.tunnel : climate[weatherStatus.condition]}</div>
@@ -584,8 +608,9 @@ export function App() {
             <Megaphone size={17} /><div><p lang="ms">{currentAnnouncement.ms}</p><p lang="en">{currentAnnouncement.en}</p></div>
           </div>}
           <div className="scene-bottom">
-            {(!lessonStep || feedback || state.signalPassed) && <div className="hint" aria-live="polite"><span className="hint-icon">{feedback || state.phase === 'overrun' ? <TriangleAlert size={16} /> : <MapPin size={16} />}</span>{hint}</div>}
+            {((!lessonStep && !passenger) || feedback || state.signalPassed) && <div className="hint" aria-live="polite"><span className="hint-icon">{feedback || state.phase === 'overrun' ? <TriangleAlert size={16} /> : <MapPin size={16} />}</span>{hint}</div>}
             <div className="camera-actions">
+              {cameraMode === 'passenger' && <button className="glass-button" onClick={changeSeat} aria-label={riding.changeSeat} title={riding.changeSeat + ' (C)'}><Armchair size={17} /></button>}
               <button className="glass-button" onClick={toggleView} disabled={loading || Boolean(sceneError)} aria-label={t.view} title={t.view + ' (V)'}><ScanEye size={17} /></button>
               {typeof document.documentElement.requestFullscreen === 'function' && <button className="glass-button" onClick={() => void toggleFull().catch(() => setFull(false))} aria-label={full ? t.exitFullscreen : t.fullscreen} title={full ? t.exitFullscreen : t.fullscreen}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>}
             </div>
@@ -593,9 +618,9 @@ export function App() {
           {ended && <div className="finish-overlay">
             <div className="finish-card" role="status">
               <span className="finish-icon">{state.phase === 'complete' && lessonOutcome !== 'incomplete' ? <Trophy size={24} /> : <TriangleAlert size={24} />}</span>
-              <h2>{lessonOutcome ? training[lessonOutcome] : state.phase === 'complete' ? line.runScore : state.signalPassed ? signal.signalPassed : t.overrun}</h2>
+              <h2>{passenger ? riding[state.phase === 'complete' ? 'complete' : 'failed'] : lessonOutcome ? training[lessonOutcome] : state.phase === 'complete' ? line.runScore : state.signalPassed ? signal.signalPassed : t.overrun}</h2>
               {lessonOutcome === 'incomplete' && <p className="tutorial-result">{state.phase === 'overrun' ? state.signalPassed ? signal.signalPassed : t.overrun : training.missing}</p>}
-              {state.phase === 'complete' && runScore !== null && <>
+              {!passenger && state.phase === 'complete' && runScore !== null && <>
                 <div className="total" data-testid="score">{runScore}<span> / 100</span></div>
                 <dl>
                   {punctuality !== null && <div><dt>{schedule.punctuality}</dt><dd>{punctuality} / 100</dd></div>}
@@ -617,7 +642,7 @@ export function App() {
             <div className="signal-speed"><span>{signal.supervised}</span><strong>{Math.floor(state.permitted)} km/h</strong></div>
             {state.protection === 'warning' && <div className="protection-warning" role="status">{signal.warning}</div>}
             {state.protection === 'intervening' && <div className="protection-warning" role="status">{signal.intervention}
-              {!ended && <button type="button" className="text-button" onClick={() => apply('acknowledge')}>{signal.acknowledge}<kbd>R</kbd></button>}
+              {!passenger && !ended && <button type="button" className="text-button" onClick={() => apply('acknowledge')}>{signal.acknowledge}<kbd>R</kbd></button>}
             </div>}
           </section>
           <section className="stop-panel">
@@ -630,7 +655,7 @@ export function App() {
           </section>
         </aside>
       </div>
-      <section className="driver-panel">
+      {passenger ? <section className="driver-panel passenger-panel"><div className="panel-heading"><Armchair size={17} /><h2>{riding.automatic}</h2></div><p>{riding.running}</p></section> : <section className="driver-panel">
         <div className="section-line"><div className="panel-heading"><AudioLines size={17} /><h2>{t.controls}</h2></div><button className="text-button" onClick={reset}><RotateCcw size={15} />{t.reset}</button></div>
         <div className="control-grid">
           <Notch kind="power" value={state.throttle} count={powerNotches} locale={locale} disabled={ended || state.emergency || state.doors || state.protection === 'intervening'} apply={apply} />
@@ -641,7 +666,7 @@ export function App() {
           </section>
           <button className={'emergency ' + (state.emergency ? 'engaged' : '')} onClick={() => apply('emergency')} disabled={ended}><TriangleAlert size={20} /><span>{state.emergency ? t.resetEmergency : t.emergency}</span><kbd>SPACE</kbd></button>
         </div>
-      </section>
+      </section>}
       <section className="route-panel">
         <div className="section-line"><div className="panel-heading"><RouteIcon size={17} /><h2>{t.route}</h2></div><div className="elapsed"><Clock3 size={14} /> <span>{t.elapsed}</span> <strong>{formatClock(state.elapsed)}</strong></div></div>
         <div className="full-route">
@@ -685,7 +710,7 @@ export function App() {
             <div><strong>{saved.sim.route.service}</strong><span>{saved.sim.route.stations[saved.identity.startIndex].name} → {saved.sim.route.stations.at(-1)!.name}</span>
               <span>{checkpoint.next} · {saved.sim.route.stations[savedState.stationIndex].name}</span></div>
             <div><strong>{formatDistance(savedState.position, locale)}</strong>
-              <span>{saved.lesson ? training.mode : saved.identity.diagramId ? schedule.timetable : schedule.free} · {formatClock(savedState.elapsed)}</span>
+              <span>{saved.lesson ? training.mode : saved.passenger ? riding.mode : saved.identity.diagramId ? schedule.timetable : schedule.free} · {formatClock(savedState.elapsed)}</span>
               <time dateTime={new Date(saved.savedAt).toISOString()}>{new Date(saved.savedAt).toLocaleString(locale)}</time></div>
           </div>
           <p>{checkpoint.loadHelp}</p>
@@ -722,6 +747,7 @@ export function App() {
           <li><TriangleAlert size={17} />{t.emergency}<span><kbd>SPACE</kbd></span></li>
           <li><TriangleAlert size={17} />{signal.acknowledge}<span><kbd>R</kbd></span></li>
           <li><ScanEye size={17} />{t.view}<span><kbd>V</kbd></span></li>
+          <li><Armchair size={17} />{riding.changeSeat}<span><kbd>C</kbd></span></li>
           <li><CloudRain size={17} />{climate.wipers}<span><kbd>F</kbd></span></li>
         </ul>
       </div>

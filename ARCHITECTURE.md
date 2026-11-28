@@ -5,12 +5,12 @@
 | `src/engine` | `simulation.ts` 在 120 Hz 固定步长编排运行、信号与停车，`traffic.ts` 管理列车占用，`run-save.ts` 组装与恢复存档 |
 | `src/physics` | `motion.ts` 计算牵引、阻力、坡度、制动与加速度变化，`controls.ts` 定义当前输入档位 |
 | `src/routes` | `model.ts` 定义独立线路契约与校验，`erl.ts`、`track-data.ts` 和 `services.ts` 实现当前线路数据 |
-| `src/trains` | 车辆性能、尺寸、编组、模型接口与 ERL 模型。渲染器接收外部注入的车队模型 |
+| `src/trains` | 车辆性能、尺寸、编组、模型接口与 ERL 模型。渲染器接收外部注入的车队模型及可选客厢相机坐标 |
 | `src/rendering` | Three.js 渲染、相机、分块场景与地图库渲染适配 |
 | `src/audio` | 声音播放、合成与车内广播 |
 | `src/signalling` | 区间闭塞、信号灯与列车保护曲线 |
 | `src/environment` | 由模拟时间驱动的天气、日照与兼容存档默认值 |
-| `src/gameplay` | 时刻表、练习、停车评分和驾驶历史 |
+| `src/gameplay` | 时刻表、练习、自动观光、停车评分和驾驶历史 |
 | `src/ui` | 操作入口、HUD、视角和无障碍交互 |
 | `src/locales` | 简体中文、繁体中文、英语和马来语 |
 | `tests` | 模块边界、独立线路与车辆、全线运行、存档与场景回归 |

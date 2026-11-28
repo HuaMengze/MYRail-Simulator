@@ -140,6 +140,8 @@ h1 { font-size: clamp(29px, 3.1vw, 46px); letter-spacing: -.05em; font-weight: 7
 .distance strong { font: 700 17px Consolas, monospace; color: var(--accent); white-space: nowrap; }
 .distance span, .next-limit { color: #9facbd; font-size: 11px; }
 .next-limit { color: #e0b574; margin-top: 10px; display: flex; align-items: center; gap: 6px; }
+.passenger-panel { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 15px; }
+.passenger-panel p { color: #b6c6d5; font-size: 13px; }
 .driver-panel, .route-panel { margin-top: 13px; padding: 13px 15px; }
 .section-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .text-button { background: transparent; border: 0; color: #a4b1c3; display: inline-flex; align-items: center; gap: 6px; padding: 3px 0 3px 4px; font-size: 12px; }

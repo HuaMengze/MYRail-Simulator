@@ -1,0 +1,109 @@
+import * as T from 'three'
+import type { SeatCameras } from './model'
+
+export const observationCar = 1
+export const seatCameras: SeatCameras = {
+  leftSeat: { eye: [-.78, 1.88, -.91], target: [-1.85, 1.80, -.43] },
+  aisleSeat: { eye: [0, 2.12, 7.85], target: [0, 1.88, -3] },
+  rightSeat: { eye: [.78, 1.88, -.91], target: [1.85, 1.80, -.43] },
+}
+
+export const windowCenters = [-8.7, -7.05, -3.7, -2.05, -.4, 1.25, 2.9, 7.1, 8.75]
+export const doorCenters = [-5.6, 5.6]
+const halfWindow = .635
+const halfDoor = .71
+const windowBottom = 1.55, windowTop = 2.205
+const doorBottom = 1.12, doorTop = 2.40
+
+type Size = [x: number, y: number, z: number, width: number, height: number, depth: number]
+
+function boxBatch(parent: T.Group, geometry: T.BoxGeometry, material: T.Material, boxes: Size[], name: string) {
+  const batch = new T.InstancedMesh(geometry, material, boxes.length)
+  const matrix = new T.Matrix4(), position = new T.Vector3(), scale = new T.Vector3(), orientation = new T.Quaternion()
+  for (const [index, [x, y, z, w, h, d]] of boxes.entries()) {
+    matrix.compose(position.set(x, y, z), orientation, scale.set(w, h, d))
+    batch.setMatrixAt(index, matrix)
+  }
+  batch.computeBoundingSphere()
+  batch.name = name
+  parent.add(batch)
+}
+
+function finish(color: string, glow = .13) {
+  return new T.MeshStandardMaterial({ color, roughness: .82, emissive: color, emissiveIntensity: glow })
+}
+
+export function buildPassengerCoach(car: T.Group, box: T.BoxGeometry, legacyPaint: T.MeshStandardMaterial, express: boolean) {
+  const cabin = new T.Group()
+  cabin.name = 'passenger-interior'
+  car.add(cabin)
+  const lining = finish('#d1d3c5', .23)
+  const gasket = finish('#444e52', .1)
+  const floor = finish('#4a545a', .11)
+  const seats = finish(express ? '#682e55' : '#176964', .36)
+  const backing = finish('#59696a', .18)
+  const lamp = new T.MeshBasicMaterial({ color: '#fff1d9' })
+  const pane = new T.MeshStandardMaterial({ color: '#91c4ca', transparent: true, opacity: .115, roughness: .28, depthWrite: false })
+  const cuts = [
+    ...windowCenters.map(z => ({ z, half: halfWindow, low: windowBottom, high: windowTop, window: true })),
+    ...doorCenters.map(z => ({ z, half: halfDoor, low: doorBottom, high: doorTop, window: false })),
+  ].sort((a, b) => a.z - b.z)
+  const walls: Size[] = [], strip: Size[] = [], frames: Size[] = [], panes: Size[] = [], chassis: Size[] = []
+  const furniture: Size[] = [], cushions: Size[] = [], pools: Size[] = []
+  for (const side of [-1, 1]) {
+    const section = (from: number, to: number, bottom: number, top: number) => {
+      if (to <= from || top <= bottom) return
+      walls.push([side*1.371, (bottom+top)/2, (from+to)/2, .073, top-bottom, to-from])
+      if (bottom <= 1.27 && top >= 1.27) strip.push([side*1.413, 1.27, (from+to)/2, .045, .22, to-from])
+    }
+    let cursor = -9.6
+    for (const cut of cuts) {
+      const from = cut.z - cut.half, to = cut.z + cut.half
+      section(cursor, from, 1.16, 2.4)
+      section(from, to, 1.16, cut.low)
+      section(from, to, cut.high, 2.4)
+      for (const y of [cut.low, cut.high]) frames.push([side*1.35,y,cut.z,.11,.054,cut.half*2])
+      for (const z of [from,to]) frames.push([side*1.35,(cut.low+cut.high)/2,z,.11,cut.high-cut.low,.044])
+      if (cut.window) panes.push([side*1.391,1.877,cut.z,.028,.65,cut.half*2])
+      cursor = to
+    }
+    section(cursor, 9.6, 1.16, 2.4)
+    furniture.push([side*.99, 2.25, 0, .49, .047, 8.65])
+    for (const z of [-3.70, -2.05, -.4, 1.25, 2.9]) {
+      for (const x of [.56, 1.01]) {
+        furniture.push([side*x, 1.31, z, .13, .28, .19], [side*x, 1.66, z+.36, .43, .68, .085])
+        cushions.push([side*x, 1.43, z-.03, .43,.14,.63], [side*x,1.67,z+.29,.39,.59,.1], [side*x,1.99,z+.31,.30,.14,.15])
+      }
+      furniture.push([side*1.235, 1.46, z, .063,.046,.34])
+    }
+    pools.push([side*.69,2.512,0,.11,.033,17.4])
+  }
+  chassis.push([0,1.08,0,2.69,.09,19.5], [0,2.60,0,2.23,.13,19.28])
+  chassis.push([0,1.92,-9.58,2.64,1.43,.10], [0,1.92,9.58,2.64,1.43,.10])
+  for (const z of [-9.51,9.51]) {
+    frames.push([0,1.88,z,.84,1.38,.044])
+    panes.push([0,2.02,z,.55,.49,.050])
+  }
+  boxBatch(cabin, box, lining, walls, 'window-and-door-surrounds')
+  boxBatch(cabin, box, legacyPaint, strip, 'body-livery')
+  boxBatch(cabin, box, floor, [chassis[0]], 'floor')
+  boxBatch(cabin, box, lining, chassis.slice(1), 'ceiling-and-bulkheads')
+  boxBatch(cabin, box, gasket, frames, 'frames')
+  boxBatch(cabin, box, backing, furniture, 'seat-frames-and-racks')
+  boxBatch(cabin, box, seats, cushions, 'twenty-seat-saloon')
+  boxBatch(cabin, box, pane, panes, 'clear-glazing')
+  boxBatch(cabin, box, lamp, pools, 'ceiling-lights')
+}
+
+export function observationDoor(leaf: T.Group, box: T.BoxGeometry, paint: T.Material, glass: T.Material) {
+  const add = (material: T.Material, y: number, z: number, h: number, length: number) => {
+    const panel = new T.Mesh(box, material)
+    panel.position.set(0,y,z)
+    panel.scale.set(.064,h,length)
+    leaf.add(panel)
+  }
+  add(paint, 1.39, 0, .54, .70)
+  add(paint, 2.28, 0, .25, .70)
+  for (const z of [-.29,.29]) add(paint,1.91,z,.52,.12)
+  add(glass, 1.91, 0, .52, .46)
+}

@@ -1,0 +1,58 @@
+import type { TrainSimulation } from '../engine/simulation'
+import { serviceStoppingDistance } from '../physics/motion'
+
+function setNotches(train: TrainSimulation, power: number, brake: number) {
+  let { throttle, brake: applied } = train.state
+  while (throttle > power) { train.apply('powerDown'); throttle-- }
+  while (applied > brake) {
+    train.apply('brakeDown')
+    const next = train.state.brake
+    if (next === applied) break
+    applied = next
+  }
+  while (throttle < power) {
+    if (train.apply('powerUp')) break
+    throttle++
+  }
+  while (applied < brake) { train.apply('brakeUp'); applied++ }
+}
+
+export function drivePassengerTrain(train: TrainSimulation) {
+  const state = train.state
+  const { position, phase, speed, acceleration, remaining, permitted } = state
+  if (phase === 'complete' || phase === 'overrun' || state.emergency) return
+  if (phase === 'dwelling') {
+    if (state.dwellRemaining === 0) train.apply('doors')
+    return
+  }
+  if (phase === 'berth') {
+    if (!state.brake) train.apply('brakeUp')
+    train.apply('doors')
+    return
+  }
+  if (state.protection === 'intervening') {
+    train.apply('acknowledge')
+    return
+  }
+  const departure = state.signals.next?.departureFrom
+  if (departure !== undefined && state.signals.aspect === 'danger' && speed === 0
+    && Math.abs(position - train.route.stations[departure].position) <= 12) {
+    setNotches(train, 0, 1)
+    return
+  }
+  // Service brake stopping estimate with the same grade, resistance and jerk
+  // parameters as the physics engine. Leave margin for the control interval.
+  const grade = train.route.elevation(position + .5) - train.route.elevation(position - .5)
+  const stopDistance = serviceStoppingDistance(train.vehicle, speed, acceleration, grade, .15)
+  if ((speed > 0 && remaining < stopDistance + 3) || (speed > 0 && state.brake === 5 && remaining < 75)) {
+    setNotches(train, 0, 5)
+    return
+  }
+
+  const target = Math.min(Math.max(0, permitted - 4), remaining < 55 ? 8 : Infinity)
+  const kmh = speed * 3.6
+  if (target < 1) setNotches(train, 0, speed > .4 ? 5 : 1)
+  else if (kmh > target + .75) setNotches(train, 0, kmh - target > 8 ? 4 : 3)
+  else if (kmh < target - 2.5) setNotches(train, remaining < 55 ? 2 : 4, 0)
+  else setNotches(train, 0, 0)
+}

@@ -31,6 +31,7 @@ export interface SavedRun {
   readonly announcement: ReturnType<typeof announcementFromId> | null
   readonly lesson: DrivingLesson | null
   readonly environment: EnvironmentSettings
+  readonly passenger: boolean
 }
 
 export type RunSlot = { status: 'empty' | 'invalid' | 'unavailable' } | { status: 'ready'; run: SavedRun }
@@ -57,7 +58,9 @@ export function readCheckpoint(value: unknown): SavedRun {
   cues.restore(save.cues, route.calls.slice(route.calls.indexOf(startIndex)), state.stationIndex)
   const announcement = save.announcementId === null ? null : announcementFromId(save.announcementId, service)
   const lesson = save.lesson == null ? null : DrivingLesson.restore(save.lesson, route, startIndex, state)
-  return { identity: { id, service, direction, startIndex, diagramId: diagram?.id ?? null }, savedAt, sim, cues, announcement, lesson, environment: environmentSettings(save.environment) }
+  const passenger = save.passenger === undefined ? false : save.passenger
+  if (typeof passenger !== 'boolean' || (passenger && (diagram || lesson))) throw new Error('Invalid passenger working')
+  return { identity: { id, service, direction, startIndex, diagramId: diagram?.id ?? null }, savedAt, sim, cues, announcement, lesson, environment: environmentSettings(save.environment), passenger }
 }
 
 export function loadRun(storage: Reader): RunSlot {
@@ -69,10 +72,10 @@ export function loadRun(storage: Reader): RunSlot {
   catch { return { status: 'invalid' } }
 }
 
-export function saveRun(storage: Writer, identity: RunIdentity, sim: TrainSimulation<Route>, cues: AnnouncementCues, announcementId: string | null, lesson?: DrivingLesson | null, environment?: EnvironmentSettings) {
+export function saveRun(storage: Writer, identity: RunIdentity, sim: TrainSimulation<Route>, cues: AnnouncementCues, announcementId: string | null, lesson?: DrivingLesson | null, environment?: EnvironmentSettings, passenger = false) {
   const checkpoint = {
     ...identity, version, savedAt: Date.now(), vehicle: sim.vehicle.id, route: sim.route.id, length: sim.route.length,
-    simulation: sim.checkpoint(), cues: cues.checkpoint(), announcementId, lesson: lesson?.checkpoint() ?? null, environment,
+    simulation: sim.checkpoint(), cues: cues.checkpoint(), announcementId, lesson: lesson?.checkpoint() ?? null, environment, passenger,
   }
   const run = readCheckpoint(checkpoint)
   storage.setItem(key, JSON.stringify(checkpoint))

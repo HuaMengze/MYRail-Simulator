@@ -2,8 +2,9 @@ import * as T from 'three'
 import type { ServiceId } from '../routes/services'
 import { erlConsist } from './consist'
 import type { TrainModel } from './model'
+import { buildPassengerCoach, doorCenters, observationCar, observationDoor, seatCameras, windowCenters } from './passenger-coach'
 
-function bodyShell(front: boolean, rear: boolean) {
+function bodyShell(front: boolean, rear: boolean, openSides: boolean) {
   const sections = [
     [-11, front ? 1.02 : 1.4, front ? 2.32 : 2.72],
     [-9.6, 1.4, 2.72],
@@ -19,6 +20,7 @@ function bodyShell(front: boolean, rear: boolean) {
   for (let section = 0; section < sections.length - 1; section++) {
     const root = section * 8
     for (let i = 0; i < 8; i++) {
+      if (openSides && section === 1 && (i === 2 || i === 6)) continue
       const next = (i + 1) % 8
       indices.push(root + i, root + next, root + next + 8, root + i, root + next + 8, root + i + 8)
     }
@@ -34,11 +36,13 @@ function bodyShell(front: boolean, rear: boolean) {
 
 export class EmuModel implements TrainModel {
   readonly layout = erlConsist
+  readonly observation?: TrainModel['observation']
   readonly root = new T.Group()
   readonly cars: T.Group[] = []
-  private readonly doors: { mesh: T.Mesh; center: number; sign: number }[] = []
+  private readonly doors: { mesh: T.Object3D; center: number; sign: number; side: number }[] = []
 
-  constructor(service: ServiceId) {
+  constructor(service: ServiceId, withInterior = false) {
+    if (withInterior) this.observation = { car: observationCar, seats: seatCameras }
     const { carCount, carLength } = this.layout
     const box = new T.BoxGeometry()
     const wheel = new T.CylinderGeometry(0.38, 0.38, 0.145, 10)
@@ -48,6 +52,7 @@ export class EmuModel implements TrainModel {
     const trim = new T.MeshStandardMaterial({ color: '#212630', roughness: 0.66 })
     const glass = new T.MeshStandardMaterial({ color: '#243846', roughness: 0.31, metalness: 0.19 })
     const roof = new T.MeshStandardMaterial({ color: '#69767a', roughness: 0.78 })
+    const doorGlass = withInterior ? new T.MeshStandardMaterial({ color: '#9acdd8', transparent: true, opacity: .19, depthWrite: false }) : glass
     const frontLight = new T.MeshBasicMaterial({ color: '#ffead1' })
     const rearLight = new T.MeshBasicMaterial({ color: '#f64245' })
     const add = (group: T.Group, material: T.Material, x: number, y: number, z: number, w: number, h: number, l: number) => {
@@ -64,21 +69,32 @@ export class EmuModel implements TrainModel {
       car.scale.y = 1.18
       this.cars.push(car)
       this.root.add(car)
-      car.add(new T.Mesh(bodyShell(front, rear), paint))
+      const detailed = withInterior && index === observationCar
+      car.add(new T.Mesh(bodyShell(front, rear, detailed), paint))
+      if (detailed) buildPassengerCoach(car, box, band, service === 'express')
       add(car, trim, 0, 0.82, 0, 2.47, 0.29, 19.4)
       add(car, roof, 0, 2.82, 0.3, 1.56, 0.27, 8.4)
       for (const side of [-1, 1]) {
-        add(car, band, side * 1.409, 1.27, 0, 0.052, 0.26, 19.1)
-        for (const z of [-8.7, -7.05, -3.7, -2.05, -0.4, 1.25, 2.9, 7.1, 8.75]) {
+        if (!detailed) add(car, band, side * 1.409, 1.27, 0, 0.052, 0.26, 19.1)
+        if (!detailed) for (const z of windowCenters) {
           if ((front && z < -7.5) || (rear && z > 7.5)) continue
           add(car, glass, side * 1.411, 1.88, z, 0.06, 0.65, 1.27)
         }
-        for (const z of [-5.6, 5.6]) add(car, trim, side * 1.414, 1.63, z, 0.027, 1.4, 1.32)
-        for (const z of [-5.6, 5.6]) for (const sign of [-1, 1]) {
-          const center = z + sign * 0.36
+        if (!detailed) for (const z of doorCenters) add(car, trim, side * 1.414, 1.63, z, 0.027, 1.4, 1.32)
+        for (const z of doorCenters) for (const sign of [-1, 1]) {
+          const center = z + sign * 0.35
+          if (detailed) {
+            const leaf = new T.Group()
+            leaf.name = 'passenger-door-leaf'
+            leaf.position.set(side * 1.417, 0, center)
+            observationDoor(leaf, box, band, doorGlass)
+            car.add(leaf)
+            this.doors.push({ mesh: leaf, center, sign, side })
+            continue
+          }
           const panel = add(car, band, side * 1.426, 1.63, center, 0.034, 1.46, 0.69)
           const window = add(car, glass, side * 1.446, 1.94, center, 0.038, 0.59, 0.39)
-          this.doors.push({ mesh: panel, center, sign }, { mesh: window, center, sign })
+          this.doors.push({ mesh: panel, center, sign, side }, { mesh: window, center, sign, side })
         }
       }
       for (const z of [-7.7, 7.7]) {
@@ -105,6 +121,6 @@ export class EmuModel implements TrainModel {
   }
 
   animateDoors(amount: number) {
-    for (const door of this.doors) door.mesh.position.z = door.center + door.sign * amount * 0.51
+    for (const door of this.doors) door.mesh.position.z = door.center + door.sign * amount * (door.side < 0 ? .70 : 0)
   }
 }

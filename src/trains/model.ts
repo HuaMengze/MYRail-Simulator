@@ -1,10 +1,15 @@
 import type { Group } from 'three'
 import type { ConsistLayout } from './consist'
 
+export const seatViews = ['leftSeat', 'aisleSeat', 'rightSeat'] as const
+export type SeatView = typeof seatViews[number]
+export type SeatCameras = Record<SeatView, { eye: readonly [number, number, number]; target: readonly [number, number, number] }>
+
 export interface TrainModel {
   readonly root: Group
   readonly cars: readonly Group[]
   readonly layout: ConsistLayout
+  readonly observation?: { readonly car: number; readonly seats: SeatCameras }
   animateDoors(amount: number): void
 }
 

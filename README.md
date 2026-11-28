@@ -2,6 +2,10 @@
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。支持 KLIA Transit 和 KLIA Ekspres 双服务、KL Sentral 至 KLIA T2 全线双向运行、从沿线车站发车练习、马来语和英语车内广播，以及简体中文、繁體中文、English 和 Bahasa Melayu 界面。沿线场景由真实建筑轮廓、道路和开源地形高程驱动。
 
+## 单文件网页版
+
+下载 `MYRail-Simulator.html` 后，用支持 WebGL 2 的 Edge 或 Chrome 打开即可游玩。该文件内置游戏、地图与报站音频，可离线运行。源代码中运行 `npm run build:portable` 可生成 `portable/MYRail-Simulator.html`。浏览器对本地文件的存档支持可能不同。
+
 ## 启动
 
 使用 Node.js 20.19+（20.x）或 22.12+。在解压后含有 `package.json` 的目录运行：

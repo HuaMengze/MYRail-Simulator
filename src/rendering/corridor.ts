@@ -1,4 +1,5 @@
 import type { RailRoute as Route } from '../routes/model'
+import { fetchLocalAsset } from '../local-assets'
 import { roadEndKey } from './road-surface'
 
 export type BuildingStyle = 'sentral' | 'mall' | 'tbs' | 'station' | 'metro' | 'bus' | 'parking' | 'depot' | 't1' | 'tower' | 'towerGlass' | 'pier' | 'hotel' | 'platform' | 'gateway' | 't2' | 'roof' | 'housing' | 'urban'
@@ -233,7 +234,7 @@ export class Corridor {
 let loading: Promise<Corridor> | undefined
 export function loadCorridor() {
   const get = async (name: string) => {
-    const response = await fetch(new URL('./geography/' + name + '.json', document.baseURI))
+    const response = await fetchLocalAsset('geography/' + name + '.json')
     if (!response.ok) throw new Error(name + ' data: HTTP ' + response.status)
     return response.json()
   }

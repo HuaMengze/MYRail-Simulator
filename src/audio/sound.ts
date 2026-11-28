@@ -1,3 +1,5 @@
+import { fetchLocalAsset } from '../local-assets'
+
 export class TrainAudio {
   private context?: AudioContext
   private output?: GainNode
@@ -98,7 +100,7 @@ export class TrainAudio {
     this.announcementRequest = request
     const context = this.context
     try {
-      const response = await fetch(new URL('./pa/' + id + '.wav', document.baseURI), { signal: request.signal })
+      const response = await fetchLocalAsset('pa/' + id + '.wav', { signal: request.signal })
       if (!response.ok) throw new Error('Announcement unavailable')
       const clip = await context.decodeAudioData(await response.arrayBuffer())
       if (request.signal.aborted || !this.enabled) return

@@ -1,5 +1,6 @@
 import type { Route } from './route'
 import { supervisedSpeed } from './protection'
+import { checkpointNumbers, checkpointObject } from './checkpoint-data'
 
 export const carLength = 22
 export const carPitch = 22.8
@@ -70,6 +71,24 @@ export class RailTraffic {
   }
 
   get blocked() { return this.signalBlocks }
+
+  checkpoint() {
+    const { precedingFront, precedingSpeed, opposingFront, opposingSpeed, wait } = this
+    return { precedingFront, precedingSpeed, opposingFront, opposingSpeed, wait }
+  }
+
+  restore(value: unknown) {
+    const data = checkpointNumbers(checkpointObject(value), {
+      precedingFront: [this.precedingFront, this.siding ? this.siding.end - 15 : this.precedingFront],
+      precedingSpeed: [0, this.siding ? 27 : 0], opposingFront: [-1800, this.route.length + 1800], opposingSpeed: [0, 21], wait: [-0.012, 4],
+    })
+    this.precedingFront = data.precedingFront
+    this.precedingSpeed = data.precedingSpeed
+    this.opposingFront = data.opposingFront
+    this.opposingSpeed = data.opposingSpeed
+    this.wait = data.wait
+    this.updateBlocks()
+  }
 
   private get diverging() {
     return Boolean(this.siding && this.precedingFront >= this.siding.from - 165 && this.precedingFront - trainLength < this.siding.clearance)

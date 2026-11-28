@@ -9,6 +9,7 @@ import { RailTraffic } from './traffic'
 import type { TrafficSnapshot } from './traffic'
 import { mustIntervene, protectionWarning, supervisedSpeed } from './protection'
 import { TimetableProgress } from './timetable'
+import { checkpointFlag, checkpointList, checkpointNumber, checkpointNumbers, checkpointObject } from './checkpoint-data'
 import type { TimetableDiagram, TimetableStatus } from './timetable'
 
 export type Notice = 'doorsLocked' | 'holdBrake' | 'waitDwell' | 'emergencyOn' | 'emergencyOff' | 'signalHold' | 'protectionReset' | 'protectionWait' | 'waitSchedule'
@@ -90,6 +91,70 @@ export class TrainSimulation {
     this.signalling.holdDeparture(startIndex, 20)
     this.traffic = trafficEnabled ? new RailTraffic(route, this.position) : null
     if (this.traffic) this.signalling.setTrafficBlocks(this.traffic.blocked)
+  }
+
+  checkpoint() {
+    const { accumulator, overspeed, harshTime, stationIndex, scores, completed, started, missed,
+      position, speed, acceleration, throttle, brake, doors, emergency, elapsed, dwellRemaining,
+      clock, intervention, legInterventions, signalPassed, pendingDeparture, energyKWh } = this
+    return {
+      accumulator, overspeed, harshTime, stationIndex, scores: scores.map(score => ({ ...score })), completed, started, missed,
+      position, speed, acceleration, throttle, brake, doors, emergency, elapsed, dwellRemaining,
+      clock, intervention, legInterventions, signalPassed, pendingDeparture, energyKWh,
+      signalling: this.signalling.checkpoint(), traffic: this.traffic?.checkpoint() ?? null,
+      timetable: this.timetable?.checkpoint() ?? null,
+    }
+  }
+
+  static fromCheckpoint(route: Route, startIndex: number, diagram: TimetableDiagram | null, value: unknown, vehicle = erlVehicle) {
+    const save = checkpointObject(value)
+    const sim = new TrainSimulation(route, startIndex, vehicle, save.traffic !== null, diagram)
+    const originCall = route.calls.indexOf(startIndex)
+    const clock = checkpointNumber(save.clock, [0, 31_536_000])
+    const numbers = checkpointNumbers(save, {
+      accumulator: [0, fixedStep], overspeed: [0, clock], harshTime: [0, clock],
+      stationIndex: [0, route.stations.length - 1, true],
+      position: [route.stations[startIndex].position, route.length + 10_000],
+      speed: [0, 120], acceleration: [-8, 8], throttle: [0, powerNotches, true], brake: [0, brakeNotches, true],
+      elapsed: [0, clock], dwellRemaining: [0, 600], legInterventions: [0, Number.MAX_SAFE_INTEGER, true],
+      energyKWh: [0, clock * vehicle.powerW / 3_600_000 + 1],
+    })
+    const completed = checkpointFlag(save.completed), started = checkpointFlag(save.started), missed = checkpointFlag(save.missed)
+    const doors = checkpointFlag(save.doors), emergency = checkpointFlag(save.emergency)
+    const intervention = checkpointFlag(save.intervention), signalPassed = checkpointFlag(save.signalPassed)
+    const currentCall = route.calls.indexOf(numbers.stationIndex)
+    const destination = route.stations[numbers.stationIndex]
+    if (currentCall <= originCall || (completed && (currentCall !== route.calls.length - 1 || missed))
+      || (doors && (numbers.speed !== 0 || numbers.throttle !== 0 || missed))
+      || (!doors && numbers.dwellRemaining > 0) || numbers.dwellRemaining > (completed ? 0 : destination.dwellSeconds)
+      || (numbers.throttle > 0 && (numbers.brake > 0 || emergency || intervention)) || (signalPassed && !emergency)
+      || (!started && (numbers.elapsed !== 0 || numbers.position !== route.stations[startIndex].position || numbers.speed !== 0))) {
+      throw new Error('Inconsistent train state')
+    }
+    const expectedScores = route.calls.slice(originCall + 1, currentCall + (doors || completed ? 1 : 0))
+    const scores = checkpointList(save.scores, expectedScores.length).map((value, index) => {
+      const score = checkpointNumbers(checkpointObject(value), {
+        stationIndex: [expectedScores[index], expectedScores[index], true], total: [0, 100, true],
+        error: [0, stopTolerance], precision: [0, 60, true], compliance: [0, 25, true], comfort: [0, 15, true],
+      })
+      if (score.total !== score.precision + score.compliance + score.comfort) throw new Error('Invalid stopping score')
+      return score
+    })
+    if (scores.length !== expectedScores.length) throw new Error('Missing stopping score')
+    const previousStation = route.calls[currentCall - 1]
+    const pendingDeparture = save.pendingDeparture === null ? null : checkpointNumber(save.pendingDeparture, [previousStation, previousStation, true])
+    if (sim.timetable) {
+      sim.timetable.restore(save.timetable, clock)
+      const expectedTimings = completed ? route.calls.length : currentCall - (pendingDeparture === null ? 0 : 1)
+      if (sim.timetable.checkpoint().length !== expectedTimings) throw new Error('Inconsistent timetable progress')
+    } else if (save.timetable !== null || pendingDeparture !== null) throw new Error('Unexpected timetable progress')
+    sim.signalling.restore(save.signalling, clock)
+    if (sim.traffic) {
+      sim.traffic.restore(save.traffic)
+      sim.signalling.setTrafficBlocks(sim.traffic.blocked)
+    }
+    Object.assign(sim, numbers, { clock, scores, completed, started, missed, doors, emergency, intervention, signalPassed, pendingDeparture })
+    return sim
   }
 
   get state(): Snapshot {

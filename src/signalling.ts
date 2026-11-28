@@ -1,3 +1,5 @@
+import { checkpointList, checkpointNumber, checkpointObject } from './checkpoint-data'
+
 export type SignalAspect = 'clear' | 'caution' | 'danger'
 export interface Signal {
   readonly id: number
@@ -49,6 +51,23 @@ export class BlockSignalling {
   }
 
   setTrafficBlocks(blocks: readonly number[]) { this.trafficBlocks = blocks }
+
+  checkpoint() { return { occupied: [...this.occupied], departure: this.departure ? { ...this.departure } : null } }
+
+  restore(value: unknown, clock: number) {
+    const data = checkpointObject(value)
+    const occupied = checkpointList(data.occupied, this.signals.length).map(id => checkpointNumber(id, [0, this.signals.length - 1, true]))
+    if (new Set(occupied).size !== occupied.length || occupied.some(id => this.signals[id].terminal)) throw new Error('Invalid occupied blocks')
+    let departure: typeof this.departure
+    if (data.departure !== null) {
+      const hold = checkpointObject(data.departure)
+      const signal = checkpointNumber(hold.signal, [0, this.signals.length - 1, true])
+      if (this.signals[signal].departureFrom === undefined) throw new Error('Invalid departure signal')
+      departure = { signal, releaseAt: checkpointNumber(hold.releaseAt, [0, clock + 20]) }
+    }
+    this.occupied = new Set(occupied)
+    this.departure = departure
+  }
 
   read(position: number, clock: number): SignalStatus {
     const held = this.departure && clock < this.departure.releaseAt ? this.departure : undefined

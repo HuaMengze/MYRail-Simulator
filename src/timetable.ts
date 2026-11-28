@@ -1,3 +1,4 @@
+import { checkpointList, checkpointNumber } from './checkpoint-data'
 import type { Direction, Route } from './route'
 import type { ServiceId } from './services'
 
@@ -94,8 +95,25 @@ export class TimetableProgress {
     if (next?.kind !== kind || next.stationIndex !== stationIndex) return
     const actual = Math.round(this.initialTime + clock)
     this.timings = [...this.timings, { ...next, actual, delay: actual - next.planned }]
+    this.updatePunctuality()
+  }
+
+  checkpoint() { return this.timings.map(call => call.actual) }
+
+  restore(value: unknown, clock: number) {
+    let previous = this.initialTime
+    this.timings = checkpointList(value, this.calls.length).map((time, index) => {
+      const call = this.calls[index]
+      const actual = checkpointNumber(time, [previous, Math.round(this.initialTime + clock), true])
+      previous = actual
+      return { ...call, actual, delay: actual - call.planned }
+    })
+    this.updatePunctuality()
+  }
+
+  private updatePunctuality() {
     const scores = this.timings.map(call => Math.max(0, 100 - Math.max(0, call.delay - latenessAllowance) / 3))
-    this.punctuality = Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length)
+    this.punctuality = scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null
   }
 
   read(clock: number, pendingDeparture: number | null): TimetableStatus {

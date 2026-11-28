@@ -1,4 +1,5 @@
 import { services } from './services'
+import { checkpointFlag, checkpointNumber, checkpointObject } from './checkpoint-data'
 import type { ServiceId, StationId } from './services'
 export type AnnouncementKind = 'welcome' | 'next' | 'approach' | 'arrival' | 'terminal'
 export interface Announcement {
@@ -7,6 +8,8 @@ export interface Announcement {
   en: string
   duration: number
 }
+
+const cueKinds: readonly AnnouncementKind[] = ['welcome', 'next', 'approach', 'arrival', 'terminal']
 
 const names: Record<StationId, [string, string]> = {
   sentral: ['KL Sentral', 'KL Sentral'],
@@ -60,6 +63,18 @@ export function announcement(kind: AnnouncementKind, station: StationId, service
     duration: Math.max(6500, 2600 + (phrases[0].length + phrases[1].length) * 83) }
 }
 
+export function announcementFromId(id: unknown, service: ServiceId): Announcement {
+  if (typeof id === 'string') {
+    for (const kind of cueKinds) {
+      for (const station of Object.keys(names) as StationId[]) {
+        const cue = announcement(kind, station, service)
+        if (cue.id === id) return cue
+      }
+    }
+  }
+  throw new Error('Invalid announcement')
+}
+
 export interface AnnouncementState {
   position: number
   speed: number
@@ -79,6 +94,27 @@ export class AnnouncementCues {
 
   constructor(private stations: readonly { id: StationId; position: number }[], startIndex = 0, private service: ServiceId = 'transit') {
     this.departurePosition = stations[startIndex].position
+  }
+
+  checkpoint() {
+    const { index, nextPlayed, approachPlayed, doorPlayed, started, departurePosition } = this
+    return { index, nextPlayed, approachPlayed, doorPlayed, started, departurePosition }
+  }
+
+  restore(value: unknown, allowedIndexes: readonly number[], currentIndex: number) {
+    const save = checkpointObject(value)
+    const index = checkpointNumber(save.index, [-1, currentIndex, true])
+    const nextPlayed = checkpointFlag(save.nextPlayed), approachPlayed = checkpointFlag(save.approachPlayed)
+    const doorPlayed = checkpointFlag(save.doorPlayed), started = checkpointFlag(save.started)
+    const departurePosition = checkpointNumber(save.departurePosition, [0, this.stations[currentIndex].position])
+    const activeCall = allowedIndexes.indexOf(index)
+    const currentCall = allowedIndexes.indexOf(currentIndex)
+    const departureIndex = allowedIndexes[Math.max(0, activeCall - 1)]
+    if ((index !== -1 && (activeCall < 1 || activeCall < currentCall - 1))
+      || (index === -1 && (started || doorPlayed || nextPlayed || approachPlayed))
+      || (nextPlayed && !started) || (approachPlayed && !nextPlayed)
+      || departurePosition !== this.stations[departureIndex].position) throw new Error('Invalid announcement progress')
+    Object.assign(this, { index, nextPlayed, approachPlayed, doorPlayed, started, departurePosition })
   }
 
   cue(state: AnnouncementState): Announcement | undefined {

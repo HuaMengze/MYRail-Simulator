@@ -3,9 +3,9 @@ import { readFileSync, statSync } from 'node:fs'
 import { Group } from 'three'
 import { createServer } from 'vite'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun
 try {
-  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface] = await Promise.all([
+  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface, saves] = await Promise.all([
     vite.ssrLoadModule('/src/physics.ts'),
     vite.ssrLoadModule('/src/announcements.ts'),
     vite.ssrLoadModule('/src/route.ts'),
@@ -16,6 +16,7 @@ try {
     vite.ssrLoadModule('/src/timetable.ts'),
     vite.ssrLoadModule('/src/run-history.ts'),
     vite.ssrLoadModule('/src/road-surface.ts'),
+    vite.ssrLoadModule('/src/run-save.ts'),
   ])
   TrainSimulation = physics.TrainSimulation
   AnnouncementCues = announcements.AnnouncementCues
@@ -29,10 +30,13 @@ try {
   ;({ diagramsFor, timetableCalls, formatServiceClock } = schedule)
   ;({ readRuns, storeRun } = records)
   ;({ roadOffsets, roadApproachLift } = roadSurface)
+  ;({ loadRun, saveRun } = saves)
 } finally {
   await vite.close()
 }
 const step = 1 / 30
+let resumptions = 0
+const memorySlot = () => ({ encoded: null, getItem() { return this.encoded }, setItem(_key, value) { this.encoded = value } })
 
 const setControl = (sim, desiredPower, desiredBrake) => {
   let state = sim.state
@@ -50,8 +54,12 @@ const setControl = (sim, desiredPower, desiredBrake) => {
 function run(direction, startIndex = 0, service = 'transit', scheduled = false) {
   const route = serviceRoutes[service][direction]
   const diagram = scheduled ? diagramsFor(service, direction)[0] : null
-  const sim = new TrainSimulation(route, startIndex, undefined, true, diagram)
-  const cues = new AnnouncementCues(route.stations, startIndex, service)
+  let sim = new TrainSimulation(route, startIndex, undefined, true, diagram)
+  let cues = new AnnouncementCues(route.stations, startIndex, service)
+  let lastCue = null
+  const checkpoints = new Set()
+  const identity = { id: 'test-run', service, direction, startIndex, diagramId: diagram?.id ?? null }
+  const storage = memorySlot()
   const calls = route.calls.slice(route.calls.indexOf(startIndex) + 1)
   const variant = service === 'express' ? 'express-' : ''
   const bypassed = new Set()
@@ -70,8 +78,28 @@ function run(direction, startIndex = 0, service = 'transit', scheduled = false) 
     const cue = cues.cue(state)
     if (cue) {
       ids.push(cue.id)
+      lastCue = cue
       assert(cue.ms && cue.en)
       assert(statSync(new URL('../public/pa/' + cue.id + '.wav', import.meta.url)).size > 10000)
+    }
+    const checkpointMoment = state.phase === 'ready' ? 'ready' : state.traffic?.turnout === 'diverging' ? 'turnout'
+      : state.phase === 'dwelling' ? 'dwell' : state.phase === 'running' && state.speed > 5 ? 'moving' : null
+    if (checkpointMoment && !checkpoints.has(checkpointMoment)) {
+      const expected = sim.checkpoint()
+      const expectedCues = cues.checkpoint()
+      saveRun(storage, identity, sim, cues, lastCue?.id ?? null)
+      const result = loadRun(storage)
+      assert.equal(result.status, 'ready')
+      const { identity: loadedIdentity, sim: loaded, cues: loadedCues, announcement } = result.run
+      assert.deepEqual(loadedIdentity, identity)
+      assert.deepEqual(loaded.checkpoint(), expected)
+      assert.deepEqual(loaded.state, state)
+      assert.deepEqual(loadedCues.checkpoint(), expectedCues)
+      assert.deepEqual(announcement, lastCue)
+      sim = loaded
+      cues = loadedCues
+      checkpoints.add(checkpointMoment)
+      resumptions++
     }
     const { position, speed, remaining, limit, nextLimit, limitDistance } = state
     const targetSpeed = Math.min(limit, state.permitted)
@@ -214,10 +242,16 @@ assert.equal(signalRun.state.speed, 0)
 assert(signalRun.state.position < departure.position)
 assert.equal(signalRun.apply('powerUp'), 'protectionWait')
 assert.equal(signalRun.apply('acknowledge'), 'protectionWait')
+const restoredIntervention = TrainSimulation.fromCheckpoint(routes.airport, 0, null, signalRun.checkpoint())
+assert.deepEqual(restoredIntervention.state, signalRun.state)
+assert.equal(restoredIntervention.apply('acknowledge'), 'protectionWait')
 signalRun.signalling.setBlockOccupied(departure.id, false)
 assert.equal(signalRun.state.signals.aspect, 'clear')
 assert.equal(signalRun.apply('acknowledge'), 'protectionReset')
 assert.equal(signalRun.state.protection, 'normal')
+restoredIntervention.signalling.setBlockOccupied(departure.id, false)
+assert.equal(restoredIntervention.apply('acknowledge'), 'protectionReset')
+assert.deepEqual(restoredIntervention.state, signalRun.state)
 
 const redPass = new TrainSimulation(routes.airport, 0, undefined, false)
 for (let i = 0; i < 650; i++) redPass.advance(step)
@@ -297,6 +331,59 @@ console.log('AI departure, four-car geometry, turnout lock and rear-clearance ch
 
 
 
+
+assert(resumptions >= 32, 'Expected checkpoints across ready, diverging turnout, motion and dwell')
+{
+  const route = serviceRoutes.express.city
+  const diagram = diagramsFor('express', 'city')[1]
+  const sim = new TrainSimulation(route, 0, undefined, true, diagram)
+  const cues = new AnnouncementCues(route.stations, 0, 'express')
+  const storage = memorySlot()
+  const identity = { id: 'emergency-test', service: 'express', direction: 'city', startIndex: 0, diagramId: diagram.id }
+  assert.equal(loadRun(storage).status, 'empty')
+  for (let i = 0; i < 5400; i++) sim.advance(1 / 120)
+  assert.equal(sim.apply('powerUp'), undefined)
+  let lastCue
+  for (let i = 0; i < 200; i++) {
+    sim.advance(0.029)
+    lastCue = cues.cue(sim.state) ?? lastCue
+  }
+  sim.apply('emergency')
+  sim.signalling.setBlockOccupied(1, true)
+  sim.advance(0.0021)
+  assert(sim.state.speed > 0)
+  assert(sim.state.emergency)
+  saveRun(storage, identity, sim, cues, lastCue.id)
+  const saved = storage.encoded
+  const result = loadRun(storage)
+  assert.equal(result.status, 'ready')
+  for (let i = 0; i < 300; i++) {
+    const delta = (i % 9 + 1) / 137
+    sim.advance(delta)
+    result.run.sim.advance(delta)
+    if (i === 150 || i === 275) assert.equal(result.run.sim.apply('emergency'), sim.apply('emergency'))
+    assert.deepEqual(result.run.sim.checkpoint(), sim.checkpoint())
+    assert.deepEqual(result.run.cues.cue(result.run.sim.state), cues.cue(sim.state))
+  }
+  const malformed = [
+    () => '{', value => JSON.stringify({ ...value, version: 2 }), value => JSON.stringify({ ...value, diagramId: 'not-found' }),
+    value => JSON.stringify({ ...value, simulation: { ...value.simulation, position: 1e50 } }),
+    value => JSON.stringify({ ...value, simulation: { ...value.simulation, stationIndex: 2 } }),
+    value => JSON.stringify({ ...value, simulation: { ...value.simulation, signalling: { occupied: [1, 1], departure: null } } }),
+    value => JSON.stringify({ ...value, simulation: { ...value.simulation, timetable: ['wrong'] } }),
+    value => JSON.stringify({ ...value, cues: { ...value.cues, departurePosition: -300 } }),
+    value => JSON.stringify({ ...value, announcementId: 'unavailable-audio' }),
+  ]
+  for (const corrupt of malformed) {
+    storage.encoded = corrupt(JSON.parse(saved))
+    assert.equal(loadRun(storage).status, 'invalid')
+  }
+  storage.encoded = saved
+  assert.throws(() => saveRun({ setItem() { throw Error('QuotaExceededError') } }, identity, sim, cues, lastCue.id), /QuotaExceededError/)
+  assert.equal(storage.encoded, saved)
+  assert.equal(loadRun({ getItem() { throw Error('SecurityError') } }).status, 'unavailable')
+}
+console.log('Checkpoint continuation, corruption handling, emergency braking and exact fixed-step replay passed:', resumptions)
 
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')

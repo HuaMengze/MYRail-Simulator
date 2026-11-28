@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, AudioLines, ChevronsDown, Layers3,
-  CircleHelp, Clock3, History, DoorClosed, DoorOpen, Gauge, Globe, Keyboard, MapPin, Megaphone, Play,
+  CircleHelp, Clock3, History, DoorClosed, DoorOpen, Gauge, Globe, HardDrive, Keyboard, MapPin, Megaphone, Play,
   Maximize, Minimize, RotateCcw, Route as RouteIcon, ScanEye, Sun, TrainFront,
   TriangleAlert, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
@@ -21,6 +21,9 @@ import { signalText } from './signal-text'
 import { diagramsFor, formatServiceClock, timetableCalls, timetableSources } from './timetable'
 import { timetableText } from './timetable-text'
 import { readRuns, storeRun } from './run-history'
+import { loadRun, saveRun } from './run-save'
+import type { RunSlot } from './run-save'
+import { checkpointText } from './checkpoint-text'
 import type { RunRecord } from './run-history'
 import type { Locale, Message } from './i18n'
 import { AnnouncementCues } from './announcements'
@@ -28,7 +31,11 @@ import type { Announcement } from './announcements'
 
 type Feedback = Message | Notice
 
-function createRunId() { return crypto.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) }
+function createRunId(): string { return crypto.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) }
+
+function browserSlot(): RunSlot {
+  try { return loadRun(localStorage) } catch { return { status: 'unavailable' } }
+}
 
 function savedLocale(): Locale {
   try {
@@ -122,6 +129,8 @@ export function App() {
   const [runId, setRunId] = useState(createRunId)
   const [history, setHistory] = useState(() => { try { return readRuns(localStorage) } catch { return [] } })
   const [state, setState] = useState(() => new TrainSimulation(routes.airport).state)
+  const [slot, setSlot] = useState<RunSlot>({ status: 'empty' })
+  const [slotFeedback, setSlotFeedback] = useState<'saved' | 'writeError' | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [currentAnnouncement, setCurrentAnnouncement] = useState<Announcement | null>(null)
   const [lastAnnouncement, setLastAnnouncement] = useState<Announcement | null>(null)
@@ -139,6 +148,8 @@ export function App() {
   const frameRef = useRef<HTMLDivElement>(null)
   const helpRef = useRef<HTMLDialogElement>(null)
   const historyRef = useRef<HTMLDialogElement>(null)
+  const checkpointRef = useRef<HTMLDialogElement>(null)
+  const lastCue = useRef<Announcement | null>(null)
   const savedRun = useRef<string | null>(null)
   const feedbackTimer = useRef(0)
   const subtitleTimer = useRef(0)
@@ -146,6 +157,9 @@ export function App() {
   const line = lineText[locale]
   const signal = signalText[locale]
   const schedule = timetableText[locale]
+  const checkpoint = checkpointText[locale]
+  const saved = slot.status === 'ready' ? slot.run : null
+  const savedState = useMemo(() => saved?.sim.state, [saved])
   const origin = route.stations[startIndex]
   const destination = route.stations.at(-1)!
   const next = route.stations[state.stationIndex]
@@ -203,6 +217,7 @@ export function App() {
     let needsFrame = true
     let signalFrame = ''
     let animateDoorsUntil = 0
+    let paused = false
     const invalidate = () => { needsFrame = true }
     const resizeObserver = new ResizeObserver(invalidate)
     resizeObserver.observe(hostRef.current)
@@ -230,6 +245,17 @@ export function App() {
       setLoading(false)
     })
     const tick = (now: number) => {
+      if (checkpointRef.current?.open || simRef.current.route !== route) {
+        if (!paused) sound?.update(0, 0, 0)
+        paused = true
+        previous = 0
+        animation = requestAnimationFrame(tick)
+        return
+      }
+      if (paused) {
+        sound?.update(speed, throttle, brake)
+        paused = false
+      }
       if (previous && viewRef.current) simRef.current.advance((now - previous) / 1000)
       previous = now
       const publish = now - lastPublish >= 65
@@ -293,6 +319,7 @@ export function App() {
     clearTimeout(subtitleTimer.current)
     setCurrentAnnouncement(cue)
     setLastAnnouncement(cue)
+    lastCue.current = cue
     subtitleTimer.current = window.setTimeout(() => setCurrentAnnouncement(null), cue.duration)
     void audioRef.current?.announce(cue.id)
   }
@@ -306,12 +333,17 @@ export function App() {
     const options = diagramsFor(nextService, nextDirection)
     const nextDiagram = selection === null ? null : options.find(option => option.id === selection) ?? options[0]
     const start = nextDiagram ? nextRoute.calls[0] : index
-    setService(nextService)
-    setDiagramId(nextDiagram?.id ?? null)
-    setRunId(createRunId())
-    simRef.current = new TrainSimulation(nextRoute, start, undefined, true, nextDiagram)
-    cuesRef.current = new AnnouncementCues(nextRoute.stations, start, nextService)
-    setDirection(nextDirection)
+    installRun(new TrainSimulation(nextRoute, start, undefined, true, nextDiagram),
+      new AnnouncementCues(nextRoute.stations, start, nextService), createRunId(), start, nextDiagram?.id ?? null, null)
+  }
+  function installRun(sim: TrainSimulation, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null) {
+    const nextRoute = sim.route
+    simRef.current = sim
+    cuesRef.current = cues
+    setService(nextRoute.serviceId)
+    setDirection(nextRoute.direction)
+    setDiagramId(selectedDiagram)
+    setRunId(id)
     setStartIndex(start)
     setState(simRef.current.state)
     if (nextRoute === route && viewRef.current) {
@@ -321,8 +353,32 @@ export function App() {
     notify(null)
     clearTimeout(subtitleTimer.current)
     setCurrentAnnouncement(null)
-    setLastAnnouncement(null)
+    setLastAnnouncement(announcement)
+    lastCue.current = announcement
     audioRef.current?.stopAnnouncement()
+  }
+  function openCheckpoint() {
+    setSlotFeedback(null)
+    setSlot(browserSlot())
+    setState(simRef.current.state)
+    checkpointRef.current?.showModal()
+  }
+  function saveCheckpoint() {
+    try {
+      const run = saveRun(localStorage, { id: runId, service, direction, startIndex, diagramId },
+        simRef.current, cuesRef.current, lastCue.current?.id ?? null)
+      setSlot({ status: 'ready', run })
+      setSlotFeedback('saved')
+    } catch { setSlotFeedback('writeError') }
+  }
+  function resumeCheckpoint() {
+    const latest = browserSlot()
+    setSlot(latest)
+    setSlotFeedback(null)
+    if (latest.status !== 'ready') return
+    const { sim, cues, identity, announcement } = latest.run
+    installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement)
+    checkpointRef.current?.close()
   }
   function reset() { configure(direction, startIndex) }
   function toggleView() {
@@ -352,7 +408,7 @@ export function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || helpRef.current?.open || historyRef.current?.open) return
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || helpRef.current?.open || historyRef.current?.open || checkpointRef.current?.open) return
       const key = event.key.toLowerCase()
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
       if (key === ' ' && event.target instanceof HTMLElement && event.target.closest('button') && event.target.matches(':focus-visible')) return
@@ -372,6 +428,7 @@ export function App() {
         <div className="header-actions">
           <label className="language"><Globe size={16} /><select aria-label={t.language} value={locale} onChange={event => setLocale(event.target.value as Locale)}>{Object.entries(locales).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           <button type="button" className="header-button icon-only" onClick={toggleAudio} aria-label={audio ? t.audioOn : t.audioOff} title={audio ? t.audioOn : t.audioOff}>{audio ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
+          <button type="button" className="header-button icon-only" onClick={openCheckpoint} aria-label={checkpoint.title} title={checkpoint.title}><HardDrive size={17} /></button>
           <button type="button" className="header-button icon-only" onClick={() => historyRef.current?.showModal()} aria-label={schedule.history} title={schedule.history}><History size={17} /></button>
           <button type="button" className="header-button help-button" onClick={() => helpRef.current?.showModal()}><CircleHelp size={17} /><span>{t.help}</span></button>
         </div>
@@ -511,6 +568,29 @@ export function App() {
         </table>
       </section>}
     </main>
+    <dialog className="help-dialog checkpoint-dialog" ref={checkpointRef} aria-labelledby="checkpoint-title" onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
+      <div className="help-content">
+        <div className="section-line"><div className="panel-heading"><HardDrive size={20} /><h2 id="checkpoint-title">{checkpoint.title}</h2></div>
+          <button className="header-button icon-only" onClick={() => checkpointRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
+        <p>{checkpoint.pause}</p>
+        {saved && savedState ? <>
+          <div className="checkpoint-card">
+            <div><strong>{saved.sim.route.service}</strong><span>{saved.sim.route.stations[saved.identity.startIndex].name} → {saved.sim.route.stations.at(-1)!.name}</span>
+              <span>{checkpoint.next} · {saved.sim.route.stations[savedState.stationIndex].name}</span></div>
+            <div><strong>{formatDistance(savedState.position, locale)}</strong>
+              <span>{saved.identity.diagramId ? schedule.timetable : schedule.free} · {formatClock(savedState.elapsed)}</span>
+              <time dateTime={new Date(saved.savedAt).toISOString()}>{new Date(saved.savedAt).toLocaleString(locale)}</time></div>
+          </div>
+          <p>{checkpoint.loadHelp}</p>
+        </> : <p role="status">{checkpoint[slot.status === 'ready' ? 'empty' : slot.status]}</p>}
+        {ended && <p>{checkpoint.ended}</p>}
+        {slotFeedback && <p role="status">{checkpoint[slotFeedback]}</p>}
+        <div className="checkpoint-actions">
+          <button className={saved ? 'header-button' : 'primary'} onClick={saveCheckpoint} disabled={ended || slot.status === 'unavailable'}>{saved || slot.status === 'invalid' ? checkpoint.replace : checkpoint.save}</button>
+          {saved && <button className="primary" onClick={resumeCheckpoint}><Play size={14} />{checkpoint.resume}</button>}
+        </div>
+      </div>
+    </dialog>
     <dialog className="help-dialog history-dialog" ref={historyRef} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
       <div className="help-content">
         <div className="section-line"><div className="panel-heading"><History size={20} /><h2>{schedule.history}</h2></div><button className="header-button icon-only" onClick={() => historyRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>

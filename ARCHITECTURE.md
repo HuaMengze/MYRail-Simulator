@@ -19,6 +19,21 @@
 
 网页先挂载 React 界面，再并行加载渲染器、车队和地图。切换线路时清理本次场景，过时的加载结果由界面丢弃。单文件打包使用 Vite 的 `portable` 模式内联动态导入，再嵌入地图、广播和许可文本。
 
+## 按任务定位
+
+| 改动 | 从这里读起 | 单独验证 |
+| --- | --- | --- |
+| 牵引、制动、坡度 | `physics/motion.ts`、`trains/rolling-stock.ts` | `pnpm test:line` |
+| 信号、AI、停车或观光 | `signalling/blocks.ts`、`engine/traffic.ts`、`gameplay/stops.ts`、`gameplay/passenger.ts` 按需求选读 | `pnpm test:line` |
+| 新车站、线路或时刻表 | `routes/erl.ts`、`routes/services.ts`、`gameplay/timetable.ts` | `pnpm test:line` |
+| 站台穿模、桥面或建筑 | `rendering/station-clearance.ts`、`rendering/corridor-mesh.ts`、`rendering/road-surface.ts` | `pnpm test:scenery` |
+| 车体、车厢和连接 | `trains/emu-model.ts`、`rendering/train-placement.ts` | `pnpm test:line` |
+| HUD、线路图、设置 | `ui/driver-hud.tsx`、`ui/geographic-map.tsx`、`ui/route-dialog.tsx`、`ui/drive-preferences.tsx` 按界面选读 | 构建与浏览器 |
+| 存档、记录、操作说明 | `ui/run-record-dialogs.tsx`、`ui/controls-dialog.tsx`。存档格式见 `engine/run-save.ts` | `pnpm test:line` 与浏览器 |
+| 模块依赖 | `tests/module-boundaries.mjs` | `pnpm test:architecture` |
+
+入口路径以 `src/` 为基准。界面弹窗接收状态和回调，`ui/app.tsx` 统一持有驾驶会话、输入、音频和场景生命周期。提交前运行完整的 `pnpm test`。
+
 ## 导入线路与车型
 
 1. 在 `routes` 用 `defineRoute` 注册各方向的轨迹、站点、停站表、限速及坡度。距离和轨迹使用米。需要自定义闭塞时提供线路的信号数组。

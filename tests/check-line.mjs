@@ -1,23 +1,20 @@
 import assert from 'node:assert/strict'
-import { readFileSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { Group, Scene, MeshStandardMaterial, Vector3 } from 'three'
 import { createServer } from 'vite'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera, StationClearance, stationShoulder
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
 try {
-  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
+  const [physics, announcements, railway, traffic, trainModel, schedule, records, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
     vite.ssrLoadModule('/src/audio/announcements.ts'),
     vite.ssrLoadModule('/src/routes/erl.ts'),
-    vite.ssrLoadModule('/src/rendering/corridor.ts'),
-    vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
     vite.ssrLoadModule('/src/engine/traffic.ts'),
     vite.ssrLoadModule('/src/trains/emu-model.ts'),
     vite.ssrLoadModule('/src/gameplay/timetable.ts'),
     vite.ssrLoadModule('/src/gameplay/run-history.ts'),
-    vite.ssrLoadModule('/src/rendering/road-surface.ts'),
     vite.ssrLoadModule('/src/engine/run-save.ts'),
     vite.ssrLoadModule('/src/gameplay/tutorial.ts'),
     vite.ssrLoadModule('/src/environment/weather.ts'),
@@ -170,15 +167,11 @@ try {
   }
   console.log('Elevated walkway clearance and bidirectional grade/connector placement passed.')
   PhotoCamera = camera.PhotoCamera
-  ;({ StationClearance, stationShoulder } = await vite.ssrLoadModule('/src/rendering/station-clearance.ts'))
-  Corridor = geography.Corridor
-  makeMappedScenery = scenery.makeMappedScenery
   ;({ RailTraffic, sidingOffsetAt } = traffic)
   trainLength = consist.consistLength(erlVehicle.consist)
   EmuModel = trainModel.EmuModel
   ;({ diagramsFor, timetableCalls, formatServiceClock } = schedule)
   ;({ readRuns, storeRun } = records)
-  ;({ roadOffsets, roadApproachLift } = roadSurface)
   ;({ loadRun, saveRun } = saves)
   ;({ DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue } = tutorial)
   ;({ defaultEnvironment, environmentAt } = environment)
@@ -833,131 +826,3 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert.equal(camera.fov, 84)
   console.log('Free camera movement, rotation and lens bounds passed.')
 }
-
-const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
-const maps = asset('corridor')
-const model = new Corridor(asset('terrain'), maps)
-const styles = ['sentral', 'tbs', 'metro', 'depot', 't1', 't2', 'gateway', 'platform', 'pier', 'hotel', 'tower', 'towerGlass']
-for (const style of styles) assert(maps.buildings.some(entry => entry[2] === style))
-for (const kind of ['road', 'rail', 'metro', 'walk', 'taxi', 'runway', 'river']) assert(maps.paths.some(entry => entry[1] === kind))
-const mappedBuildings = new Map(maps.buildings.map(row => [row[1], row]))
-const landmarks = [
-  [154451439, 'KTM Mid Valley'], [922804567, 'Mid Valley Megamall'],
-  [1164909158, 'Terminal A'], [1164909152, 'Terminal B'], [1164909156, 'Terminal C'], [1164909170, 'Terminal D'],
-  [24668258, 'Sama-Sama Hotel'], [4504617, 'KLIA T1 · Satellite Building'],
-  [1033454803, 'Pier J'], [1033454802, 'Pier K / L'],
-]
-for (const [id, label] of landmarks) assert.equal(mappedBuildings.get(id)?.[3], label)
-const towerComponents = [866700358, 866700345, 866700346, 866700347, 866700348, 866700349, 866700350, 866700351, 866700357]
-for (let i = 1; i < towerComponents.length; i++) {
-  const previous = mappedBuildings.get(towerComponents[i - 1])
-  const part = mappedBuildings.get(towerComponents[i])
-  assert.deepEqual([part[0], part[6], part[7]], [previous[0], previous[6], previous[7]])
-  assert(Math.abs(part[5] - previous[4]) <= 0.051, 'Control tower section must meet the preceding mapped section')
-}
-assert.deepEqual(roadOffsets([[0, 0, 0], [30, 0, 0], [30, 0, 30]], 4).map(pair => pair.map(value => value + 0)),
-  [[0, 1], [-1, 1], [-1, 0]])
-assert(roadOffsets([[0, 0, 0], [1, 0, 0], [0, 0, 0]], 4).flat().every(Number.isFinite))
-assert.equal(roadApproachLift(0, 100, 4, 6), 4)
-assert.equal(roadApproachLift(50, 100, 4, 6), 0)
-assert.equal(roadApproachLift(100, 100, 4, 6), 6)
-
-const groundApproach = [502, 'road', 0, 8, 2, [440, 0, 440, 545, 0, 545]]
-const crossingBridge = [585, 'road', 1, 8, 2, [545, 0, 545, 630, 0, 630]]
-const isolated = new Corridor(asset('terrain'), { buildings: [], areas: [], paths: [groundApproach, crossingBridge] })
-const deckEndY = group => {
-  const positions = group.children[0].geometry.getAttribute('position')
-  const edge = []
-  for (let i = 0; i < positions.count; i++) {
-    if (positions.getX(i) === 545 && Math.abs(positions.getZ(i)) > 3.9) edge.push(positions.getY(i))
-  }
-  assert(edge.length)
-  return edge
-}
-const joinSamples = []
-for (const start of [0, 546]) {
-  const group = new Group()
-  makeMappedScenery(group, isolated.region(routes.airport, start, start + 546),
-    (_reference, x) => ({ ground: 0, rail: 1, gap: Math.abs(x - 590), covered: false }),
-    () => {}, () => ({ x: 0, z: 0 }))
-  const endHeights = deckEndY(group)
-  assert(endHeights.some(y => Math.abs(y - 8.9) < 0.001), 'Raised ramp and overpass surfaces must join across chunks')
-  joinSamples.push(Math.max(...endHeights))
-  group.children[0].geometry.dispose()
-  group.children[0].material.dispose()
-}
-assert.equal(joinSamples[0], joinSamples[1], 'Guardrails must join across the chunk boundary')
-
-{
-  const route = routes.airport
-  const envelope = new StationClearance(route, s => new Vector3(0, 0, s))
-  const clip = envelope.forFootprint([-15, -15, 15, -15, 15, 15, -15, 15])
-  assert(clip)
-  assert.equal(clip([[0, 2, -3], [1, 2, -3], [1, 6, 3]]).length, 0, 'No building walls in the boarding space')
-  const roof = [[-15, 10, -3], [15, 10, -3], [15, 10, 3]]
-  assert.deepEqual(clip(roof), [roof], 'Overhead roof remains visible')
-  const cross = clip([[-15, 2, -3], [15, 2, -3], [15, 2, 3]])
-  assert(cross.flat().some(([x]) => x === -15) && cross.flat().some(([x]) => x === 15), 'Clipping keeps the outside of a crossing roof')
-  assert(cross.flat().every(point => !envelope.contains(point, -.02)))
-  assert(envelope.contains([0, 3, 210]), 'Running clearance continues beyond the end of the platform')
-  assert(envelope.contains([-3.9, 3, 210]), 'The opposite track also stays clear')
-  assert(!envelope.contains([6, 3, 210]), 'Approach clearance preserves buildings beyond the tracks')
-  for (const station of route.stations) {
-    assert.equal(stationShoulder(route, station.position + station.platformLength / 2), 1)
-    assert.equal(stationShoulder(route, station.position + station.platformLength / 2 + 21), 0)
-  }
-}
-
-let rendered = 0, clearedStations = 0, clippedVertices = 0
-for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
-  const envelope = new StationClearance(route, s => {
-    const { x, z } = route.point(s)
-    return new Vector3(x, route.elevation(s) + model.railDatum(route, s), z)
-  })
-  for (const station of route.stations) {
-    const p = route.point(station.position)
-    assert(envelope.contains([p.x, route.elevation(station.position) + model.railDatum(route, station.position) + 2, p.z]), station.name + ' was not covered by the clearance')
-    clearedStations++
-  }
-  for (const station of route.stations) {
-    assert(model.inspection(route, station.position), station.name)
-  }
-  for (let start = -546; start < route.length + 546; start += 546) {
-    const region = model.region(route, start, start + 546)
-    const group = new Group()
-    makeMappedScenery(group, region, (reference, x, z) => {
-      const position = model.position(route, reference)
-      const rail = route.elevation(position) + model.railDatum(route, position)
-      const track = route.point(position)
-      const gap = Math.hypot(track.x - x, track.z - z)
-      const covered = route.structures.some(([a, b, kind]) => kind === 'tunnel' && position >= a && position < b)
-      return { ground: model.groundElevation(x, z), rail, gap, covered }
-    }, () => {}, reference => route.point(model.position(route, reference)), envelope)
-    const buildingMesh = group.getObjectByName('Mapped buildings')
-    if (buildingMesh && region.buildings.some(building => envelope.forFootprint(building[8]))) {
-      const stations = route.stations.filter(station => station.position >= start - 500 && station.position <= start + 1046)
-      const centers = stations.map(station => route.point(station.position))
-      const attribute = buildingMesh.geometry.getAttribute('position')
-      for (let i = 0; i < attribute.count; i++) {
-        const point = [attribute.getX(i), attribute.getY(i), attribute.getZ(i)]
-        if (!centers.some(({ x, z }) => Math.hypot(x - point[0], z - point[2]) < 280)) continue
-        assert(!envelope.contains(point, -.025), 'Building vertex crosses the platform clearance for ' + route.service + ' ' + route.direction)
-        clippedVertices++
-      }
-    }
-    for (const mesh of group.children) {
-      const positions = mesh.geometry.getAttribute('position').array
-      assert(positions.every(Number.isFinite), 'Nonfinite scenery vertex near kilometre ' + (start / 1000))
-      mesh.geometry.dispose()
-      mesh.material.dispose()
-    }
-    rendered += group.children.length
-  }
-}
-assert.equal(clearedStations, 24)
-assert(clippedVertices > 100)
-console.log('Station clearance verified across 24 route/station combinations:', { checkedBuildingVertices: clippedVertices })
-console.log('Mapped scenery verified in both directions:', { buildings: maps.buildings.length, paths: maps.paths.length, terrainMeshes: rendered })
-
-
-

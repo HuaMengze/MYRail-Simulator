@@ -1,17 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeftRight, ChevronsDown, Cloud, CloudFog, CloudRain, Layers3, Moon, Menu,
-  Camera, CircleHelp, Clock3, History, Globe, HardDrive, Keyboard, MapPin, Megaphone, Play, Armchair, AudioLines,
-  Maximize, Minimize, RotateCcw, Route as RouteIcon, ScanEye, Sun, TrainFront,
-  TriangleAlert, Trophy, Volume2, VolumeX, X, Zap,
+  Layers3, Menu, Camera, CircleHelp, History, HardDrive, MapPin, Megaphone, Armchair,
+  Maximize, Minimize, RotateCcw, Route as RouteIcon, ScanEye, TrainFront, TriangleAlert, Trophy, X,
 } from 'lucide-react'
-import { railwayKeys, formatClock, formatDistance } from './format'
+import { railwayKeys, formatClock } from './format'
 import { routes, serviceRoutes } from '../routes/erl'
 import { brakeNotches } from '../physics/controls'
 import { vehicleForService } from '../gameplay/erl-catalog'
 import type { Direction, Route } from '../routes/erl'
-import { services } from '../routes/services'
 import type { ServiceId } from '../routes/services'
 import { TrainSimulation } from '../engine/simulation'
 import type { Action, Notice, Snapshot } from '../engine/simulation'
@@ -20,7 +16,7 @@ import { TrainAudio } from '../audio/sound'
 import type { ListeningPosition } from '../audio/sound'
 import { lineText, locales, messages } from '../locales/messages'
 import { signalText } from '../locales/signals'
-import { diagramsFor, formatServiceClock, timetableCalls, timetableSources } from '../gameplay/timetable'
+import { diagramsFor, formatServiceClock } from '../gameplay/timetable'
 import { timetableText } from '../locales/timetable'
 import { readRuns, storeRun } from '../gameplay/run-history'
 import { loadRun, saveRun } from '../engine/run-save'
@@ -30,8 +26,8 @@ import { DrivingLesson, tutorialOrigin, tutorialRoute } from '../gameplay/tutori
 import type { LessonStep } from '../gameplay/tutorial'
 import { TutorialPanel } from './tutorial-panel'
 import { tutorialText } from '../locales/tutorial'
-import { defaultEnvironment, environmentAt, weatherModes, wiperModes } from '../environment/weather'
-import type { EnvironmentFrame, EnvironmentSettings, WeatherMode, WiperMode } from '../environment/weather'
+import { defaultEnvironment, environmentAt, wiperModes } from '../environment/weather'
+import type { EnvironmentFrame, EnvironmentSettings } from '../environment/weather'
 import { environmentText } from '../locales/environment'
 import type { RunRecord } from '../gameplay/run-history'
 import type { Locale, Message } from '../locales/messages'
@@ -45,12 +41,14 @@ import type { PhotoDirection } from '../rendering/photo-camera'
 import { photoText } from '../locales/photo'
 import { PhotoPanel } from './photo-panel'
 import { DriverHud } from './driver-hud'
-import { GeographicMap } from './geographic-map'
+import { RouteDialog } from './route-dialog'
+import { CheckpointDialog, HistoryDialog } from './run-record-dialogs'
+import { DrivePreferences, weatherIcon } from './drive-preferences'
+import { ControlsDialog } from './controls-dialog'
 import { RunSetup } from './run-setup'
 import type { RunSetupValues } from './run-setup'
 import { sessionText } from '../locales/session'
-import { qualityText } from '../locales/quality'
-import { defaultQuality, parseQuality, qualityPresets } from '../rendering/quality'
+import { defaultQuality, parseQuality } from '../rendering/quality'
 import type { Quality } from '../rendering/quality'
 
 type Feedback = Message | Notice
@@ -80,7 +78,6 @@ export function App() {
   const [locale, setLocale] = useState<Locale>(savedLocale)
   const [quality, setQuality] = useState(savedQuality)
   const qualityRef = useRef(quality)
-  const graphics = qualityText[locale]
   const [direction, setDirection] = useState<Direction>('airport')
   const [startIndex, setStartIndex] = useState(0)
   const [service, setService] = useState<ServiceId>('transit')
@@ -153,15 +150,11 @@ export function App() {
   const riding = passengerText[locale]
   const photography = photoText[locale]
   const session = sessionText[locale]
-  const WeatherIcon = weatherStatus.condition === 'storm' ? CloudRain : weatherStatus.condition === 'fog' ? CloudFog
-    : weatherStatus.condition === 'overcast' ? Cloud : weatherStatus.daylight < .3 ? Moon : Sun
+  const WeatherIcon = weatherIcon(weatherStatus)
   const lessonOutcome = lessonRef.current?.outcome(state) ?? null
-  const saved = slot.status === 'ready' ? slot.run : null
-  const savedState = useMemo(() => saved?.sim.state, [saved])
   const origin = route.stations[startIndex]
   const destination = route.stations.at(-1)!
   const next = route.stations[state.stationIndex]
-  const lastScore = state.scores.at(-1)
   const drivingScore = state.scores.length ? state.scores.reduce((sum, score) => sum + score.total, 0) / state.scores.length : null
   const punctuality = state.timetable?.punctuality ?? null
   const runScore = drivingScore === null ? null : Math.round(punctuality === null ? drivingScore : drivingScore * 0.75 + punctuality * 0.25)
@@ -738,123 +731,13 @@ export function App() {
           <button className="header-button" onClick={() => openMenuDialog(routeRef.current)}><RouteIcon size={16} />{t.route}</button>
           <button className="header-button" onClick={() => { menuRef.current?.close(); reset() }}><RotateCcw size={16} />{t.reset}</button>
         </div>
-        <details className="drive-options"><summary>{session.panels}</summary>
-          <div className="drive-preferences">
-          <label className="language"><Globe size={16} /><select aria-label={t.language} value={locale} onChange={event => setLocale(event.target.value as Locale)}>{Object.entries(locales).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-          <button type="button" className="header-button icon-only" onClick={toggleAudio} aria-label={audio ? t.audioOn : t.audioOff} title={audio ? t.audioOn : t.audioOff}>{audio ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
-          </div>
-      <div className="cab-environment" role="group" aria-label={climate.panel}>
-        <label><WeatherIcon size={16} aria-hidden="true" /><span>{climate.weather}</span><select aria-label={climate.weather} value={environment.weather} onChange={event => changeEnvironment({ ...environment, weather: event.target.value as WeatherMode })}>
-          {weatherModes.map(mode => <option key={mode} value={mode}>{climate[mode]}</option>)}
-        </select></label>
-        {!diagram && <label><Clock3 size={15} aria-hidden="true" /><span>{climate.start}</span><input type="time" aria-label={climate.start} value={formatServiceClock(environment.startMinute * 60)} onInput={event => {
-          const value = event.currentTarget.value
-          if (!/^\d{2}:\d{2}$/.test(value)) return
-          const [hours, minutes] = value.split(':').map(Number)
-          changeEnvironment({ ...environment, startMinute: hours * 60 + minutes })
-        }} /></label>}
-        <label><span>{graphics.label}</span><select value={quality} onChange={event => changeQuality(parseQuality(event.target.value))}>
-          {(Object.keys(qualityPresets) as Quality[]).map(level => <option key={level} value={level}>{graphics[level]}</option>)}
-        </select></label>
-        <label><span>{climate.wipers}</span><select aria-label={climate.wipers} value={environment.wipers} onChange={event => changeEnvironment({ ...environment, wipers: event.target.value as WiperMode })}>
-          {wiperModes.map(mode => <option key={mode} value={mode}>{climate[mode]}</option>)}
-        </select><kbd>F</kbd></label>
-        {!diagram && <div className="environment-clock"><span>{climate.local}</span> <strong data-testid="environment-clock">{formatServiceClock(weatherStatus.localTime)}</strong></div>}
-      </div>
-        </details>
+        <DrivePreferences locale={locale} setLocale={setLocale} audio={audio} toggleAudio={toggleAudio} environment={environment}
+          changeEnvironment={changeEnvironment} quality={quality} changeQuality={changeQuality} scheduled={Boolean(diagram)} weatherStatus={weatherStatus} />
       </div>
     </dialog>
-    <dialog className="help-dialog route-dialog" ref={routeRef} aria-label={t.route} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
-      <div className="help-content">
-        <div className="section-line"><div className="panel-heading"><RouteIcon size={20} /><h2>{t.route}</h2></div>
-          <button className="header-button icon-only" onClick={() => routeRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
-      <section className="route-panel">
-        <div className="elapsed"><Clock3 size={14} /> <span>{t.elapsed}</span> <strong>{formatClock(state.elapsed)}</strong></div>
-        <div className="full-route">
-          <GeographicMap route={route} position={state.position} locale={locale} />
-          <div className="line-detail">
-            <div className="line-meta"><span><strong>{formatDistance(route.length, locale)}</strong> · {line.stationCount}</span>
-            </div>
-            <ol className="station-list" style={{ '--station-count': route.stations.length } as CSSProperties}>
-              {route.stations.map((station, index) => <li key={station.id} className={!route.calls.includes(index) ? 'bypassed' : index >= startIndex && (index < state.stationIndex || state.scores.some(score => score.stationIndex === index)) ? 'served' : index === state.stationIndex ? 'target' : ''} aria-current={index === state.stationIndex ? 'step' : undefined}>
-                <span className="station-node" aria-hidden="true" />
-                <strong>{station.name}</strong>
-                <small title={index === 0 ? t.start : line.segment + ' · ' + formatDistance(station.position - route.stations[index - 1].position, locale)}>{!route.calls.includes(index) ? line.passThrough : index === 0 ? '0 km' : formatDistance(station.position, locale)}</small>
-              </li>)}
-            </ol>
-            <a className="osm-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
-          </div>
-        </div>
-      </section>
-
-      {diagram && state.timetable && <section className="route-panel schedule-sheet">
-        <div className="section-line"><div className="panel-heading"><Clock3 size={17} /><h2>{schedule.timetable}</h2></div>
-          <a className="osm-credit" href={timetableSources[service]} target="_blank" rel="noreferrer">{schedule.source}</a></div>
-        <table className="schedule-table"><thead><tr><th>{schedule.station}</th><th>{schedule.event}</th><th>{schedule.planned}</th><th>{schedule.actual}</th><th>{schedule.delta}</th></tr></thead>
-          <tbody>{timetableCalls(route, diagram).map(call => {
-            const actual = state.timetable?.timings.find(item => item.stationIndex === call.stationIndex)
-            return <tr key={call.stationIndex}><td>{route.stations[call.stationIndex].name}</td><td>{schedule[call.kind]}</td><td>{formatServiceClock(call.planned)}</td>
-              <td>{actual ? formatServiceClock(actual.actual, true) : '—'}</td><td>{actual ? (actual.delay > 0 ? '+' : actual.delay < 0 ? '−' : '') + formatClock(Math.abs(actual.delay)) : '—'}</td></tr>
-          })}</tbody>
-        </table>
-      </section>}
-        {lastScore && <p>{route.stations[lastScore.stationIndex].name} · {lastScore.total}/100 · {t.precision} {lastScore.error.toFixed(1)} m</p>}
-        <button className="header-button" onClick={() => void replay()} disabled={!lastAnnouncement}><Play size={15} />{line.replay}</button>
-      </div>
-    </dialog>
-    <dialog className="help-dialog checkpoint-dialog" ref={checkpointRef} aria-labelledby="checkpoint-title" onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
-      <div className="help-content">
-        <div className="section-line"><div className="panel-heading"><HardDrive size={20} /><h2 id="checkpoint-title">{checkpoint.title}</h2></div>
-          <button className="header-button icon-only" onClick={() => checkpointRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
-        <p>{checkpoint.pause}</p>
-        {saved && savedState ? <>
-          <div className="checkpoint-card">
-            <div><strong>{saved.sim.route.service}</strong><span>{saved.sim.route.stations[saved.identity.startIndex].name} → {saved.sim.route.stations.at(-1)!.name}</span>
-              <span>{checkpoint.next} · {saved.sim.route.stations[savedState.stationIndex].name}</span></div>
-            <div><strong>{formatDistance(savedState.position, locale)}</strong>
-              <span>{saved.lesson ? training.mode : saved.passenger ? riding.mode : saved.identity.diagramId ? schedule.timetable : schedule.free} · {formatClock(savedState.elapsed)}</span>
-              <time dateTime={new Date(saved.savedAt).toISOString()}>{new Date(saved.savedAt).toLocaleString(locale)}</time></div>
-          </div>
-          <p>{checkpoint.loadHelp}</p>
-        </> : <p role="status">{checkpoint[slot.status === 'ready' ? 'empty' : slot.status]}</p>}
-        {ended && <p>{checkpoint.ended}</p>}
-        {slotFeedback && <p role="status">{checkpoint[slotFeedback]}</p>}
-        <div className="checkpoint-actions">
-          <button className={saved ? 'header-button' : 'primary'} onClick={saveCheckpoint} disabled={ended || slot.status === 'unavailable'}>{saved || slot.status === 'invalid' ? checkpoint.replace : checkpoint.save}</button>
-          {saved && <button className="primary" onClick={resumeCheckpoint}><Play size={14} />{checkpoint.resume}</button>}
-        </div>
-      </div>
-    </dialog>
-    <dialog className="help-dialog history-dialog" ref={historyRef} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
-      <div className="help-content">
-        <div className="section-line"><div className="panel-heading"><History size={20} /><h2>{schedule.history}</h2></div><button className="header-button icon-only" onClick={() => historyRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
-        {history.length === 0 ? <p>{schedule.empty}</p> : <ol className="history-runs">
-          {history.map(entry => <li key={entry.id}>
-            <div><strong>{services[entry.service].name}</strong><small>{entry.origin} → {entry.direction === 'airport' ? 'KLIA T2' : 'KL Sentral'}</small><small>{entry.lesson ? training.mode + ' · ' + training[entry.lesson] : entry.departure ?? schedule.free} · {new Date(entry.endMs).toLocaleDateString(locale)}</small></div>
-            <div><strong>{entry.score === null ? schedule[entry.outcome === 'complete' ? 'completed' : entry.outcome] : entry.score + ' / 100'}</strong>
-              <small>{entry.energyKWh.toFixed(1)} kWh</small>{entry.punctuality !== null && <small>{schedule.punctuality} {entry.punctuality} / 100</small>}</div>
-          </li>)}
-        </ol>}
-      </div>
-    </dialog>
-    <dialog className="help-dialog" ref={helpRef} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
-      <div className="help-content">
-        <div className="section-line"><div className="panel-heading"><Keyboard size={20} /><h2>{t.keyboard}</h2></div><button className="header-button icon-only" onClick={() => helpRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
-        <p>{t.helpBody}</p>
-        {!lessonStep && <button className="header-button" onClick={() => { helpRef.current?.close(); startLesson() }}><TrainFront size={16} />{training.mode}</button>}
-        <ul>
-          <li><Zap size={17} />{t.power}<span><kbd>W / ↑</kbd><kbd>S / ↓</kbd></span></li>
-          <li><ChevronsDown size={17} />{t.brake}<span><kbd>Q</kbd><kbd>E</kbd></span></li>
-          <li><AudioLines size={17} />{session.horn}<span><kbd>H</kbd></span></li>
-          <li><ArrowLeftRight size={17} />{t.doors}<span><kbd>D</kbd></span></li>
-          <li><TriangleAlert size={17} />{t.emergency}<span><kbd>SPACE</kbd></span></li>
-          <li><TriangleAlert size={17} />{signal.acknowledge}<span><kbd>R</kbd></span></li>
-          <li><Camera size={17} />{photography.title}<span><kbd>P</kbd></span></li>
-          <li><ScanEye size={17} />{t.view}<span><kbd>V</kbd></span></li>
-          <li><Armchair size={17} />{riding.changeSeat}<span><kbd>C</kbd></span></li>
-          <li><CloudRain size={17} />{climate.wipers}<span><kbd>F</kbd></span></li>
-        </ul>
-      </div>
-    </dialog>
+    <RouteDialog routeRef={routeRef} route={route} state={state} locale={locale} startIndex={startIndex} diagram={diagram} canReplay={Boolean(lastAnnouncement)} replay={replay} />
+    <CheckpointDialog checkpointRef={checkpointRef} locale={locale} slot={slot} slotFeedback={slotFeedback} ended={ended} saveCheckpoint={saveCheckpoint} resumeCheckpoint={resumeCheckpoint} />
+    <HistoryDialog historyRef={historyRef} locale={locale} history={history} />
+    <ControlsDialog helpRef={helpRef} locale={locale} lessonActive={Boolean(lessonStep)} startLesson={startLesson} />
   </>
 }

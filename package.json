@@ -1,6 +1,6 @@
 {
   "name": "myrail-simulator",
-  "version": "1.0.0-alpha.19",
+  "version": "1.0.0-alpha.20",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "build:portable": "tsc --noEmit && node scripts/build-portable.mjs",
-    "test": "node tests/module-boundaries.mjs && node tests/check-line.mjs"
+    "test": "node tests/module-boundaries.mjs && node tests/check-line.mjs && node tests/check-scenery.mjs",
+    "test:line": "node tests/check-line.mjs",
+    "test:scenery": "node tests/check-scenery.mjs",
+    "test:architecture": "node tests/module-boundaries.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",

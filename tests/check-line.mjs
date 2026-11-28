@@ -730,6 +730,7 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
       for (let i = 0; i < 48_000 && sim.state.phase !== 'complete'; i++) {
         sim.advance(.12, drivePassengerTrain)
         const state = sim.state
+        assert(state.speed * 3.6 <= 140.001, 'Passenger driver exceeded the vehicle speed cap')
         assert.notEqual(state.phase, 'overrun', service + ' ' + direction + ' automatic driver overran')
         cue = cues.cue(state) ?? cue
         if (!saved && state.phase === 'running' && state.speed > 7) {
@@ -751,8 +752,29 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
       assert.deepEqual(sim.state.scores.map(score => score.stationIndex), route.calls.slice(1))
       assert(sim.state.scores.every(score => score.error <= stopTolerance))
       assert(!sim.state.signalPassed)
+
+      const clearTrain = new TrainSimulation(route, 0, erlVehicle, false)
+      const cruiseByLeg = new Map()
+      for (let tick = 0; tick < 48_000 && clearTrain.state.phase !== 'complete'; tick++) {
+        clearTrain.advance(.12, drivePassengerTrain)
+        const { speed, limit, permitted, stationIndex, phase } = clearTrain.state
+        const kmh = speed * 3.6
+        assert(kmh <= 140.001, 'Passenger driver exceeded the vehicle speed cap')
+        assert.notEqual(phase, 'overrun', 'Passenger driver overran on a clear track')
+        const cruise = cruiseByLeg.get(stationIndex) ?? { peak: 0, streak: 0, longest: 0 }
+        cruise.peak = Math.max(cruise.peak, kmh)
+        cruise.streak = limit === 140 && permitted >= 140 && Math.round(kmh) === 140 ? cruise.streak + .12 : 0
+        cruise.longest = Math.max(cruise.longest, cruise.streak)
+        cruiseByLeg.set(stationIndex, cruise)
+      }
+      assert.equal(clearTrain.state.phase, 'complete', 'Clear-track passenger run did not finish')
+      for (const stop of route.calls.slice(1)) {
+        const { peak, longest } = cruiseByLeg.get(stop)
+        assert(longest >= 1, service + ' ' + direction + ' to ' + route.stations[stop].name + ' peak ' + peak.toFixed(2) + ' km/h, cruise ' + longest.toFixed(2) + ' s')
+      }
     }
   }
+  console.log('Both services and directions cruise at 140 km/h on every clear interstation leg.')
   const ride = routes.airport
   const start = ride.stations.length - 2
   const tripAt = rate => {

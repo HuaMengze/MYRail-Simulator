@@ -29,8 +29,8 @@ function speedProfile(stations: readonly Station[]) {
     const to = next.position
     const short = to - from < 3000
     const stages: [number, number][] = short
-      ? [[from, 50], [from + 190, 70], [from + 370, 100], [from + 650, cruiseLimit],
-        [to - 690, 100], [to - 365, 70], [to - 165, 50]]
+      ? [[from, 50], [from + 90, 85], [from + 175, cruiseLimit],
+        [to - 430, 100], [to - 245, 70], [to - 130, 50]]
       : [[from, 50], [from + (station.id === 'sentral' ? 470 : 220), 85], [from + 720, 115],
         [from + 1500, cruiseLimit], [to - 1180, 115], [to - 670, 85], [to - 230, 50]]
     for (const [position, limit] of stages) {

@@ -1,5 +1,6 @@
 import type { TrainSimulation } from '../engine/simulation'
 import { serviceStoppingDistance } from '../physics/motion'
+import { powerNotches } from '../physics/controls'
 
 export const rideSpeeds = [1, 1.5, 2, 4, 8] as const
 export type RideSpeed = typeof rideSpeeds[number]
@@ -56,8 +57,13 @@ export function drivePassengerTrain(train: TrainSimulation) {
     return
   }
 
-  const target = Math.min(Math.max(0, permitted - 4), remaining < 55 ? 8 : Infinity)
   const kmh = speed * 3.6
+  const maximumSpeed = train.vehicle.maximumSpeedKmh
+  if (maximumSpeed !== undefined && permitted >= maximumSpeed && kmh <= maximumSpeed + .1 && remaining >= 55) {
+    setNotches(train, powerNotches, 0)
+    return
+  }
+  const target = Math.min(Math.max(0, permitted - 4), remaining < 55 ? 8 : Infinity)
   if (target < 1) setNotches(train, 0, speed > .4 ? 5 : 1)
   else if (kmh > target + .75) setNotches(train, 0, kmh - target > 8 ? 4 : 3)
   else if (kmh < target - 2.5) setNotches(train, remaining < 55 ? 2 : 4, 0)

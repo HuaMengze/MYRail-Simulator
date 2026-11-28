@@ -44,14 +44,14 @@ npm run preview
 
 | 区段 | 3D 场景中的地标 |
 | --- | --- |
-| KL Sentral | Stesen Sentral 站房、NU Sentral、邻近城市建筑及车站下方的 ERL 区段。 [KL Sentral 开发方资料](https://www.klsentral.com.my/overview.aspx) |
+| KL Sentral 至 Mid Valley | Stesen Sentral、NU Sentral、单轨站、KTM Mid Valley 站台雨棚、Mid Valley Megamall 与 The Gardens。Mid Valley 为沿途地标，ERL 在此不停站。 [KL Sentral 开发方资料](https://www.klsentral.com.my/overview.aspx) · [Mid Valley 换乘图](https://midvalley.com.my/locate/by-train/) |
 | Bandar Tasik Selatan | Terminal Bersepadu Selatan 长途巴士总站、步行天桥、ERL／KTM／LRT 站区。 [ERL 换乘图](https://www.kliaekspres.com/media/uznlush5/erl_kv-integrated-transit-map_updated-0726.pdf) · [Railway Assets Corporation 站区资料](https://rac.gov.my/sites/default/files/2025-12/12.%20PRESS%20STATEMENT%20RAC-%20LACK%20OF%20BASIC%20FACILITIES%20%28THE%20STAR%29.pdf) |
-| Putrajaya & Cyberjaya | ERL 站旁的 Putrajaya Sentral 巴士总站、MRT 站及高架、停车楼。 [MRT Corp](https://www.mymrt.com.my/projects/putrajaya-line/stations/putrajaya-sentral/) · [布城规划文件](https://www.ppj.gov.my/storage/penerbitan/498/498.pdf) |
+| Putrajaya & Cyberjaya | ERL 站、MRT 站及高架、停车楼、Putrajaya Sentral 巴士总站，以及按 OSM 标注区分的 Terminal A–D 设施。 [MRT Corp 站点](https://www.mymrt.com.my/projects/putrajaya-line/stations/putrajaya-sentral/) · [站区及邻近道路图](https://www.mymrt.com.my/wp-content/uploads/2019/05/MAKLUMAN-TERKINI-PELAN-PENGURUSAN-TRAFIK-UNTUK-PEMBINAAN-MRT-SSP-SEPANJANG-JALAN-KUALA-SELANGOR-DAN-JALAN-P7D_03Mei2019.pdf) |
 | Salak Tinggi | ERL 车站、Park & Ride 多层停车场，以及北侧的 Air-Rail Complex 车厂。 [ERL 停车资料](https://www.kliaekspres.com/help-centre/) · [ERL 维护中心资料](https://www.kliaekspres.com/careers/technicians/) |
-| KLIA T1 | 主航站楼与模块化树形屋顶、天窗、铁路站区、机场道路及可见的部分跑道和停机坪。 [航站楼建筑设计方](https://www.ajm.com.my/projects/airport/klia.html) · [建筑评审资料](https://s3.us-east-1.amazonaws.com/media.archnet.org/system/publications/contents/1566/original/FLS1809.pdf) |
-| KLIA T2 | 主航站楼、gateway@klia2、交通换乘区、停车楼和部分机坪。 [WCT 项目资料](https://www.wct.com.my/our_businesses/engineering_and_construction/buildings/details.aspx?p=2&pj=56) · [Gateway 官方楼层及交通资料](https://gatewayklia2.com.my/directory/floors.aspx?c=5&f=2) |
+| KLIA T1 | 主航站楼与模块化树形屋顶、卫星楼、东塔台、Sama-Sama 酒店及有盖天桥、Terminal Bunga Raya，以及部分跑道和停机坪。东塔台按 OSM 建筑分件的相对高度、轮廓和玻璃层拼合。 [航站楼建筑设计方](https://www.ajm.com.my/projects/airport/klia.html) · [Malaysia Airports 航站楼资料](https://airports.malaysiaairports.com.my/index.p/klia1/air-travel/facilities) · [酒店与天桥](https://www.samasamahotels.com/location-map/) · [马来西亚民航局机场资料](https://aip.caam.gov.my/aip/eAIP/2026-11-03/html/eAIP/WM-AD-2.WMKK-en-MS.html) |
+| KLIA T2 | 主航站楼、J 与 K／L 登机指廊、卫星楼、gateway@klia2、交通换乘区、停车楼和部分机坪。 [J 指廊轮廓](https://www.openstreetmap.org/way/1033454803) · [K／L 指廊轮廓](https://www.openstreetmap.org/way/1033454802) · [WCT 项目资料](https://www.wct.com.my/our_businesses/engineering_and_construction/buildings/details.aspx?p=2&pj=56) · [Gateway 交通资料](https://gatewayklia2.com.my/directory/floors.aspx?c=5&f=2) |
 
-场景数据包包含 4,308 个地图建筑轮廓与 4,356 段道路、支线铁路、天桥、河道及机场线形要素。道路、桥面和跑道依地图走向布设。河湖、用地及周围地形也取自地图和高程资料，网格以约 70 米间距重采样，轨旁保留独立的行车空间。未标注的建筑高度和桥梁净空采用估算，巴士和飞机为静态场景道具。 [OpenStreetMap 数据与许可](https://www.openstreetmap.org/copyright) · [Mapzen/AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
+场景数据包含 4,317 个建筑轮廓或分件，以及 4,356 段道路、支线铁路、天桥、河道及机场线形要素。道路按地图走向、层级和连通端点建模。弯道的路面、车道线和护栏沿同一断面转弯，高架与相连地面道路通过估算坡道衔接，分岔处留出标线空白。河湖、用地及周围地形也取自地图和高程资料，网格以约 70 米间距重采样。道路坡度、桥梁净空、未标注的建筑高度和立面细节采用程序化近似。巴士和飞机为静态场景道具。 [OpenStreetMap 数据与许可](https://www.openstreetmap.org/copyright) · [Mapzen/AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
 
 ## 驾驶与报站
 

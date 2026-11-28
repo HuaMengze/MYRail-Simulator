@@ -1,6 +1,7 @@
 import type { Route } from './route'
+import { roadEndKey } from './road-surface'
 
-export type BuildingStyle = 'sentral' | 'mall' | 'tbs' | 'station' | 'metro' | 'bus' | 'parking' | 'depot' | 't1' | 'tower' | 'gateway' | 't2' | 'roof' | 'housing' | 'urban'
+export type BuildingStyle = 'sentral' | 'mall' | 'tbs' | 'station' | 'metro' | 'bus' | 'parking' | 'depot' | 't1' | 'tower' | 'towerGlass' | 'pier' | 'hotel' | 'platform' | 'gateway' | 't2' | 'roof' | 'housing' | 'urban'
 export type PathStyle = 'road' | 'street' | 'walk' | 'rail' | 'metro' | 'river' | 'runway' | 'taxi'
 export type AreaStyle = 'forest' | 'field' | 'lake' | 'lot' | 'apron'
 export type Building = [s: number, id: number, style: BuildingStyle, label: string, height: number, minHeight: number, x: number, z: number, outer: number[], holes: number[][]]
@@ -8,7 +9,12 @@ export type Path = [s: number, style: PathStyle, layer: number, width: number, l
 export type Area = [s: number, style: AreaStyle, x: number, z: number, ring: number[]]
 interface MapGeometry { buildings: Building[]; paths: Path[]; areas: Area[] }
 interface TerrainAsset { x0: number; z0: number; width: number; height: number; step: number; heights: string }
-export interface Region extends MapGeometry { masks: FootprintMask[]; nearbyPaths: Path[] }
+export interface Region extends MapGeometry {
+  masks: FootprintMask[]
+  nearbyPaths: Path[]
+  roadBridges: ReadonlyMap<string, readonly Path[]>
+  roadJunctions: ReadonlySet<string>
+}
 interface FootprintMask {
   ring: number[]
   minX: number
@@ -19,7 +25,7 @@ interface FootprintMask {
 }
 const referenceStops = [0, 9141.42, 31617.3, 46795.87, 56312.35, 58753.25]
 const reverseStops = [...referenceStops].reverse()
-const inspectionBuildings = new Set([638688527, 122345016, 1164909160, 165373122, 544590740, 6848621, 1033454782])
+const inspectionBuildings = new Set([638688527, 154451439, 122345016, 1164909160, 165373122, 544590740, 6848621, 1033454782])
 
 function forRange<T extends [number, ...unknown[]]>(features: T[], start: number, end: number) {
   let low = 0
@@ -80,6 +86,8 @@ export class Corridor {
   private buildings: Building[]
   private paths: Path[]
   private areas: Area[]
+  private roadBridges = new Map<string, Path[]>()
+  private roadJunctions = new Set<string>()
   private masks = new Map<Building | Area, FootprintMask>()
   private focus: Building[]
   private profiles = new WeakMap<Route, Float32Array>()
@@ -90,6 +98,21 @@ export class Corridor {
     this.buildings = geometry.buildings
     this.paths = geometry.paths
     this.areas = geometry.areas
+    const incidentRoads = new Map<string, number>()
+    for (const path of this.paths) {
+      const [, style, layer, , , vertices] = path
+      if (style !== 'road' && style !== 'street') continue
+      const keys = new Set([roadEndKey(vertices, false), roadEndKey(vertices, true)])
+      for (const key of keys) {
+        const degree = (incidentRoads.get(key) ?? 0) + 1
+        incidentRoads.set(key, degree)
+        if (degree > 2) this.roadJunctions.add(key)
+        if (layer <= 0) continue
+        const peers = this.roadBridges.get(key) ?? []
+        peers.push(path)
+        this.roadBridges.set(key, peers)
+      }
+    }
     this.focus = this.buildings.filter(([, id]) => inspectionBuildings.has(id))
   }
 
@@ -131,7 +154,7 @@ export class Corridor {
       ...maskBuildings.map(building => this.mask(building, building[8], 'solid')),
       ...maskAreas.map(area => this.mask(area, area[4], area[1])),
     ]
-    return { buildings, areas, paths, masks, nearbyPaths: forRange(this.paths, from - 235, to + 235) }
+    return { buildings, areas, paths, masks, nearbyPaths: forRange(this.paths, from - 235, to + 235), roadBridges: this.roadBridges, roadJunctions: this.roadJunctions }
   }
 
   private mask(feature: Building | Area, ring: number[], kind: FootprintMask['kind']) {

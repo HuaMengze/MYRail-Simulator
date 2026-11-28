@@ -2,7 +2,8 @@ import * as T from 'three'
 import { insideRing } from './corridor'
 import type { Area, Building, BuildingStyle, Path, Region } from './corridor'
 
-type Point = readonly [number, number, number]
+import { offsetPoint, roadApproachLift, roadEndKey, roadOffsets } from './road-surface'
+import type { Offset, Point } from './road-surface'
 type Height = (reference: number, x: number, z: number) => { ground: number; rail: number; gap: number; covered: boolean }
 type Label = (text: string, x: number, y: number, z: number, facing: number, width: number) => void
 
@@ -45,11 +46,12 @@ class MeshBatch {
 const wallColors: Record<BuildingStyle, string> = {
   sentral: '#b1ab9c', mall: '#7b8d93', tbs: '#c8c1ae', station: '#9b9f91', metro: '#a2aeb1',
   bus: '#b8b6a8', parking: '#9d9686', depot: '#a0aaa2', t1: '#bac2bc', tower: '#b6b5ac',
+  towerGlass: '#34605b', pier: '#b1bcb7', hotel: '#c7b89d', platform: '#8f9b98',
   gateway: '#b5beb9', t2: '#b4c0c3', roof: '#a7aeac', housing: '#a49279', urban: '#8d999e',
 }
 const accentColors: Partial<Record<BuildingStyle, string>> = {
   sentral: '#a35f48', tbs: '#2d807b', station: '#28756d', metro: '#497d95', bus: '#2a7773',
-  depot: '#527064', t1: '#63848a', gateway: '#476d7e', t2: '#3e778a',
+  depot: '#527064', t1: '#63848a', gateway: '#476d7e', t2: '#3e778a', pier: '#547986', hotel: '#836f59', platform: '#2c716e',
 }
 const asphalt = new T.Color('#484b50')
 const softAsphalt = new T.Color('#575753')
@@ -61,18 +63,25 @@ const divider = new T.Color('#c8c4b2')
 const taxiPaint = new T.Color('#d5ad47')
 const railColor = new T.Color('#a2a49b')
 const ballastColor = new T.Color('#5b594e')
+const serviceDoor = new T.Color('#536466')
+const steel = new T.Color('#889398')
+const openShelter = new Set<BuildingStyle>(['platform', 'roof'])
 
 function boxBetween(batch: MeshBatch, a: Point, b: Point, width: number, depth: number, offset: number, color: T.Color) {
   const dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz)
   if (length < 0.005) return
   const nx = -dz / length, nz = dx / length
-  const point = (p: Point, metres: number, height: number): Point => [p[0] + metres * nx, p[1] + height, p[2] + metres * nz]
-  const l = offset - width / 2, r = offset + width / 2
-  const a0 = point(a, l, 0), a1 = point(a, r, 0), b0 = point(b, l, 0), b1 = point(b, r, 0)
+  ribbonBetween(batch, a, b, [nx, nz], [nx, nz], width, depth, offset, color)
+}
+
+function ribbonBetween(batch: MeshBatch, a: Point, b: Point, na: Offset, nb: Offset, width: number, depth: number, offset: number, color: T.Color) {
+  const left = offset - width / 2, right = offset + width / 2
+  const a0 = offsetPoint(a, na, left), a1 = offsetPoint(a, na, right)
+  const b0 = offsetPoint(b, nb, left), b1 = offsetPoint(b, nb, right)
   batch.quad(a0, b0, b1, a1, color)
   if (depth <= 0) return
-  batch.quad(a0, point(a, l, -depth), point(b, l, -depth), b0, color)
-  batch.quad(a1, b1, point(b, r, -depth), point(a, r, -depth), color)
+  batch.quad(a0, rising(a0, -depth), rising(b0, -depth), b0, color)
+  batch.quad(a1, b1, rising(b1, -depth), rising(a1, -depth), color)
 }
 
 function rising(p: Point, offset: number): Point { return [p[0], p[1] + offset, p[2]] }
@@ -126,7 +135,8 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
   const roof = color.clone().lerp(new T.Color('#728083'), 0.36)
   const accent = accentColors[style] ? new T.Color(accentColors[style]!) : null
   const nearest = track(reference)
-  const glass = !['roof', 'depot', 'parking', 'tower'].includes(style)
+  const glass = !['roof', 'platform', 'depot', 'parking', 'tower', 'towerGlass'].includes(style)
+  const foundation = (px: number, pz: number) => minHeight ? base : Math.min(base, height(reference, px, pz).ground - 0.35)
   let labelEdge: { x: number; z: number; face: number; width: number; score: number } | undefined
   for (const ring of [outline, ...holes]) {
     for (let i = 0; i < ring.length; i += 2) {
@@ -136,8 +146,20 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
       if (length < 0.3) continue
       const midX = (ax + bx) / 2, midZ = (az + bz) / 2
       const edgeShade = color.clone().multiplyScalar(0.9 + ((i + id) % 9) / 48)
-      batch.quad([ax, base, az], [bx, base, bz], [bx, top, bz], [ax, top, az], edgeShade)
-      if (style === 'roof' || style === 'tower' || length < 2.65) continue
+      const shelter = openShelter.has(style)
+      const edgeBase = top - 0.38
+      batch.quad([ax, shelter ? edgeBase : foundation(ax, az), az], [bx, shelter ? edgeBase : foundation(bx, bz), bz], [bx, top, bz], [ax, top, az], edgeShade)
+      if (style === 'platform' && ring === outline && length > 5) {
+        for (let distance = 2.5; distance < length - 1.3; distance += 8.4) {
+          const fraction = distance / length
+          const px = (ax + dx * fraction) * 0.97 + x * 0.03, pz = (az + dz * fraction) * 0.97 + z * 0.03
+          const grade = height(reference, px, pz)
+          if (grade.gap < 8 || grade.ground > edgeBase) continue
+          boxBetween(batch, [px - 0.13, top, pz], [px + 0.13, top, pz], 0.26, top - grade.ground, 0, steel)
+          boxBetween(batch, [px, top, pz - 0.13], [px, top, pz + 0.13], 0.26, top - grade.ground, 0, steel)
+        }
+      }
+      if (style === 'roof' || style === 'tower' || style === 'towerGlass' || length < 2.65) continue
       const bandStep = ['t1', 't2', 'gateway', 'tbs', 'sentral'].includes(style) ? 4.6 : 3.5
       const panels = Math.min(accent ? 36 : 16, Math.max(1, Math.floor(length / (accent ? 4 : 5.8))))
       const floors = Math.min(13, Math.max(0, Math.floor((top - base - 0.7) / bandStep)))
@@ -154,7 +176,20 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
             accent ? 2.35 : style === 'parking' ? 1.35 : 1.45, glazings[(id + floor + bay) % glazings.length])
         }
       }
-      if (accent) band(0.025, 0.975, top - 1.05, 0.52, accent)
+      if (style === 'depot' && length > 12 && length < 75) {
+        const bays = Math.max(1, Math.floor(length / 8.2))
+        for (let bay = 0; bay < bays; bay++) {
+          const left = (bay + 0.12) / bays, right = (bay + 0.88) / bays
+          band(left, right, base + 0.32, Math.min(4.8, top - base - 1), serviceDoor)
+          for (let row = 1; row <= 4; row++) band(left + 0.012, right - 0.012, base + 0.32 + row * 0.91, 0.045, steel)
+        }
+      }
+      if (style === 'bus' || style === 'tbs' || style === 'pier') {
+        for (let bay = 0; bay < panels; bay++) {
+          band((bay + 0.36) / panels, (bay + 0.64) / panels, base + 0.24, Math.min(2.7, top - base - 0.7), glazings[0])
+        }
+      }
+      if (accent) band(0.025, 0.975, top - (shelter ? 0.34 : 1.05), shelter ? 0.32 : 0.52, accent)
       if (name && ring === outline && length > 8) {
         const distance = Math.hypot(midX - nearest.x, midZ - nearest.z)
         const score = distance - Math.min(48, length) * 0.85
@@ -171,7 +206,11 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
   if (style === 'sentral') patternedRoof(batch, outline, top, 31, 2.8, new T.Color('#9b9690'), true)
   if (style === 'tbs') patternedRoof(batch, outline, top, 34, 3.5, new T.Color('#d1d5cc'), true)
   if (style === 't2' || style === 'metro') patternedRoof(batch, outline, top, style === 't2' ? 39 : 13, style === 't2' ? 2.7 : 1.25, new T.Color('#b7c2c2'), true)
-  if (labelEdge) label(name, labelEdge.x, Math.max(base + 1.7, top - (accent ? 3.3 : 2)), labelEdge.z, labelEdge.face, labelEdge.width)
+  if (labelEdge) {
+    const width = style === 'platform' ? Math.min(11, labelEdge.width) : labelEdge.width
+    const elevation = style === 'platform' ? top - 0.2 : Math.max(base + 1.7, top - (accent ? 3.3 : 2))
+    label(name, labelEdge.x, elevation, labelEdge.z, labelEdge.face, width)
+  }
 }
 
 function makeArea(batch: MeshBatch, waterBatch: MeshBatch, area: Area, height: Height) {
@@ -186,58 +225,100 @@ function makeArea(batch: MeshBatch, waterBatch: MeshBatch, area: Area, height: H
   }, color)
 }
 
-function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: Height) {
+function bridgeClearance(row: Path, height: Height, cache: Map<Path, number>) {
+  const cached = cache.get(row)
+  if (cached !== undefined) return cached
+  const vertices = row[5]
+  let floor = -Infinity
+  for (let i = 0; i + 5 < vertices.length; i += 3) {
+    const n = Math.max(1, Math.ceil(Math.hypot(vertices[i + 3] - vertices[i], vertices[i + 4] - vertices[i + 1]) / 6))
+    for (let p = 0; p <= n; p++) {
+      const t = p / n
+      const h = height(vertices[i + 2] * (1 - t) + vertices[i + 5] * t, vertices[i] * (1 - t) + vertices[i + 3] * t,
+        vertices[i + 1] * (1 - t) + vertices[i + 4] * t)
+      if (h.gap < 8 && !h.covered) floor = Math.max(floor, h.rail + 7.9)
+    }
+  }
+  cache.set(row, floor)
+  return floor
+}
+
+function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: Height, region: Region, clearance: Map<Path, number>) {
   const [, style, layer, width, lanes, vertices] = row
+  const street = style === 'road' || style === 'street'
+  const startKey = street ? roadEndKey(vertices, false) : ''
+  const endKey = street ? roadEndKey(vertices, true) : ''
+  const startBridges = region.roadBridges.get(startKey), endBridges = region.roadBridges.get(endKey)
+  const sampleStep = startBridges || endBridges ? 10 : 21
   const points: number[] = vertices.slice(0, 3)
   for (let i = 3; i < vertices.length; i += 3) {
     const dx = vertices[i] - vertices[i - 3], dz = vertices[i + 1] - vertices[i - 2]
     const ds = vertices[i + 2] - vertices[i - 1]
-    const steps = Math.ceil(Math.hypot(dx, dz) / 21)
+    const steps = Math.ceil(Math.hypot(dx, dz) / sampleStep)
     for (let step = 1; step <= steps; step++) {
       const fraction = step / steps
       points.push(vertices[i - 3] + dx * fraction, vertices[i - 2] + dz * fraction, vertices[i - 1] + ds * fraction)
     }
   }
-  let previous: Point | undefined
-  const street = style === 'road' || style === 'street'
   const railway = style === 'rail' || style === 'metro'
   const walk = style === 'walk'
   const air = style === 'runway' || style === 'taxi'
   let paintedMetres = 0
   let lastPier = -38
-  let bridgeFloor = -Infinity
-  if (layer > 0 || walk) for (let i = 0; i + 5 < points.length; i += 3) {
-    const n = Math.max(1, Math.ceil(Math.hypot(points[i + 3] - points[i], points[i + 4] - points[i + 1]) / 8))
-    for (let p = 0; p <= n; p++) {
-      const t = p / n
-      const h = height(points[i + 2] * (1 - t) + points[i + 5] * t, points[i] * (1 - t) + points[i + 3] * t, points[i + 1] * (1 - t) + points[i + 4] * t)
-      if (h.gap < 7 && !h.covered) bridgeFloor = Math.max(bridgeFloor, h.rail + 7.9)
-    }
-  }
+  const elevated = Math.max(layer, walk ? 1 : 0)
+  const bridgeFloor = elevated > 0 ? bridgeClearance(row, height, clearance) : -Infinity
+  const deck: Point[] = []
+  const ground: number[] = []
+  const offsetsAlong = [0]
+  const omit: boolean[] = []
   for (let i = 0; i < points.length; i += 3) {
     const x = points[i], z = points[i + 1], h = height(points[i + 2], x, z)
     // The separate ERL main-track mesh owns the running envelope.
-    if (railway && layer === 0 && h.gap < 7) { previous = undefined; continue }
-    const elevated = Math.max(layer, walk ? 1 : 0)
-    const surface = elevated ? Math.max(h.ground + 4.6 * elevated + 0.2, bridgeFloor)
+    omit.push(railway && layer === 0 && h.gap < 7)
+    const surface = elevated > 0 ? Math.max(h.ground + 4.6 * elevated + 0.24, bridgeFloor)
       : h.ground + (style === 'river' ? 0.11 : 0.24) + Math.min(layer, 0) * 2.6
-    const point: Point = [x, surface, z]
-    const a = previous
-    previous = point
-    if (!a) continue
-    const b = point
+    deck.push([x, surface, z])
+    ground.push(h.ground)
+    if (i) offsetsAlong.push(offsetsAlong.at(-1)! + Math.hypot(x - points[i - 3], z - points[i - 2]))
+  }
+  const roadLength = offsetsAlong.at(-1)!
+  const paintStart = region.roadJunctions.has(startKey) ? Math.min(width * 0.7, 9) : 0
+  const paintEnd = roadLength - (region.roadJunctions.has(endKey) ? Math.min(width * 0.7, 9) : 0)
+  if ((startBridges || endBridges) && layer >= 0) {
+    const liftAt = (index: number, peers?: readonly Path[]) => {
+      const current = deck[index][1]
+      return (peers ?? []).reduce((target, peer) => Math.max(target, ground[index] + 4.6 * peer[2] + 0.24,
+        bridgeClearance(peer, height, clearance)), current) - current
+    }
+    const startLift = liftAt(0, startBridges), endLift = liftAt(deck.length - 1, endBridges)
+    for (let i = 0; i < deck.length; i++) deck[i] = rising(deck[i], roadApproachLift(offsetsAlong[i], roadLength, startLift, endLift))
+  }
+  const offsets = roadOffsets(deck, width / 2)
+  for (let i = 1; i < deck.length; i++) {
+    if (omit[i - 1] || omit[i]) continue
+    const a = deck[i - 1], b = deck[i], na = offsets[i - 1], nb = offsets[i]
     const length = Math.hypot(b[0] - a[0], b[2] - a[2])
     if (length < 0.07) continue
+    const strip = (target: MeshBatch, stripWidth: number, depth: number, lateral: number, color: T.Color, above = 0, from = 0, to = 1) => {
+      const normalAt = (t: number): Offset => [na[0] + (nb[0] - na[0]) * t, na[1] + (nb[1] - na[1]) * t]
+      ribbonBetween(target, rising(between(a, b, from), above), rising(between(a, b, to), above), normalAt(from), normalAt(to), stripWidth, depth, lateral, color)
+    }
     if (style === 'river') {
-      boxBetween(waterBatch, a, b, width, 0, 0, water)
+      strip(waterBatch, width, 0, 0, water)
       continue
     }
-    const surfaceColor = elevated || walk ? concrete : railway ? ballastColor : style === 'street' ? softAsphalt : asphalt
-    boxBetween(batch, a, b, width, elevated ? 0.58 : 0.08, 0, surfaceColor)
-    if (elevated && !walk) for (const side of [-1, 1]) boxBetween(batch, rising(a, 0.48), rising(b, 0.48), 0.27, 0.49, side * (width / 2 - 0.1), concrete)
-    if (elevated && paintedMetres - lastPier >= 39 && !walk) {
+    const surfaceColor = walk ? concrete : railway ? ballastColor : style === 'street' ? softAsphalt : asphalt
+    const decked = !walk && (elevated > 0 || (street && Math.max(a[1] - ground[i - 1], b[1] - ground[i]) > 1.15))
+    if (decked) strip(batch, width, 0.61, 0, concrete, -0.005)
+    strip(batch, decked ? width - 0.10 : width, 0, 0, surfaceColor)
+    const visibleStart = Math.max(0, paintStart - offsetsAlong[i - 1])
+    const visibleEnd = Math.min(length, paintEnd - offsetsAlong[i - 1])
+    if (decked && visibleEnd > visibleStart) for (const side of [-1, 1]) {
+      strip(batch, 0.28, 0.63, side * (width / 2 - 0.14), concrete, 0.63, visibleStart / length, visibleEnd / length)
+    }
+    if (decked && paintedMetres - lastPier >= 39) {
       const p = between(a, b, 0.5)
-      const base = height(points[i + 2], p[0], p[2])
+      const base = height((points[i * 3 - 1] + points[i * 3 + 2]) / 2, p[0], p[2])
       if (base.gap > 9 && p[1] - base.ground > 2.4) {
         boxBetween(batch, [p[0] - 0.9, p[1] - 0.4, p[2]], [p[0] + 0.9, p[1] - 0.4, p[2]],
           1.55, p[1] - base.ground, 0, concrete)
@@ -245,23 +326,25 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
       }
     }
     if (walk) {
-      boxBetween(batch, rising(a, 2.85), rising(b, 2.85), width + 0.33, 0.23, 0, concrete)
+      strip(batch, width + 0.33, 0.23, 0, concrete, 2.85)
       for (const side of [-1, 1]) {
-        boxBetween(batch, rising(a, 2.48), rising(b, 2.48), 0.075, 1.95, side * (width / 2 - 0.04), glazings[2])
-        boxBetween(batch, rising(a, 0.68), rising(b, 0.68), 0.18, 0.7, side * (width / 2 - 0.04), concrete)
+        strip(batch, 0.075, 1.95, side * (width / 2 - 0.04), glazings[2], 2.48)
+        strip(batch, 0.18, 0.7, side * (width / 2 - 0.04), concrete, 0.68)
       }
     }
-    if (railway) for (const side of [-1, 1]) boxBetween(batch, rising(a, 0.14), rising(b, 0.14), 0.07, 0.12, side * 0.76, railColor)
-    if (street || air) {
-      const a0 = rising(a, 0.02), b0 = rising(b, 0.02)
-      if (style !== 'taxi' && style !== 'street') for (const side of [-1, 1]) boxBetween(batch, a0, b0, air ? 0.43 : 0.14, 0, side * (width / 2 - 0.38), paint)
-      if (style === 'taxi') boxBetween(batch, a0, b0, 0.28, 0, 0, taxiPaint)
+    if (railway) for (const side of [-1, 1]) strip(batch, 0.07, 0.12, side * 0.76, railColor, 0.18)
+    if ((street || air) && visibleEnd > visibleStart) {
+      const markingHeight = 0.022
+      if (style !== 'taxi' && style !== 'street') for (const side of [-1, 1]) {
+        strip(batch, air ? 0.43 : 0.14, 0, side * (width / 2 - 0.38), paint, markingHeight, visibleStart / length, visibleEnd / length)
+      }
+      if (style === 'taxi') strip(batch, 0.28, 0, 0, taxiPaint, markingHeight)
       for (let lane = 1; lane < Math.max(air ? 2 : 1, lanes); lane++) {
         const offset = air ? 0 : (lane / lanes - 0.5) * width
         const repeat = air ? 50 : 12
         for (let d = -paintedMetres % repeat; d < length; d += repeat) {
-          const from = Math.max(0, d), to = Math.min(length, d + (air ? 22 : 4.5))
-          if (from < to) boxBetween(batch, between(a0, b0, from / length), between(a0, b0, to / length), air ? 0.56 : 0.12, 0, offset, divider)
+          const from = Math.max(visibleStart, d), to = Math.min(visibleEnd, d + (air ? 22 : 4.5))
+          if (from < to) strip(batch, air ? 0.56 : 0.12, 0, offset, divider, markingHeight, from / length, to / length)
         }
       }
     }
@@ -274,7 +357,7 @@ function placeCoaches(batch: MeshBatch, region: Region, height: Height) {
   const counts = new Map<number, Point[]>()
   const coachColors = ['#d9e1db', '#469183', '#a65d4e', '#406689'].map(color => new T.Color(color))
   for (const [reference, kind, layer, width, , points] of region.paths) {
-    if (kind !== 'street' || layer !== 0 || width < 3.7) continue
+    if (kind !== 'street' || layer !== 0 || width < 3.7 || region.roadBridges.has(roadEndKey(points, false)) || region.roadBridges.has(roadEndKey(points, true))) continue
     const terminal = busStations.find(terminal => Math.abs(reference - terminal) < 115)
     if (!terminal) continue
     const placed = counts.get(terminal) ?? []
@@ -343,7 +426,8 @@ export function makeMappedScenery(group: T.Group, region: Region, height: Height
   const waterFeatures = new MeshBatch()
   for (const row of region.buildings) makeBuilding(buildings, row, height, label, track)
   for (const area of region.areas) makeArea(groundFeatures, waterFeatures, area, height)
-  for (const path of region.paths) makePath(groundFeatures, waterFeatures, path, height)
+  const clearance = new Map<Path, number>()
+  for (const path of region.paths) makePath(groundFeatures, waterFeatures, path, height, region, clearance)
   placeCoaches(groundFeatures, region, height)
   placeAircraft(groundFeatures, region, height)
   buildings.add(group)

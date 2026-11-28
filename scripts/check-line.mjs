@@ -3,9 +3,9 @@ import { readFileSync, statSync } from 'node:fs'
 import { Group } from 'three'
 import { createServer } from 'vite'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift
 try {
-  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records] = await Promise.all([
+  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface] = await Promise.all([
     vite.ssrLoadModule('/src/physics.ts'),
     vite.ssrLoadModule('/src/announcements.ts'),
     vite.ssrLoadModule('/src/route.ts'),
@@ -15,6 +15,7 @@ try {
     vite.ssrLoadModule('/src/emu-model.ts'),
     vite.ssrLoadModule('/src/timetable.ts'),
     vite.ssrLoadModule('/src/run-history.ts'),
+    vite.ssrLoadModule('/src/road-surface.ts'),
   ])
   TrainSimulation = physics.TrainSimulation
   AnnouncementCues = announcements.AnnouncementCues
@@ -27,6 +28,7 @@ try {
   EmuModel = trainModel.EmuModel
   ;({ diagramsFor, timetableCalls, formatServiceClock } = schedule)
   ;({ readRuns, storeRun } = records)
+  ;({ roadOffsets, roadApproachLift } = roadSurface)
 } finally {
   await vite.close()
 }
@@ -299,9 +301,57 @@ console.log('AI departure, four-car geometry, turnout lock and rear-clearance ch
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')
 const model = new Corridor(asset('terrain'), maps)
-const styles = ['sentral', 'tbs', 'metro', 'depot', 't1', 't2', 'gateway']
+const styles = ['sentral', 'tbs', 'metro', 'depot', 't1', 't2', 'gateway', 'platform', 'pier', 'hotel', 'tower', 'towerGlass']
 for (const style of styles) assert(maps.buildings.some(entry => entry[2] === style))
 for (const kind of ['road', 'rail', 'metro', 'walk', 'taxi', 'runway', 'river']) assert(maps.paths.some(entry => entry[1] === kind))
+const mappedBuildings = new Map(maps.buildings.map(row => [row[1], row]))
+const landmarks = [
+  [154451439, 'KTM Mid Valley'], [922804567, 'Mid Valley Megamall'],
+  [1164909158, 'Terminal A'], [1164909152, 'Terminal B'], [1164909156, 'Terminal C'], [1164909170, 'Terminal D'],
+  [24668258, 'Sama-Sama Hotel'], [4504617, 'KLIA T1 · Satellite Building'],
+  [1033454803, 'Pier J'], [1033454802, 'Pier K / L'],
+]
+for (const [id, label] of landmarks) assert.equal(mappedBuildings.get(id)?.[3], label)
+const towerComponents = [866700358, 866700345, 866700346, 866700347, 866700348, 866700349, 866700350, 866700351, 866700357]
+for (let i = 1; i < towerComponents.length; i++) {
+  const previous = mappedBuildings.get(towerComponents[i - 1])
+  const part = mappedBuildings.get(towerComponents[i])
+  assert.deepEqual([part[0], part[6], part[7]], [previous[0], previous[6], previous[7]])
+  assert(Math.abs(part[5] - previous[4]) <= 0.051, 'Control tower section must meet the preceding mapped section')
+}
+assert.deepEqual(roadOffsets([[0, 0, 0], [30, 0, 0], [30, 0, 30]], 4).map(pair => pair.map(value => value + 0)),
+  [[0, 1], [-1, 1], [-1, 0]])
+assert(roadOffsets([[0, 0, 0], [1, 0, 0], [0, 0, 0]], 4).flat().every(Number.isFinite))
+assert.equal(roadApproachLift(0, 100, 4, 6), 4)
+assert.equal(roadApproachLift(50, 100, 4, 6), 0)
+assert.equal(roadApproachLift(100, 100, 4, 6), 6)
+
+const groundApproach = [502, 'road', 0, 8, 2, [440, 0, 440, 545, 0, 545]]
+const crossingBridge = [585, 'road', 1, 8, 2, [545, 0, 545, 630, 0, 630]]
+const isolated = new Corridor(asset('terrain'), { buildings: [], areas: [], paths: [groundApproach, crossingBridge] })
+const deckEndY = group => {
+  const positions = group.children[0].geometry.getAttribute('position')
+  const edge = []
+  for (let i = 0; i < positions.count; i++) {
+    if (positions.getX(i) === 545 && Math.abs(positions.getZ(i)) > 3.9) edge.push(positions.getY(i))
+  }
+  assert(edge.length)
+  return edge
+}
+const joinSamples = []
+for (const start of [0, 546]) {
+  const group = new Group()
+  makeMappedScenery(group, isolated.region(routes.airport, start, start + 546),
+    (_reference, x) => ({ ground: 0, rail: 1, gap: Math.abs(x - 590), covered: false }),
+    () => {}, () => ({ x: 0, z: 0 }))
+  const endHeights = deckEndY(group)
+  assert(endHeights.some(y => Math.abs(y - 8.9) < 0.001), 'Raised ramp and overpass surfaces must join across chunks')
+  joinSamples.push(Math.max(...endHeights))
+  group.children[0].geometry.dispose()
+  group.children[0].material.dispose()
+}
+assert.equal(joinSamples[0], joinSamples[1], 'Guardrails must join across the chunk boundary')
+
 let rendered = 0
 for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
   for (const station of route.stations) {

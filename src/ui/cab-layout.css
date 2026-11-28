@@ -24,8 +24,17 @@ body { overflow: hidden; }
 .viewport .tutorial-panel p { margin-top: 4px; }
 .departure-clock { position: absolute; right: 14px; top: 57px; padding: 5px 8px; color: #ffe4aa; background: #182229e8; border-radius: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
 
-.drive-hud { position: absolute; bottom: 13px; right: 14px; width: min(315px, calc(100vw - 28px)); padding: 8px 10px 6px; color: #f2f5f6; background: #0b151ce8; border: 1px solid #9ab4be5c; border-radius: 9px; box-shadow: 0 6px 24px #0005; font-size: 11px; }
-.hud-top { display: grid; grid-template-columns: minmax(42px, auto) 32px minmax(0, 1fr) auto; align-items: center; gap: 7px; }
+.drive-stack { position: absolute; bottom: 13px; right: 14px; width: min(315px, calc(100vw - 28px)); display: grid; gap: 5px; }
+.drive-hud { padding: 8px 10px 6px; color: #f2f5f6; background: #0b151ce8; border: 1px solid #9ab4be5c; border-radius: 9px; box-shadow: 0 6px 24px #0005; font-size: 11px; }
+.hud-route { display: grid; width: 100%; padding: 0 7px 4px; color: #cbd8dc; background: #0b151cde; border: 1px solid #9ab4be5c; border-radius: 7px; }
+.hud-route:hover { background: #142731; border-color: #9ab4beb3; }
+.mini-geo-map { width: 100%; height: 51px; }
+.mini-geo-map .next-stop { fill: #bafbe0; }
+.mini-geo-map .pass-stop { stroke: #78989a; }
+.hud-route-labels { display: grid; grid-template-columns: minmax(0, 1fr) 13px minmax(0, 1fr); gap: 5px; align-items: center; text-align: left; font-size: 10px; line-height: 13px; }
+.hud-route-labels span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-route-labels span:last-child { text-align: right; }
+.hud-top { display: grid; grid-template-columns: minmax(42px, auto) 32px minmax(0, 1fr); align-items: center; gap: 7px; }
 .hud-speed { display: grid; justify-items: end; line-height: 1; font-variant-numeric: tabular-nums; }
 .hud-speed strong { font-size: 34px; letter-spacing: -.07em; line-height: 1; }
 .hud-speed.is-fast { color: #ffada2; }
@@ -74,12 +83,13 @@ body { overflow: hidden; }
   .view-tags .view-tag { font-size: 10px; padding: 4px; }
   .weather { gap: 4px; padding: 5px; }
   .weather > span { display: none; }
-  .drive-hud { width: min(315px, calc(100vw - 16px)); right: 8px; bottom: 8px; }
-  .scene-bottom { max-width: calc(100vw - 16px); left: 8px; bottom: 159px; padding: 0; }
-  .viewport:has(.touch-controls) .scene-bottom { bottom: 197px; }
-  .touch-controls { left: 8px; right: 8px; bottom: 149px; }
-  .announcement { left: 8px; bottom: 192px; max-width: calc(100vw - 16px); }
-  .viewport:has(.touch-controls) .announcement { bottom: 241px; }
+  .drive-stack { width: min(315px, calc(100vw - 16px)); right: 8px; bottom: 8px; }
+  .viewport { --mobile-route-offset: 75px; }
+  .scene-bottom { max-width: calc(100vw - 16px); left: 8px; bottom: calc(159px + var(--mobile-route-offset)); padding: 0; }
+  .viewport:has(.touch-controls) .scene-bottom { bottom: calc(197px + var(--mobile-route-offset)); }
+  .touch-controls { left: 8px; right: 8px; bottom: calc(149px + var(--mobile-route-offset)); }
+  .announcement { left: 8px; bottom: calc(192px + var(--mobile-route-offset)); max-width: calc(100vw - 16px); }
+  .viewport:has(.touch-controls) .announcement { bottom: calc(241px + var(--mobile-route-offset)); }
   .viewport .tutorial-panel { left: 8px; top: 52px; max-width: calc(100vw - 16px); }
   .departure-clock { top: 45px; right: 8px; }
 }

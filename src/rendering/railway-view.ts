@@ -11,6 +11,7 @@ import type { ScenerySource, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
+import { CabConsole } from './cab-console'
 import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
 
@@ -80,6 +81,7 @@ export class RailwayView {
   private camera = new T.PerspectiveCamera(56, 1, 0.14, 1550)
   private rig = new T.Group()
   private cab = new T.Group()
+  private cabConsole = new CabConsole()
   private renderer: T.WebGLRenderer
   private observer: ResizeObserver
   private atmosphere: Atmosphere
@@ -556,14 +558,7 @@ export class RailwayView {
       addBox(this.cab, steel, side * 0.84, -0.595, -1.31, 0.46, 0.035, 0.19)
       for (let i = 0; i < 6; i++) addBox(this.cab, dark, side * 0.84 + (i - 2.5) * 0.057, -0.572, -1.31, 0.025, 0.016, 0.145)
     }
-    const screen = addBox(this.cab, material('#12292b'), -0.43, -0.582, -1.43, 0.37, 0.06, 0.31)
-    screen.rotation.x = 0.16
-    for (let i = 0; i < 5; i++) {
-      addBox(this.cab, new T.MeshBasicMaterial({ color: i < 3 ? '#589b83' : '#a57d42' }), -0.53 + i * 0.052, -0.538, -1.49, 0.025, 0.006, 0.023)
-    }
-    addBox(this.cab, dark, 0.74, -0.63, -1.03, 0.26, 0.09, 0.33)
-    addBox(this.cab, steel, 0.74, -0.5, -1.04, 0.052, 0.2, 0.06)
-    addBox(this.cab, material('#926a3a'), 0.74, -0.39, -1.04, 0.18, 0.07, 0.095)
+    this.cab.add(this.cabConsole.root)
     const wiperMat = new T.MeshBasicMaterial({ color: '#1c2729' })
     this.wiper.position.set(.31, -.52, -1.945)
     this.wiper.rotation.z = dryWiperAngle
@@ -577,7 +572,8 @@ export class RailwayView {
     if (!width || !height) return
     this.camera.aspect = width / height
     const horizontalFov = 2 * Math.atan((this.mode === 'overview' ? 1.43 : this.mode === 'passenger' ? 1.91 : 1.8) / 2.02)
-    this.camera.fov = this.photo?.fov ?? T.MathUtils.radToDeg(2 * Math.atan(Math.tan(horizontalFov / 2) / this.camera.aspect))
+    const verticalFov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(horizontalFov / 2) / this.camera.aspect))
+    this.camera.fov = this.photo?.fov ?? Math.max(this.inCab ? 42 : 0, verticalFov)
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(width, height, false)
   }
@@ -636,6 +632,16 @@ export class RailwayView {
 
   get inspectionName() { return this.lastInspection }
   get inCab() { return this.mode === 'cab' }
+
+  pickCabControl(clientX: number, clientY: number) {
+    if (this.photo || !this.inCab) return
+    const bounds = this.host.getBoundingClientRect()
+    if (!bounds.width || !bounds.height) return
+    const x = (clientX - bounds.left) / bounds.width * 2 - 1
+    const y = 1 - (clientY - bounds.top) / bounds.height * 2
+    if (Math.abs(x) > 1 || Math.abs(y) > 1) return
+    return this.cabConsole.pick(this.camera, x, y)
+  }
   get insideTrain() { return this.inCab || this.mode === 'passenger' }
 
   weatherExposed(position: number) {
@@ -757,6 +763,7 @@ export class RailwayView {
     beam.position.copy(this.track(position + .68, 0, 1.17))
     const heading = this.frame(position)
     beam.target.position.set(beam.position.x + heading.nz * 55, beam.position.y - .8, beam.position.z - heading.nx * 55)
+    if (this.cab.visible) this.cabConsole.update(state)
     this.renderer.render(this.scene, this.camera)
   }
 

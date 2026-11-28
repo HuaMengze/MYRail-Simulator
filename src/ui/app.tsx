@@ -46,6 +46,7 @@ import type { PhotoDirection } from '../rendering/photo-camera'
 import { photoText } from '../locales/photo'
 import { PhotoPanel } from './photo-panel'
 import { DriverHud } from './driver-hud'
+import { GeographicMap } from './geographic-map'
 import { RunSetup } from './run-setup'
 import type { RunSetupValues } from './run-setup'
 import { sessionText } from '../locales/session'
@@ -63,28 +64,6 @@ function savedLocale(): Locale {
     const choice = localStorage.getItem('myrail-language')
     return choice && Object.hasOwn(locales, choice) ? choice as Locale : 'en'
   } catch { return 'en' }
-}
-
-function GeographicMap({ route, position, locale }: { route: Route; position: number; locale: Locale }) {
-  const map = useMemo(() => {
-    const points = route.mapTrace
-    const minX = Math.min(...points.map(([, x]) => x))
-    const maxX = Math.max(...points.map(([, x]) => x))
-    const minZ = Math.min(...points.map(([, , z]) => z))
-    const maxZ = Math.max(...points.map(([, , z]) => z))
-    const scale = Math.min(102 / (maxX - minX), 82 / (maxZ - minZ))
-    const project = ({ x, z }: { x: number; z: number }) => [61 + (x - (minX + maxX) / 2) * scale, 51 + (z - (minZ + maxZ) / 2) * scale]
-    const path = points.map(([, x, z]) => project({ x, z }).map(value => value.toFixed(1)).join(',')).join(' ')
-    return { project, path, stations: route.stations.map(station => project(route.point(station.position))) }
-  }, [route])
-  const [cx, cy] = map.project(route.point(position))
-  return <svg className="geo-map" viewBox="0 0 122 104" role="img" aria-label={lineText[locale].map}>
-    <path d="M14 22 V12 M11 15 L14 12 L17 15" className="map-north" />
-    <text x="14" y="30" textAnchor="middle">N</text>
-    <polyline points={map.path} className="map-trace" />
-    {map.stations.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="2.6" className="map-stop" />)}
-    <circle cx={cx} cy={cy} r="4" className="map-train" />
-  </svg>
 }
 
 export function App() {
@@ -386,6 +365,24 @@ export function App() {
     lesson.observe(snapshot)
     if (lesson.step !== previous) setLessonStep(lesson.step)
   }
+  function cabControlAt(clientX: number, clientY: number) {
+    if (passengerRef.current) return
+    if (state.phase === 'overrun') return
+    const control = viewRef.current?.pickCabControl(clientX, clientY)
+    if (state.phase === 'complete' && control !== 'doors') return
+    return control
+  }
+  function describeCabControl(action: Action | undefined) {
+    switch (action) {
+      case 'powerUp': return t.more + ' · ' + t.power
+      case 'powerDown': return t.less + ' · ' + t.power
+      case 'brakeUp': return t.more + ' · ' + t.brake
+      case 'brakeDown': return t.less + ' · ' + t.brake
+      case 'doors': return state.doors ? t.doorClose : t.doorOpen
+      case 'emergency': return state.emergency ? t.resetEmergency : t.emergency
+      default: return ''
+    }
+  }
   function apply(action: Action) {
     if (passengerRef.current) return
     const result = simRef.current.apply(action)
@@ -600,7 +597,20 @@ export function App() {
     <main className={'layout' + (photo ? ' photo-active' : '')} ref={frameRef}>
       <div className="drive-layout">
         <section className={'viewport' + (photo ? ' photo-viewport' : '')} aria-label={photo ? photography.title : t.viewport}>
-          <div className="scene" ref={hostRef} data-testid="scene" />
+          <div className="scene" ref={hostRef} data-testid="scene"
+            onPointerMove={event => {
+              const control = cabControlAt(event.clientX, event.clientY)
+              event.currentTarget.style.cursor = control ? 'pointer' : ''
+              event.currentTarget.title = describeCabControl(control)
+            }}
+            onPointerLeave={event => {
+              event.currentTarget.style.cursor = ''
+              event.currentTarget.title = ''
+            }}
+            onClick={event => {
+              const control = cabControlAt(event.clientX, event.clientY)
+              if (control) apply(control)
+            }} />
           {photo && <PhotoPanel locale={locale} clean={photoClean} failed={photoFailed} toggleClean={() => setPhotoClean(value => !value)}
             close={togglePhoto} capture={() => void savePhoto()} move={movePhoto} rotate={rotatePhoto} zoom={zoomPhoto} />}
           {loading && <div className="scene-message">{t.loading}</div>}
@@ -633,7 +643,7 @@ export function App() {
               {typeof document.documentElement.requestFullscreen === 'function' && <button className="glass-button" onClick={() => void toggleFull().catch(() => setFull(false))} aria-label={full ? t.exitFullscreen : t.fullscreen} title={full ? t.exitFullscreen : t.fullscreen}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>}
             </div>
           </div>
-          {!ended && <DriverHud state={state} station={next.name} locale={locale} passenger={passenger} controls={screenControls}
+          {!ended && <DriverHud state={state} route={route} locale={locale} passenger={passenger} controls={screenControls}
             apply={apply} routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControls(value => !value)} />}
           {ended && <div className="finish-overlay">
             <div className="finish-card" role="status">

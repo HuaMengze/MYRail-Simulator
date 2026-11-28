@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { Group, Scene, MeshStandardMaterial } from 'three'
 import { createServer } from 'vite'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
 let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
 try {
@@ -31,6 +33,18 @@ try {
   AnnouncementCues = announcements.AnnouncementCues
   routes = railway.routes
   serviceRoutes = railway.serviceRoutes
+  const { GeographicMap } = await vite.ssrLoadModule('/src/ui/geographic-map.tsx')
+  for (const route of [routes.airport, routes.city, serviceRoutes.express.airport, serviceRoutes.express.city]) {
+    const mini = position => renderToStaticMarkup(createElement(GeographicMap, { route, position, locale: 'en', next: route.calls[1] }))
+    const markerX = markup => Number(markup.match(/cx="([\d.]+)"[^>]*data-testid="map-train"/)[1])
+    assert(markerX(mini(0)) < markerX(mini(route.length)), route.id + ' mini-map must advance left to right')
+    assert.equal(markerX(mini(route.length + 50)), markerX(mini(route.length)))
+    const map = mini(route.stations[1].position)
+    assert.equal((map.match(/class="map-stop/g) ?? []).length, route.stations.length)
+    assert.equal((map.match(/pass-stop/g) ?? []).length, route.stations.length - route.calls.length)
+    assert.equal((map.match(/next-stop/g) ?? []).length, 1)
+  }
+  console.log('HUD map position, station markers and orientation passed for both services and directions.')
   stopTolerance = stops.stopTolerance
   erlVehicle = rollingStock.erlVehicle
   defineRoute = routeModel.defineRoute

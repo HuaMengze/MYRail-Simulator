@@ -62,12 +62,19 @@ npm run preview
 | Q | 提升常用制动档位（B1–B5），同时切除牵引 |
 | E | 降低常用制动档位 |
 | D | 开关客室车门 |
+| R | 在满足条件时确认并缓解保护制动 |
 | 空格 | 施加紧急制动。停稳后再次按下，恢复到 B5 |
 | V | 在驾驶室、前窗和沿线俯瞰间循环切换 |
 
 在页面上方设置运行方向，或在线路进度栏选择发车站。要快速查看一处地标，选相邻车站发车并从驾驶室按两次 V。查看 KLIA T2 时可先切换到市区方向。每站在 STOP 停车标前后 12 米内停稳，保持至少一档制动后开门。中途站等待乘降倒计时结束再关门。逐站记录停车精度、限速遵守和平稳制动分，终点显示各站结果及平均分。
 
 开启右上角声音按钮即可听到“马来语在前、英语在后”的车内广播。欢迎、下一站、进站换乘提示、停稳开门和终点广播与驾驶事件联动，字幕可在静音时显示。下一站卡片提供重播。广播稿参考公开实录列出的报站场景与运营方换乘资料，文字为游戏改写，语音使用 eSpeak NG 离线合成。 [KLIA Transit 车内报站实录索引](https://www.youtube.com/watch?v=U_O6CHkDhh4) · [ERL 换乘图](https://www.kliaekspres.com/media/uznlush5/erl_kv-integrated-transit-map_updated-0726.pdf) · [MRT Corp Putrajaya Sentral 换乘信息](https://www.mymrt.com.my/ms/awam/laluan-putrajaya/stesen/putrajaya-sentral/) · [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
+
+## 信号与列车保护
+
+驾驶界面显示前方信号、距离和监控速度。绿灯表示区间可通行，黄灯提示下一架信号为红灯，红灯要求停车。发车及部分停站后，出站信号会短暂保持红灯，并显示调度倒计时。保护系统根据前方红灯和限速变化计算监控速度，超出容差会切除牵引并施加制动。速度恢复到许可范围后按 R 确认缓解，若停在红灯的限制区内，须等待信号开放。越过红灯会施加紧急制动并结束本次运行。
+
+信号位置、闭塞划分、出站等待时间和保护曲线采用游戏规则。自动制动干预会计入本段安全扣分。
 
 ## 实现与验证
 
@@ -76,6 +83,7 @@ npm run preview
 | 模块 | 内容 |
 | --- | --- |
 | `src/track-data.ts`、`src/route.ts` | 双向轨迹、站点、停站时间、模拟限速和区段类型 |
+| `src/signalling.ts`、`src/protection.ts` | 信号布局、区间占用、出站联锁与速度保护曲线 |
 | `src/physics.ts` | 120 Hz 固定步长牵引、惰行、制动、车门联锁和逐站评分 |
 | `src/rendering.ts` | 沿轨迹分块加载双线、接触网、站台、隧道、高架与三种驾驶视角 |
 | `src/corridor.ts`、`src/corridor-mesh.ts`、`public/geography/` | 本地高程、建筑轮廓、道路和桥梁数据，以及分块生成的地标几何 |

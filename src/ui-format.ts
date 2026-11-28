@@ -3,7 +3,7 @@ import type { Action } from './physics'
 
 export const railwayKeys: Record<string, Action> = {
   w: 'powerUp', arrowup: 'powerUp', s: 'powerDown', arrowdown: 'powerDown',
-  q: 'brakeUp', e: 'brakeDown', d: 'doors', ' ': 'emergency',
+  q: 'brakeUp', e: 'brakeDown', d: 'doors', ' ': 'emergency', r: 'acknowledge',
 }
 
 export function formatDistance(signedMeters: number, locale: Locale) {

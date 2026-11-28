@@ -11,15 +11,18 @@ import type { Direction, Route } from './route'
 import { services } from './services'
 import type { ServiceId } from './services'
 import { TrainSimulation } from './physics'
-import type { Action, Snapshot } from './physics'
+import type { Action, Notice, Snapshot } from './physics'
 import { RailwayView } from './rendering'
 import type { CameraMode } from './rendering'
 import { loadCorridor } from './corridor'
 import { TrainAudio } from './audio'
 import { lineText, locales, messages } from './i18n'
+import { signalText } from './signal-text'
 import type { Locale, Message } from './i18n'
 import { AnnouncementCues } from './announcements'
 import type { Announcement } from './announcements'
+
+type Feedback = Message | Notice
 
 function savedLocale(): Locale {
   try {
@@ -108,7 +111,7 @@ export function App() {
   const [service, setService] = useState<ServiceId>('transit')
   const route = serviceRoutes[service][direction]
   const [state, setState] = useState(() => new TrainSimulation(routes.airport).state)
-  const [feedback, setFeedback] = useState<Message | 'waitDwell' | null>(null)
+  const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [currentAnnouncement, setCurrentAnnouncement] = useState<Announcement | null>(null)
   const [lastAnnouncement, setLastAnnouncement] = useState<Announcement | null>(null)
   const [audio, setAudio] = useState(false)
@@ -128,6 +131,7 @@ export function App() {
   const subtitleTimer = useRef(0)
   const t = messages[locale]
   const line = lineText[locale]
+  const signal = signalText[locale]
   const origin = route.stations[startIndex]
   const destination = route.stations.at(-1)!
   const next = route.stations[state.stationIndex]
@@ -135,7 +139,10 @@ export function App() {
   const runScore = state.scores.length ? Math.round(state.scores.reduce((sum, score) => sum + score.total, 0) / state.scores.length) : null
   const ended = state.phase === 'complete' || state.phase === 'overrun'
   const underground = route.structures.some(([from, to, kind]) => kind === 'tunnel' && state.position >= from && state.position < to)
-  const hint = feedback === 'waitDwell' ? line.waitDwell : feedback ? t[feedback]
+  const hint = state.signalPassed ? signal.signalFailed
+    : feedback === 'waitDwell' ? line.waitDwell
+    : feedback === 'signalHold' || feedback === 'protectionWait' || feedback === 'protectionReset' ? signal[feedback]
+    : feedback ? t[feedback]
     : state.phase === 'dwelling' ? state.dwellRemaining > 0 ? line.dwellingHelp : line.dwellDone
     : t[`${state.phase}Help`]
 
@@ -164,6 +171,7 @@ export function App() {
     let cached = simRef.current.state
     let lastPublished = cached
     let needsFrame = true
+    let signalFrame = ''
     const invalidate = () => { needsFrame = true }
     const resizeObserver = new ResizeObserver(invalidate)
     resizeObserver.observe(hostRef.current)
@@ -196,12 +204,19 @@ export function App() {
       const publish = now - lastPublish >= 65
       if (publish) {
         cached = simRef.current.state
-        if (cached.speed !== speed || cached.throttle !== throttle || cached.brake !== brake) {
-          ;({ speed, throttle, brake } = cached)
-          sound?.update(speed, throttle, cached.emergency ? brakeNotches : brake)
+        const brakeDemand = cached.emergency || cached.protection === 'intervening' ? brakeNotches : cached.brake
+        if (cached.speed !== speed || cached.throttle !== throttle || brakeDemand !== brake) {
+          ;({ speed, throttle } = cached)
+          brake = brakeDemand
+          sound?.update(speed, throttle, brake)
         }
         if (cached.position !== lastPublished.position || cached.speed !== lastPublished.speed ||
-          cached.elapsed !== lastPublished.elapsed || cached.phase !== lastPublished.phase) setState(cached)
+          cached.elapsed !== lastPublished.elapsed || cached.phase !== lastPublished.phase ||
+          cached.signals.aspect !== lastPublished.signals.aspect || cached.protection !== lastPublished.protection ||
+          Math.ceil(cached.signals.releaseIn ?? 0) !== Math.ceil(lastPublished.signals.releaseIn ?? 0)) setState(cached)
+        if (cached.protection !== 'normal' && cached.protection !== lastPublished.protection) sound?.protectionAlarm(cached.protection === 'intervening')
+        const signalKey = cached.signals.restrictive.join(',')
+        if (signalKey !== signalFrame) { needsFrame = true; signalFrame = signalKey }
         lastPublished = cached
         const cue = cuesRef.current.cue(cached)
         if (cue) present(cue)
@@ -234,7 +249,7 @@ export function App() {
     }
   }, [route])
 
-  function notify(message: Message | 'waitDwell' | null) {
+  function notify(message: Feedback | null) {
     clearTimeout(feedbackTimer.current)
     setFeedback(message)
     if (message) feedbackTimer.current = window.setTimeout(() => setFeedback(null), 4200)
@@ -363,7 +378,7 @@ export function App() {
           {ended && <div className="finish-overlay">
             <div className="finish-card" role="status">
               <span className="finish-icon">{state.phase === 'complete' ? <Trophy size={24} /> : <TriangleAlert size={24} />}</span>
-              <h2>{state.phase === 'complete' ? line.runScore : t.overrun}</h2>
+              <h2>{state.phase === 'complete' ? line.runScore : state.signalPassed ? signal.signalPassed : t.overrun}</h2>
               {state.phase === 'complete' && runScore !== null && <>
                 <div className="total" data-testid="score">{runScore}<span> / 100</span></div>
                 <dl>
@@ -376,6 +391,16 @@ export function App() {
         </section>
         <aside className="telemetry">
           <Speedometer state={state} locale={locale} designSpeed={route.designSpeed} />
+          <section className={'signal-panel ' + (state.signals.aspect ?? '')}>
+            <div className="signal-row"><span className="signal-indicator" aria-hidden="true" /><div><span>{signal.next}</span><strong data-testid="signal-aspect">{state.signals.aspect ? signal[state.signals.aspect] : '—'}</strong></div>
+              {state.signals.next && <strong>{formatDistance(state.signals.distance, locale)}</strong>}</div>
+            {state.signals.releaseIn !== null && <div className="signal-speed"><span>{signal.dispatch}</span><strong>{Math.ceil(state.signals.releaseIn)} s</strong></div>}
+            <div className="signal-speed"><span>{signal.supervised}</span><strong>{Math.floor(state.permitted)} km/h</strong></div>
+            {state.protection === 'warning' && <div className="protection-warning" role="status">{signal.warning}</div>}
+            {state.protection === 'intervening' && <div className="protection-warning" role="status">{signal.intervention}
+              {!ended && <button type="button" className="text-button" onClick={() => apply('acknowledge')}>{signal.acknowledge}<kbd>R</kbd></button>}
+            </div>}
+          </section>
           <section className="stop-panel">
             <div className="panel-heading"><MapPin size={17} /><h2>{state.doors ? line.stopped : t.next}</h2></div>
             <strong className="stop-name" data-testid="station">{next.name}</strong>
@@ -389,8 +414,8 @@ export function App() {
       <section className="driver-panel">
         <div className="section-line"><div className="panel-heading"><AudioLines size={17} /><h2>{t.controls}</h2></div><button className="text-button" onClick={reset}><RotateCcw size={15} />{t.reset}</button></div>
         <div className="control-grid">
-          <Notch kind="power" value={state.throttle} count={powerNotches} locale={locale} disabled={ended || state.emergency || state.doors} apply={apply} />
-          <Notch kind="brake" value={state.emergency ? brakeNotches : state.brake} count={brakeNotches} locale={locale} disabled={ended || state.emergency} apply={apply} />
+          <Notch kind="power" value={state.throttle} count={powerNotches} locale={locale} disabled={ended || state.emergency || state.doors || state.protection === 'intervening'} apply={apply} />
+          <Notch kind="brake" value={state.emergency || state.protection === 'intervening' ? brakeNotches : state.brake} count={brakeNotches} locale={locale} disabled={ended || state.emergency} apply={apply} />
           <section className="door-control">
             <div className="notch-head"><span className="notch-icon">{state.doors ? <DoorOpen size={18} /> : <DoorClosed size={18} />}</span><div><h3>{t.doors}</h3><div className={'notch-value ' + (state.doors ? 'is-open' : '')} data-testid="door-state">{state.doors ? t.open : t.closed}</div></div></div>
             <button className="door-button" onClick={() => apply('doors')} disabled={ended && !state.doors}>{state.doors ? t.doorClose : t.doorOpen}<kbd>D</kbd></button>
@@ -429,6 +454,7 @@ export function App() {
           <li><ChevronsDown size={17} />{t.brake}<span><kbd>Q</kbd><kbd>E</kbd></span></li>
           <li><ArrowLeftRight size={17} />{t.doors}<span><kbd>D</kbd></span></li>
           <li><TriangleAlert size={17} />{t.emergency}<span><kbd>SPACE</kbd></span></li>
+          <li><TriangleAlert size={17} />{signal.acknowledge}<span><kbd>R</kbd></span></li>
           <li><ScanEye size={17} />{t.view}<span><kbd>V</kbd></span></li>
         </ul>
       </div>

@@ -58,10 +58,14 @@ export class TrainAudio {
     this.rollingGain.gain.setTargetAtTime(Math.min(0.28, speed * (0.007 + brake * 0.002)), now, 0.16)
   }
 
-  bell() {
+  bell() { this.tones([659, 880, 1047]) }
+
+  protectionAlarm(intervention: boolean) { this.tones(intervention ? [440, 440, 440] : [740, 590]) }
+
+  private tones(frequencies: readonly number[]) {
     if (!this.enabled || !this.context || !this.output) return
     const context = this.context
-    for (const [index, frequency] of [659, 880, 1047].entries()) {
+    for (const [index, frequency] of frequencies.entries()) {
       const at = context.currentTime + index * 0.13
       const tone = context.createOscillator()
       const gain = context.createGain()

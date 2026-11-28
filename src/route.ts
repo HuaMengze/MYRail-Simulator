@@ -2,6 +2,8 @@ import { services } from './services'
 import type { ServiceId, StationId } from './services'
 import { trackTraces } from './track-data'
 import type { Trace } from './track-data'
+import { buildSignalPlan } from './signalling'
+import type { Signal } from './signalling'
 
 export type Direction = 'airport' | 'city'
 export type Landscape = 'city' | 'suburb' | 'tropical' | 'airport'
@@ -22,6 +24,7 @@ export interface Route {
   stations: StationList
   length: number
   designSpeed: number
+  signals: readonly Signal[]
   speedZones: readonly { from: number; limit: number }[]
   structures: Trace['structures']
   mapTrace: readonly [number, number, number][]
@@ -94,6 +97,7 @@ function makeRoute(trace: Trace, direction: Direction, serviceId: ServiceId): Ro
   else structures.push([length, length + 150, 'tunnel'])
   return {
     id: service.id, direction, service: service.name, serviceId, calls, stations, length, designSpeed: 160, speedZones, structures, mapTrace,
+    signals: buildSignalPlan(stations, length),
     speedLimit: position => speedZones.findLast(zone => position >= zone.from)?.limit ?? speedZones[0].limit,
     point: position => sample(trace.points, position),
     elevation: position => {

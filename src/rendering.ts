@@ -1,6 +1,8 @@
 import * as T from 'three'
 import type { Route, Station } from './route'
 import type { Snapshot } from './physics'
+import { aspectAt } from './signalling'
+import type { SignalAspect } from './signalling'
 import type { Corridor, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
 
@@ -73,6 +75,7 @@ export class RailwayView {
   private observer: ResizeObserver
   private sky: T.Mesh
   private chunks = new Map<number, T.Group>()
+  private signalHeads = new Map<number, { chunk: number; lenses: Record<SignalAspect, T.MeshBasicMaterial>; aspect?: SignalAspect }>()
   private lastChunk = Number.NaN
   private sampleCache?: Map<number, { x: number; y: number; z: number; nx: number; nz: number }>
   private mode: CameraMode = 'cab'
@@ -186,6 +189,7 @@ export class RailwayView {
       this.scene.remove(group)
       this.disposeMeshes(group)
       this.chunks.delete(index)
+      for (const [id, head] of this.signalHeads) if (head.chunk === index) this.signalHeads.delete(id)
     }
     for (const index of [current, current + 1, current + 2, current - 1]) {
       if (this.chunks.has(index)) continue
@@ -206,9 +210,37 @@ export class RailwayView {
           group.add(label)
         }, s => this.route.point(this.corridor.position(this.route, s)))
       this.makeStructures(group, start, end)
+      this.makeSignals(group, index, start, end)
       this.sampleCache = undefined
       this.chunks.set(index, group)
       this.scene.add(group)
+    }
+  }
+
+  private makeSignals(group: T.Group, chunk: number, start: number, end: number) {
+    const signals = this.route.signals.filter(signal => signal.position >= start && signal.position < end)
+    if (!signals.length) return
+    const steel = material('#777d77')
+    const black = material('#252c2e')
+    for (const signal of signals) {
+      const s = signal.position
+      const mast = new T.Group()
+      mast.position.copy(this.track(s, -2.9))
+      mast.rotation.y = this.signHeading(s)
+      group.add(mast)
+      addBox(mast, steel, 0, 1.55, 0, 0.18, 3.1, 0.2)
+      addBox(mast, black, 0, 3.31, 0.08, 0.49, 1.44, 0.24)
+      addBox(mast, black, 0, 4.08, 0.19, 0.57, 0.14, 0.4)
+      this.sign(mast, 'S' + (signal.id + 1), 0, 2.23, 0.17, 0.44, 0.225, '#223435', '#fff1cb')
+      const lens = new T.CircleGeometry(0.145, 18)
+      const create = (height: number) => {
+        const tint = new T.MeshBasicMaterial({ color: '#232729' })
+        const lamp = new T.Mesh(lens, tint)
+        lamp.position.set(0, height, 0.209)
+        mast.add(lamp)
+        return tint
+      }
+      this.signalHeads.set(signal.id, { chunk, lenses: { danger: create(3.72), caution: create(3.31), clear: create(2.9) } })
     }
   }
 
@@ -553,6 +585,13 @@ export class RailwayView {
   draw(state: Snapshot) {
     const { position, speed } = state
     this.updateChunks(position)
+    const colors = { danger: '#ff313a', caution: '#ffcd50', clear: '#64ff9b' }
+    for (const [id, head] of this.signalHeads) {
+      const aspect = aspectAt(this.route.signals, id, state.signals.restrictive)
+      if (head.aspect === aspect) continue
+      for (const key of ['danger', 'caution', 'clear'] as const) head.lenses[key].color.set(key === aspect ? colors[key] : '#252a29')
+      head.aspect = aspect
+    }
     if (this.mode === 'overview') this.drawOverview(position)
     else {
       this.lastInspection = null
@@ -568,6 +607,7 @@ export class RailwayView {
   dispose() {
     this.observer.disconnect()
     this.disposeMeshes(this.scene)
+    this.signalHeads.clear()
     this.renderer.dispose()
     this.renderer.domElement.remove()
   }

@@ -26,9 +26,15 @@ const step = 1 / 30
 
 const setControl = (sim, desiredPower, desiredBrake) => {
   let state = sim.state
+  if (state.emergency) return
   while (state.throttle > desiredPower) { sim.apply('powerDown'); state = sim.state }
   while (state.brake > desiredBrake) { sim.apply('brakeDown'); state = sim.state }
-  while (state.throttle < desiredPower) { sim.apply('powerUp'); state = sim.state }
+  while (state.throttle < desiredPower) {
+    const before = state.throttle
+    sim.apply('powerUp')
+    state = sim.state
+    if (state.throttle === before) break
+  }
   while (state.brake < desiredBrake) { sim.apply('brakeUp'); state = sim.state }
 }
 function run(direction, startIndex = 0, service = 'transit') {
@@ -51,6 +57,7 @@ function run(direction, startIndex = 0, service = 'transit') {
       assert(statSync(new URL('../public/pa/' + cue.id + '.wav', import.meta.url)).size > 10000)
     }
     const { position, speed, remaining, limit, nextLimit, limitDistance } = state
+    const targetSpeed = Math.min(limit, state.permitted)
     for (const [index, station] of route.stations.entries()) {
       if (!route.calls.includes(index) && Math.abs(station.position - position) < 5 && !bypassed.has(index)) {
         assert.notEqual(state.stationIndex, index)
@@ -60,6 +67,7 @@ function run(direction, startIndex = 0, service = 'transit') {
     }
     if (state.phase === 'complete') break
     assert.notEqual(state.phase, 'overrun', 'Missed ' + route.stations[state.stationIndex].id)
+    if (state.protection === 'intervening') sim.apply('acknowledge')
     if (state.phase === 'berth') {
       assert(Math.abs(state.remaining) <= stopTolerance)
       setControl(sim, 0, Math.max(state.brake, 1))
@@ -81,8 +89,8 @@ function run(direction, startIndex = 0, service = 'transit') {
         (speed ** 2 - ((nextLimit - 2) / 3.6) ** 2) / 1.5 >= limitDistance - 12
       if (remaining < stoppingDistance + 3 && speed > 0) setControl(sim, 0, 5)
       else if (remaining < 80 && state.brake === 5 && speed > 0) {}
-      else if (slowForLimit || speed * 3.6 >= limit) setControl(sim, 0, 3)
-      else if (speed * 3.6 < limit - 3 && (remaining > 78 || speed < 0.75 || state.throttle > 0)) setControl(sim, 4, 0)
+      else if (slowForLimit || speed * 3.6 >= targetSpeed) setControl(sim, 0, 3)
+      else if (speed * 3.6 < targetSpeed - 3 && (remaining > 78 || speed < 0.75 || state.throttle > 0)) setControl(sim, 4, 0)
       else setControl(sim, 0, 0)
     }
     sim.advance(step)
@@ -109,8 +117,13 @@ run('airport', 4)
 run('airport', 0, 'express')
 run('city', 0, 'express')
 const missed = new TrainSimulation(routes.airport, 4)
-setControl(missed, 4, 0)
-for (let i = 0; i < 14000; i++) missed.advance(step)
+for (let i = 0; i < 14000 && missed.state.phase !== 'overrun'; i++) {
+  const state = missed.state
+  if (state.protection === 'intervening') missed.apply('acknowledge')
+  if (state.speed * 3.6 >= Math.min(77, state.permitted) - 2) setControl(missed, 0, 3)
+  else if (state.speed * 3.6 <= Math.min(77, state.permitted) - 5) setControl(missed, 4, 0)
+  missed.advance(step)
+}
 assert.equal(missed.state.phase, 'overrun')
 assert.equal(missed.state.scores.length, 0)
 assert.equal(missed.state.speed, 0)
@@ -136,6 +149,46 @@ for (let t = 0; t < 300; t++) {
 assert(drive.state.speed < duplicate.state.speed)
 assert.throws(() => new TrainSimulation(serviceRoutes.express.airport, 1), RangeError)
 console.log('Fixed timestep, service braking slew and express starting station checks passed.')
+
+const signalRun = new TrainSimulation(routes.airport)
+const departure = signalRun.state.signals.next
+assert(departure && signalRun.state.signals.aspect === 'danger')
+assert(signalRun.state.permitted < signalRun.state.limit)
+signalRun.signalling.setBlockOccupied(departure.id, true)
+setControl(signalRun, 4, 0)
+for (let i = 0; i < 1200; i++) signalRun.advance(step)
+assert.equal(signalRun.state.protection, 'intervening')
+assert.equal(signalRun.state.speed, 0)
+assert(signalRun.state.position < departure.position)
+assert.equal(signalRun.apply('powerUp'), 'protectionWait')
+assert.equal(signalRun.apply('acknowledge'), 'protectionWait')
+signalRun.signalling.setBlockOccupied(departure.id, false)
+assert.equal(signalRun.state.signals.aspect, 'clear')
+assert.equal(signalRun.apply('acknowledge'), 'protectionReset')
+assert.equal(signalRun.state.protection, 'normal')
+
+const redPass = new TrainSimulation(routes.airport)
+for (let i = 0; i < 650; i++) redPass.advance(step)
+assert.equal(redPass.state.signals.aspect, 'clear')
+setControl(redPass, 4, 0)
+for (let i = 0; i < 1800 && redPass.state.position < departure.position - 1.3; i++) redPass.advance(step)
+assert.equal(redPass.state.signals.next.id, departure.id)
+redPass.signalling.setBlockOccupied(departure.id, true)
+for (let i = 0; i < 600; i++) redPass.advance(step)
+assert.equal(redPass.state.signalPassed, true)
+assert.equal(redPass.state.phase, 'overrun')
+assert.equal(redPass.state.speed, 0)
+assert.equal(redPass.state.emergency, true)
+
+const caution = new TrainSimulation(routes.airport)
+for (let i = 0; i < 650; i++) caution.advance(step)
+const following = routes.airport.signals[departure.id + 1]
+caution.signalling.setBlockOccupied(following.id, true)
+assert.equal(caution.state.signals.aspect, 'caution')
+caution.signalling.setBlockOccupied(following.id, false)
+assert.equal(caution.state.signals.aspect, 'clear')
+console.log('Departure release, caution, occupied block hold, protection reset and red-signal overrun passed.')
+
 
 
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))

@@ -3,9 +3,9 @@ import { readFileSync, statSync } from 'node:fs'
 import { Group } from 'three'
 import { createServer } from 'vite'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue
 try {
-  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface, saves] = await Promise.all([
+  const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface, saves, tutorial] = await Promise.all([
     vite.ssrLoadModule('/src/physics.ts'),
     vite.ssrLoadModule('/src/announcements.ts'),
     vite.ssrLoadModule('/src/route.ts'),
@@ -17,6 +17,7 @@ try {
     vite.ssrLoadModule('/src/run-history.ts'),
     vite.ssrLoadModule('/src/road-surface.ts'),
     vite.ssrLoadModule('/src/run-save.ts'),
+    vite.ssrLoadModule('/src/tutorial.ts'),
   ])
   TrainSimulation = physics.TrainSimulation
   AnnouncementCues = announcements.AnnouncementCues
@@ -31,6 +32,7 @@ try {
   ;({ readRuns, storeRun } = records)
   ;({ roadOffsets, roadApproachLift } = roadSurface)
   ;({ loadRun, saveRun } = saves)
+  ;({ DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue } = tutorial)
 } finally {
   await vite.close()
 }
@@ -50,6 +52,22 @@ const setControl = (sim, desiredPower, desiredBrake) => {
     if (state.throttle === before) break
   }
   while (state.brake < desiredBrake) { sim.apply('brakeUp'); state = sim.state }
+}
+function driveToMarker(sim, state) {
+  const { position, speed, remaining, limit, nextLimit, limitDistance } = state
+  const route = sim.route
+  const targetSpeed = Math.min(limit, state.permitted)
+  const decel = 1.035 + (2850 + 105 * speed + 9 * speed * speed) / 186000 +
+    9.81 * (route.elevation(position + 0.5) - route.elevation(position - 0.5))
+  const reaction = Math.max(0, (state.acceleration + decel) / (2 * sim.vehicle.comfortJerk))
+  const stoppingDistance = speed ** 2 / (2 * decel) + speed * reaction
+  const slowForLimit = nextLimit !== null && speed * 3.6 > nextLimit - 1 &&
+    (speed ** 2 - ((nextLimit - 2) / 3.6) ** 2) / 1.5 >= limitDistance - 12
+  if (remaining < stoppingDistance + 3 && speed > 0) setControl(sim, 0, 5)
+  else if (remaining < 80 && state.brake === 5 && speed > 0) {}
+  else if (slowForLimit || speed * 3.6 >= targetSpeed) setControl(sim, 0, 3)
+  else if (speed * 3.6 < targetSpeed - 3 && (remaining > 78 || speed < 0.75 || state.throttle > 0)) setControl(sim, 4, 0)
+  else setControl(sim, 0, 0)
 }
 function run(direction, startIndex = 0, service = 'transit', scheduled = false) {
   const route = serviceRoutes[service][direction]
@@ -101,8 +119,7 @@ function run(direction, startIndex = 0, service = 'transit', scheduled = false) 
       checkpoints.add(checkpointMoment)
       resumptions++
     }
-    const { position, speed, remaining, limit, nextLimit, limitDistance } = state
-    const targetSpeed = Math.min(limit, state.permitted)
+    const { position } = state
     for (const [index, station] of route.stations.entries()) {
       if (!route.calls.includes(index) && Math.abs(station.position - position) < 5 && !bypassed.has(index)) {
         assert.notEqual(state.stationIndex, index)
@@ -128,19 +145,7 @@ function run(direction, startIndex = 0, service = 'transit', scheduled = false) 
     } else if ((state.timetable?.waitRemaining ?? 0) > 0) {
       assert.equal(sim.apply('powerUp'), 'waitSchedule')
       assert.equal(state.speed, 0)
-    } else {
-      const decel = 1.035 + (2850 + 105 * speed + 9 * speed * speed) / 186000 +
-        9.81 * (route.elevation(position + 0.5) - route.elevation(position - 0.5))
-      const reaction = Math.max(0, (state.acceleration + decel) / (2 * sim.vehicle.comfortJerk))
-      const stoppingDistance = speed ** 2 / (2 * decel) + speed * reaction
-      const slowForLimit = nextLimit !== null && speed * 3.6 > nextLimit - 1 &&
-        (speed ** 2 - ((nextLimit - 2) / 3.6) ** 2) / 1.5 >= limitDistance - 12
-      if (remaining < stoppingDistance + 3 && speed > 0) setControl(sim, 0, 5)
-      else if (remaining < 80 && state.brake === 5 && speed > 0) {}
-      else if (slowForLimit || speed * 3.6 >= targetSpeed) setControl(sim, 0, 3)
-      else if (speed * 3.6 < targetSpeed - 3 && (remaining > 78 || speed < 0.75 || state.throttle > 0)) setControl(sim, 4, 0)
-      else setControl(sim, 0, 0)
-    }
+    } else driveToMarker(sim, state)
     sim.advance(step)
   }
   const s = sim.state
@@ -384,6 +389,85 @@ assert(resumptions >= 32, 'Expected checkpoints across ready, diverging turnout,
   assert.equal(loadRun({ getItem() { throw Error('SecurityError') } }).status, 'unavailable')
 }
 console.log('Checkpoint continuation, corruption handling, emergency braking and exact fixed-step replay passed:', resumptions)
+
+{
+  const route = tutorialRoute
+  let sim = new TrainSimulation(route, tutorialOrigin, undefined, false)
+  let lesson = new DrivingLesson()
+  let cues = new AnnouncementCues(route.stations, tutorialOrigin)
+  let lastCue = null
+  const storage = memorySlot()
+  const identity = { id: 'lesson-test', service: 'transit', direction: 'airport', startIndex: tutorialOrigin, diagramId: null }
+  const advance = () => {
+    sim.advance(step)
+    const state = sim.state
+    lesson.observe(state)
+    lastCue = cues.cue(state) ?? lastCue
+  }
+  const advanceWhile = (name, limit) => {
+    for (let i = 0; lesson.step === name && i < limit; i++) advance()
+  }
+  const resume = () => {
+    saveRun(storage, identity, sim, cues, lastCue?.id ?? null, lesson)
+    const decoded = loadRun(storage)
+    assert.equal(decoded.status, 'ready')
+    assert.deepEqual(decoded.run.sim.state, sim.state)
+    assert.deepEqual(decoded.run.lesson.checkpoint(), lesson.checkpoint())
+    ;({ sim, cues, lesson } = decoded.run)
+  }
+  assert.equal(route.stations[tutorialOrigin].id, 'terminal1')
+  assert.equal(sim.state.traffic, null)
+  assert.equal(lesson.step, lessonSteps[0])
+  assert.equal(sim.apply('doors'), 'doorsLocked')
+  sim.apply('brakeDown')
+  lesson.observe(sim.state)
+  assert.equal(lesson.step, 'traction')
+  for (let i = 0; i < 610; i++) advance()
+  setControl(sim, 3, 0)
+  advanceWhile('traction', 1400)
+  assert.equal(lesson.step, 'coast')
+  setControl(sim, 0, 0)
+  for (let i = 0; i < 30; i++) advance()
+  assert(lesson.checkpoint().coastFrom !== null)
+  resume()
+  const legacy = JSON.parse(storage.encoded)
+  delete legacy.lesson
+  assert.equal(loadRun({ getItem: () => JSON.stringify(legacy) }).run.lesson, null)
+  const badLesson = { ...legacy, lesson: { ...lesson.checkpoint(), stepIndex: 9 } }
+  assert.equal(loadRun({ getItem: () => JSON.stringify(badLesson) }).status, 'invalid')
+  advanceWhile('coast', 450)
+  assert.equal(lesson.step, 'brake')
+  setControl(sim, 0, 2)
+  for (let i = 0; i < 14; i++) advance()
+  assert(lesson.checkpoint().brakeFrom !== null)
+  resume()
+  advanceWhile('brake', 450)
+  assert.equal(lesson.step, 'approach')
+  assert.equal(approachCue(sim.state), 'cruise')
+  for (let i = 0; i < 12000 && lesson.step === 'approach'; i++) {
+    const state = sim.state
+    assert.notEqual(state.phase, 'overrun')
+    if (state.protection === 'intervening') sim.apply('acknowledge')
+    driveToMarker(sim, state)
+    advance()
+  }
+  assert.equal(lesson.step, 'doors')
+  assert.equal(sim.state.phase, 'berth')
+  assert(Math.abs(sim.state.remaining) <= stopTolerance)
+  resume()
+  setControl(sim, 0, Math.max(sim.state.brake, 1))
+  assert.equal(sim.apply('doors'), undefined)
+  assert.equal(lesson.outcome(sim.state), 'passed')
+  assert.equal(new DrivingLesson().outcome(sim.state), 'incomplete')
+  assert.equal(lesson.outcome(redPass.state), 'incomplete')
+  const history = memorySlot()
+  const entry = { id: 'lesson-pass', service: 'transit', direction: 'airport', origin: 'KLIA T1',
+    diagram: null, departure: null, endMs: Date.now(), outcome: 'complete', score: sim.state.scores[0].total,
+    punctuality: null, energyKWh: sim.state.energyKWh, lesson: 'passed' }
+  storeRun(history, entry)
+  assert.deepEqual(readRuns(history), [entry])
+  console.log('Full six-step training, three saves, legacy compatibility and training result passed.', { time: sim.state.elapsed, error: sim.state.scores[0].error })
+}
 
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')

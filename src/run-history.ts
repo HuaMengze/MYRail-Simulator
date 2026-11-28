@@ -1,5 +1,6 @@
 import type { Direction } from './route'
 import type { ServiceId } from './services'
+import type { LessonOutcome } from './tutorial'
 
 export interface RunRecord {
   id: string
@@ -13,6 +14,7 @@ export interface RunRecord {
   score: number | null
   punctuality: number | null
   energyKWh: number
+  lesson?: LessonOutcome
 }
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 const key = 'myrail-run-history-v1'
@@ -26,6 +28,7 @@ function isRunRecord(value: unknown): value is RunRecord {
     && (run.service === 'express' || run.service === 'transit') && (run.direction === 'airport' || run.direction === 'city')
     && typeof run.origin === 'string' && (run.diagram === null || typeof run.diagram === 'string') && (run.departure === null || typeof run.departure === 'string' && /^\d{2}:\d{2}$/.test(run.departure))
     && (run.outcome === 'complete' || run.outcome === 'overrun' || run.outcome === 'red')
+    && (run.lesson === undefined || run.lesson === 'incomplete' || (run.lesson === 'passed' && run.outcome === 'complete'))
     && validScore(run.score) && validScore(run.punctuality)
     && typeof run.energyKWh === 'number' && Number.isFinite(run.energyKWh) && run.energyKWh >= 0
 }

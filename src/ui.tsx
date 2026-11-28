@@ -24,6 +24,10 @@ import { readRuns, storeRun } from './run-history'
 import { loadRun, saveRun } from './run-save'
 import type { RunSlot } from './run-save'
 import { checkpointText } from './checkpoint-text'
+import { DrivingLesson, tutorialOrigin, tutorialRoute } from './tutorial'
+import type { LessonStep } from './tutorial'
+import { TutorialPanel } from './tutorial-panel'
+import { tutorialText } from './tutorial-text'
 import type { RunRecord } from './run-history'
 import type { Locale, Message } from './i18n'
 import { AnnouncementCues } from './announcements'
@@ -124,6 +128,7 @@ export function App() {
   const [service, setService] = useState<ServiceId>('transit')
   const route = serviceRoutes[service][direction]
   const [diagramId, setDiagramId] = useState<string | null>(null)
+  const [lessonStep, setLessonStep] = useState<LessonStep | null>(null)
   const diagrams = diagramsFor(service, direction)
   const diagram = diagrams.find(item => item.id === diagramId)
   const [runId, setRunId] = useState(createRunId)
@@ -142,6 +147,7 @@ export function App() {
   const [sceneError, setSceneError] = useState<'webgl' | 'mapError' | null>(null)
   const [simRef] = useState(() => ({ current: new TrainSimulation(routes.airport) }))
   const [cuesRef] = useState(() => ({ current: new AnnouncementCues(routes.airport.stations) }))
+  const lessonRef = useRef<DrivingLesson | null>(null)
   const audioRef = useRef<TrainAudio | null>(null)
   const viewRef = useRef<RailwayView | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
@@ -158,6 +164,8 @@ export function App() {
   const signal = signalText[locale]
   const schedule = timetableText[locale]
   const checkpoint = checkpointText[locale]
+  const training = tutorialText[locale]
+  const lessonOutcome = lessonRef.current?.outcome(state) ?? null
   const saved = slot.status === 'ready' ? slot.run : null
   const savedState = useMemo(() => saved?.sim.state, [saved])
   const origin = route.stations[startIndex]
@@ -190,10 +198,11 @@ export function App() {
       id: runId, endMs: Date.now(), service, direction, origin: origin.name,
       diagram: diagram?.id ?? null, departure: diagram?.times[0] ?? null,
       outcome, score: outcome === 'complete' ? runScore : null, punctuality, energyKWh: state.energyKWh,
+      ...(lessonOutcome ? { lesson: lessonOutcome } : {}),
     }
     try { setHistory(storeRun(localStorage, record, history)) }
     catch { setHistory(history => [record, ...history].slice(0, 24)) }
-  }, [ended, runId, service, direction, origin.name, diagram, runScore, punctuality, state.phase, state.signalPassed, state.energyKWh, history])
+  }, [ended, runId, service, direction, origin.name, diagram, runScore, punctuality, state.phase, state.signalPassed, state.energyKWh, history, lessonOutcome])
 
   useEffect(() => {
     const sound = new TrainAudio()
@@ -261,6 +270,7 @@ export function App() {
       const publish = now - lastPublish >= 65
       if (publish) {
         cached = simRef.current.state
+        observeLesson(cached)
         const brakeDemand = cached.emergency || cached.protection === 'intervening' ? brakeNotches : cached.brake
         if (cached.speed !== speed || cached.throttle !== throttle || brakeDemand !== brake) {
           ;({ speed, throttle } = cached)
@@ -323,9 +333,18 @@ export function App() {
     subtitleTimer.current = window.setTimeout(() => setCurrentAnnouncement(null), cue.duration)
     void audioRef.current?.announce(cue.id)
   }
+  function observeLesson(snapshot: Snapshot) {
+    const lesson = lessonRef.current
+    if (!lesson) return
+    const previous = lesson.step
+    lesson.observe(snapshot)
+    if (lesson.step !== previous) setLessonStep(lesson.step)
+  }
   function apply(action: Action) {
     const result = simRef.current.apply(action)
-    setState(simRef.current.state)
+    const snapshot = simRef.current.state
+    observeLesson(snapshot)
+    setState(snapshot)
     notify(result ?? null)
   }
   function configure(nextDirection: Direction, index: number, nextService = service, selection = diagramId) {
@@ -336,10 +355,17 @@ export function App() {
     installRun(new TrainSimulation(nextRoute, start, undefined, true, nextDiagram),
       new AnnouncementCues(nextRoute.stations, start, nextService), createRunId(), start, nextDiagram?.id ?? null, null)
   }
-  function installRun(sim: TrainSimulation, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null) {
+  function startLesson() {
+    const sim = new TrainSimulation(tutorialRoute, tutorialOrigin, undefined, false)
+    const cues = new AnnouncementCues(tutorialRoute.stations, tutorialOrigin, tutorialRoute.serviceId)
+    installRun(sim, cues, createRunId(), tutorialOrigin, null, null, new DrivingLesson())
+  }
+  function installRun(sim: TrainSimulation, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null) {
     const nextRoute = sim.route
     simRef.current = sim
     cuesRef.current = cues
+    lessonRef.current = lesson
+    setLessonStep(lesson?.step ?? null)
     setService(nextRoute.serviceId)
     setDirection(nextRoute.direction)
     setDiagramId(selectedDiagram)
@@ -360,13 +386,15 @@ export function App() {
   function openCheckpoint() {
     setSlotFeedback(null)
     setSlot(browserSlot())
-    setState(simRef.current.state)
+    const snapshot = simRef.current.state
+    observeLesson(snapshot)
+    setState(snapshot)
     checkpointRef.current?.showModal()
   }
   function saveCheckpoint() {
     try {
       const run = saveRun(localStorage, { id: runId, service, direction, startIndex, diagramId },
-        simRef.current, cuesRef.current, lastCue.current?.id ?? null)
+        simRef.current, cuesRef.current, lastCue.current?.id ?? null, lessonRef.current)
       setSlot({ status: 'ready', run })
       setSlotFeedback('saved')
     } catch { setSlotFeedback('writeError') }
@@ -376,11 +404,14 @@ export function App() {
     setSlot(latest)
     setSlotFeedback(null)
     if (latest.status !== 'ready') return
-    const { sim, cues, identity, announcement } = latest.run
-    installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement)
+    const { sim, cues, identity, announcement, lesson } = latest.run
+    installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement, lesson)
     checkpointRef.current?.close()
   }
-  function reset() { configure(direction, startIndex) }
+  function reset() {
+    if (lessonRef.current) startLesson()
+    else configure(direction, startIndex)
+  }
   function toggleView() {
     if (!viewRef.current) return
     setCameraMode(viewRef.current.toggleView())
@@ -442,15 +473,19 @@ export function App() {
           <div className="direction">{origin.name}<ArrowRight size={15} />{destination.name}</div>
         </div>
         <div className="run-settings">
-          <label className="route-select"><TrainFront size={15} /><select aria-label={line.service} value={service} onChange={event => configure(direction, 0, event.target.value as ServiceId)}>
+          {!lessonStep && <><label className="route-select"><TrainFront size={15} /><select aria-label={line.service} value={service} onChange={event => configure(direction, 0, event.target.value as ServiceId)}>
             {Object.entries(services).map(([id, definition]) => <option value={id} key={id}>{definition.name}</option>)}
           </select></label>
           <label className="route-select"><ArrowLeftRight size={15} /><select aria-label={line.direction} value={direction} onChange={event => configure(event.target.value as Direction, 0)}>
             <option value="airport">KL Sentral → KLIA T2</option>
             <option value="city">KLIA T2 → KL Sentral</option>
-          </select></label>
-          <label className="route-select"><Clock3 size={15} /><select aria-label={schedule.mode} value={diagram ? 'scheduled' : 'free'} onChange={event => configure(direction, 0, service, event.target.value === 'free' ? null : diagrams[0].id)}>
-            <option value="free">{schedule.free}</option><option value="scheduled">{schedule.timetable}</option>
+          </select></label></>}
+          <label className="route-select"><Clock3 size={15} /><select aria-label={schedule.mode} value={lessonStep ? 'tutorial' : diagram ? 'scheduled' : 'free'} onChange={event => {
+            const mode = event.target.value
+            if (mode === 'tutorial') startLesson()
+            else configure(direction, 0, service, mode === 'scheduled' ? diagrams[0].id : null)
+          }}>
+            <option value="free">{schedule.free}</option><option value="scheduled">{schedule.timetable}</option><option value="tutorial">{training.mode}</option>
           </select></label>
           <div className={'run-state ' + state.phase}><span></span><span>{state.phase === 'dwelling' ? line.dwelling : t[state.phase]}</span></div>
         </div>
@@ -463,6 +498,7 @@ export function App() {
         {state.timetable.next && <div className="schedule-item"><span>{route.stations[state.timetable.next.stationIndex].name} · {schedule[state.timetable.next.kind]}</span><strong>{formatServiceClock(state.timetable.next.planned)}</strong></div>}
         {state.timetable.waitRemaining > 0 && <div className="schedule-item schedule-hold"><span>{schedule.opensIn}</span><strong data-testid="timetable-hold">{formatClock(Math.ceil(state.timetable.waitRemaining))}</strong></div>}
       </section>}
+      {lessonStep && <TutorialPanel step={lessonStep} outcome={lessonOutcome} state={state} locale={locale} />}
       <div className="drive-layout">
         <section className="viewport" aria-label={t.viewport}>
           <div className="scene" ref={hostRef} data-testid="scene" />
@@ -478,7 +514,7 @@ export function App() {
             <Megaphone size={17} /><div><p lang="ms">{currentAnnouncement.ms}</p><p lang="en">{currentAnnouncement.en}</p></div>
           </div>}
           <div className="scene-bottom">
-            <div className="hint" aria-live="polite"><span className="hint-icon">{feedback || state.phase === 'overrun' ? <TriangleAlert size={16} /> : <MapPin size={16} />}</span>{hint}</div>
+            {(!lessonStep || feedback || state.signalPassed) && <div className="hint" aria-live="polite"><span className="hint-icon">{feedback || state.phase === 'overrun' ? <TriangleAlert size={16} /> : <MapPin size={16} />}</span>{hint}</div>}
             <div className="camera-actions">
               <button className="glass-button" onClick={toggleView} disabled={loading || Boolean(sceneError)} aria-label={t.view} title={t.view + ' (V)'}><ScanEye size={17} /></button>
               {typeof document.documentElement.requestFullscreen === 'function' && <button className="glass-button" onClick={() => void toggleFull().catch(() => setFull(false))} aria-label={full ? t.exitFullscreen : t.fullscreen} title={full ? t.exitFullscreen : t.fullscreen}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>}
@@ -486,8 +522,9 @@ export function App() {
           </div>
           {ended && <div className="finish-overlay">
             <div className="finish-card" role="status">
-              <span className="finish-icon">{state.phase === 'complete' ? <Trophy size={24} /> : <TriangleAlert size={24} />}</span>
-              <h2>{state.phase === 'complete' ? line.runScore : state.signalPassed ? signal.signalPassed : t.overrun}</h2>
+              <span className="finish-icon">{state.phase === 'complete' && lessonOutcome !== 'incomplete' ? <Trophy size={24} /> : <TriangleAlert size={24} />}</span>
+              <h2>{lessonOutcome ? training[lessonOutcome] : state.phase === 'complete' ? line.runScore : state.signalPassed ? signal.signalPassed : t.overrun}</h2>
+              {lessonOutcome === 'incomplete' && <p className="tutorial-result">{state.phase === 'overrun' ? state.signalPassed ? signal.signalPassed : t.overrun : training.missing}</p>}
               {state.phase === 'complete' && runScore !== null && <>
                 <div className="total" data-testid="score">{runScore}<span> / 100</span></div>
                 <dl>
@@ -541,7 +578,7 @@ export function App() {
           <GeographicMap route={route} position={state.position} locale={locale} />
           <div className="line-detail">
             <div className="line-meta"><span><strong>{formatDistance(route.length, locale)}</strong> · {line.stationCount}</span>
-              <label className="route-select"><span>{line.departFrom}</span><select aria-label={line.departFrom} disabled={Boolean(diagram)} value={startIndex} onChange={event => configure(direction, Number(event.target.value))}>
+              <label className="route-select"><span>{line.departFrom}</span><select aria-label={line.departFrom} disabled={Boolean(diagram) || lessonStep !== null} value={startIndex} onChange={event => configure(direction, Number(event.target.value))}>
                 {route.calls.slice(0, -1).map(index => <option key={route.stations[index].id} value={index}>{route.stations[index].name}</option>)}
               </select></label>
             </div>
@@ -578,7 +615,7 @@ export function App() {
             <div><strong>{saved.sim.route.service}</strong><span>{saved.sim.route.stations[saved.identity.startIndex].name} → {saved.sim.route.stations.at(-1)!.name}</span>
               <span>{checkpoint.next} · {saved.sim.route.stations[savedState.stationIndex].name}</span></div>
             <div><strong>{formatDistance(savedState.position, locale)}</strong>
-              <span>{saved.identity.diagramId ? schedule.timetable : schedule.free} · {formatClock(savedState.elapsed)}</span>
+              <span>{saved.lesson ? training.mode : saved.identity.diagramId ? schedule.timetable : schedule.free} · {formatClock(savedState.elapsed)}</span>
               <time dateTime={new Date(saved.savedAt).toISOString()}>{new Date(saved.savedAt).toLocaleString(locale)}</time></div>
           </div>
           <p>{checkpoint.loadHelp}</p>
@@ -596,7 +633,7 @@ export function App() {
         <div className="section-line"><div className="panel-heading"><History size={20} /><h2>{schedule.history}</h2></div><button className="header-button icon-only" onClick={() => historyRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
         {history.length === 0 ? <p>{schedule.empty}</p> : <ol className="history-runs">
           {history.map(entry => <li key={entry.id}>
-            <div><strong>{services[entry.service].name}</strong><small>{entry.origin} → {entry.direction === 'airport' ? 'KLIA T2' : 'KL Sentral'}</small><small>{entry.departure ?? schedule.free} · {new Date(entry.endMs).toLocaleDateString(locale)}</small></div>
+            <div><strong>{services[entry.service].name}</strong><small>{entry.origin} → {entry.direction === 'airport' ? 'KLIA T2' : 'KL Sentral'}</small><small>{entry.lesson ? training.mode + ' · ' + training[entry.lesson] : entry.departure ?? schedule.free} · {new Date(entry.endMs).toLocaleDateString(locale)}</small></div>
             <div><strong>{entry.score === null ? schedule[entry.outcome === 'complete' ? 'completed' : entry.outcome] : entry.score + ' / 100'}</strong>
               <small>{entry.energyKWh.toFixed(1)} kWh</small>{entry.punctuality !== null && <small>{schedule.punctuality} {entry.punctuality} / 100</small>}</div>
           </li>)}
@@ -607,6 +644,7 @@ export function App() {
       <div className="help-content">
         <div className="section-line"><div className="panel-heading"><Keyboard size={20} /><h2>{t.keyboard}</h2></div><button className="header-button icon-only" onClick={() => helpRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
         <p>{t.helpBody}</p>
+        {!lessonStep && <button className="header-button" onClick={() => { helpRef.current?.close(); startLesson() }}><TrainFront size={16} />{training.mode}</button>}
         <ul>
           <li><Zap size={17} />{t.power}<span><kbd>W / ↑</kbd><kbd>S / ↓</kbd></span></li>
           <li><ChevronsDown size={17} />{t.brake}<span><kbd>Q</kbd><kbd>E</kbd></span></li>

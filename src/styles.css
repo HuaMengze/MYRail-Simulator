@@ -44,6 +44,19 @@ h1 { font-size: clamp(29px, 3.1vw, 46px); letter-spacing: -.05em; font-weight: 7
 .run-state > span:first-child, .view-tag > span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 9px currentColor; flex: none; }
 .run-state.approach { background: #2c2117; border-color: #644527; color: var(--accent); }
 .run-state.overrun { background: #321d24; border-color: #71313d; color: #ff9292; }
+.tutorial-panel { margin: -.2rem 0 .7rem; padding: 11px 13px; color: #e5eff8; background: #142537; border: 1px solid #3a5268; border-left: 3px solid var(--accent); border-radius: 9px; }
+.tutorial-heading { display: flex; align-items: center; gap: 8px; }
+.tutorial-heading svg { color: var(--accent); }
+.tutorial-heading h2 { font-size: 14px; }
+.tutorial-heading > span { margin-left: auto; color: #f8dba7; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tutorial-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; list-style: none; padding: 0; margin: 8px 0; }
+.tutorial-steps li { min-height: 34px; padding: 5px; display: flex; align-items: center; gap: 5px; border: 1px solid #304458; border-radius: 6px; color: #a9bdd1; font-size: 11px; }
+.tutorial-steps li.active { color: #fff3d9; border-color: #b1864b; background: #3b322e; }
+.tutorial-steps li.done { color: #c1e9dc; border-color: #3d6864; background: #1c383d; }
+.tutorial-steps li span { display: grid; place-items: center; flex: 0 0 17px; min-height: 17px; font-size: 10px; }
+.tutorial-panel p, .tutorial-result { font-size: 13px; color: #d6e1ed; line-height: 1.45; }
+.tutorial-result { margin: 5px 0 10px; }
+@media (max-width: 740px) { .tutorial-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .schedule-strip { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem 1.65rem; padding: .65rem .85rem; margin: -.25rem 0 .7rem; background: #152134; border: 1px solid #2d4258; border-radius: 9px; }
 .schedule-item { display: grid; gap: .2rem; font-size: .7rem; color: #9cb5ca; }
 .schedule-item strong { font-size: .93rem; color: #e0edf4; font-variant-numeric: tabular-nums; }
@@ -74,7 +87,7 @@ h1 { font-size: clamp(29px, 3.1vw, 46px); letter-spacing: -.05em; font-weight: 7
 .weather svg, .hint-icon { color: var(--accent); }
 .hint { max-width: 550px; display: flex; align-items: center; gap: 8px; min-height: 37px; padding: 7px 10px; border-radius: 7px; font-size: 12px; line-height: 1.35; }
 .hint-icon { flex: none; }
-.camera-actions { display: flex; gap: 6px; pointer-events: auto; }
+.camera-actions { display: flex; gap: 6px; margin-left: auto; pointer-events: auto; }
 .glass-button { width: 37px; height: 37px; display: grid; place-items: center; border-radius: 7px; }
 .glass-button:hover { background: #29374c; border-color: #9daec1; }
 .scene-message { position: absolute; inset: 0; display: grid; place-items: center; padding: 22px; text-align: center; background: #101926; font-weight: 600; }

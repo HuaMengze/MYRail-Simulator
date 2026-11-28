@@ -22,42 +22,7 @@ export function DriverHud({ state, route, locale, passenger, controls, routeDeta
   const Door = state.doors ? DoorOpen : DoorClosed
   const doorAction = state.doors ? t.doorClose : t.doorOpen
   const emergencyAction = state.emergency ? t.resetEmergency : t.emergency
-  return <>
-    <div className="drive-stack">
-      <aside className="drive-hud" aria-label={t.speed}>
-        <div className="hud-top">
-          <div className={'hud-speed' + (speed > state.limit + 0.5 ? ' is-fast' : '')}><strong data-testid="speed">{Math.round(speed)}</strong><small>km/h</small></div>
-          <strong className="hud-limit" data-testid="limit" aria-label={t.limit + ' ' + state.limit + ' km/h'}>{state.limit}</strong>
-          <div className="hud-stop">
-            <small>{stopped ? line.dwell : t.next}</small><strong data-testid="station">{route.stations[state.stationIndex].name}</strong>
-            <span data-testid="remaining">{stopped ? formatClock(Math.ceil(state.dwellRemaining)) : formatDistance(state.remaining, locale)}</span>
-          </div>
-        </div>
-        <div className="hud-readings">
-          <span className={'hud-signal ' + (state.signals.aspect ?? '')} title={signal.next}>
-            <i aria-hidden="true" /><strong data-testid="signal-aspect">{state.signals.aspect ? signal[state.signals.aspect] : '—'}</strong>
-            {state.signals.next && <span>{formatDistance(state.signals.distance, locale)}</span>}
-          </span>
-          <span title={signal.supervised}>{Math.floor(state.permitted)} km/h</span>
-          {state.nextLimit !== null && !state.doors && <span title={t.upcoming}>↘ {state.nextLimit} · {formatDistance(state.limitDistance, locale)}</span>}
-        </div>
-        {(state.traffic?.occupyingAhead || state.signals.releaseIn !== null || state.protection !== 'normal') && <div className="hud-status" aria-live="polite">
-          {state.protection === 'warning' ? signal.warning : restricted ? signal.intervention : state.traffic?.occupyingAhead ? signal.occupied : signal.dispatch}
-          {state.signals.releaseIn !== null && <span>{Math.ceil(state.signals.releaseIn)} s</span>}
-          {restricted && !ended && !passenger && <button type="button" className="hud-recover" onClick={() => apply('acknowledge')}>{signal.acknowledge} · R</button>}
-        </div>}
-        {!passenger && <div className="hud-drive">
-          <span title={t.power} data-testid="power">{state.throttle ? 'P' + state.throttle : t.coast}</span>
-          <span title={t.brake} data-testid="brake">{brake ? 'B' + brake : t.released}</span>
-          <span title={t.doors} data-testid="door-state">{state.doors ? t.open : t.closed}</span>
-          <button className="hud-icon" onClick={toggleControls} aria-label={sessionText[locale].controls} aria-expanded={controls} title={sessionText[locale].controls}><SlidersHorizontal size={16} /></button>
-        </div>}
-      </aside>
-      <button type="button" className="hud-route" onClick={routeDetails} aria-label={t.route} title={t.route}>
-        <GeographicMap route={route} position={state.position} locale={locale} next={state.stationIndex} />
-        <span className="hud-route-labels"><span>{route.stations[0].name}</span><Route size={13} aria-hidden="true" /><span>{route.stations.at(-1)!.name}</span></span>
-      </button>
-    </div>
+  return <div className="drive-stack">
     {controls && !passenger && <section className="touch-controls" aria-label={t.controls}>
       <div role="group" aria-label={t.power}>
         <button className="glass-button" onClick={() => apply('powerDown')} aria-label={t.less + ' · ' + t.power} disabled={ended || state.emergency || restricted || state.doors}><Minus size={15} /></button>
@@ -72,5 +37,38 @@ export function DriverHud({ state, route, locale, passenger, controls, routeDeta
       <button className="glass-button" onClick={() => apply('doors')} aria-label={doorAction} title={doorAction} disabled={ended && !state.doors}><Door size={16} /></button>
       <button className={'glass-button danger-button' + (state.emergency ? ' engaged' : '')} onClick={() => apply('emergency')} aria-label={emergencyAction} title={emergencyAction} disabled={ended}><TriangleAlert size={16} /></button>
     </section>}
-  </>
+    <aside className="drive-hud" aria-label={t.speed}>
+      <div className="hud-top">
+        <div className={'hud-speed' + (speed > state.limit + 0.5 ? ' is-fast' : '')}><strong data-testid="speed">{Math.round(speed)}</strong><small>km/h</small></div>
+        <strong className="hud-limit" data-testid="limit" aria-label={t.limit + ' ' + state.limit + ' km/h'}>{state.limit}</strong>
+        <div className="hud-stop">
+          <small>{stopped ? line.dwell : t.next}</small><strong data-testid="station">{route.stations[state.stationIndex].name}</strong>
+          <span data-testid="remaining">{stopped ? formatClock(Math.ceil(state.dwellRemaining)) : formatDistance(state.remaining, locale)}</span>
+        </div>
+      </div>
+      <div className="hud-readings">
+        <span className={'hud-signal ' + (state.signals.aspect ?? '')} title={signal.next}>
+          <i aria-hidden="true" /><strong data-testid="signal-aspect">{state.signals.aspect ? signal[state.signals.aspect] : '—'}</strong>
+          {state.signals.next && <span>{formatDistance(state.signals.distance, locale)}</span>}
+        </span>
+        <span title={signal.supervised}>{Math.floor(state.permitted)} km/h</span>
+        {state.nextLimit !== null && !state.doors && <span title={t.upcoming}>↘ {state.nextLimit} · {formatDistance(state.limitDistance, locale)}</span>}
+      </div>
+      {(state.traffic?.occupyingAhead || state.signals.releaseIn !== null || state.protection !== 'normal') && <div className="hud-status" aria-live="polite">
+        {state.protection === 'warning' ? signal.warning : restricted ? signal.intervention : state.traffic?.occupyingAhead ? signal.occupied : signal.dispatch}
+        {state.signals.releaseIn !== null && <span>{Math.ceil(state.signals.releaseIn)} s</span>}
+        {restricted && !ended && !passenger && <button type="button" className="hud-recover" onClick={() => apply('acknowledge')}>{signal.acknowledge} · R</button>}
+      </div>}
+      {!passenger && <div className="hud-drive">
+        <span title={t.power} data-testid="power">{state.throttle ? 'P' + state.throttle : t.coast}</span>
+        <span title={t.brake} data-testid="brake">{brake ? 'B' + brake : t.released}</span>
+        <span title={t.doors} data-testid="door-state">{state.doors ? t.open : t.closed}</span>
+        <button className="hud-icon" onClick={toggleControls} aria-label={sessionText[locale].controls} aria-expanded={controls} title={sessionText[locale].controls}><SlidersHorizontal size={16} /></button>
+      </div>}
+    </aside>
+    <button type="button" className="hud-route" onClick={routeDetails} aria-label={t.route} title={t.route}>
+      <GeographicMap route={route} position={state.position} locale={locale} next={state.stationIndex} />
+      <span className="hud-route-labels"><span>{route.stations[0].name}</span><Route size={13} aria-hidden="true" /><span>{route.stations.at(-1)!.name}</span></span>
+    </button>
+  </div>
 }

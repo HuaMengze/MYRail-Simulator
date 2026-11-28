@@ -11,11 +11,11 @@ body { overflow: hidden; }
 .drive-label small { display: block; font-size: 11px; font-weight: 600; }
 .weather { font-size: 11px; letter-spacing: 0; background: #0b151cdd; }
 .weather strong { font-variant-numeric: tabular-nums; color: #cfdbde; }
-.scene-bottom { position: absolute; display: grid; justify-items: start; bottom: 0; left: 0; right: auto; max-width: calc(100% - 350px); padding: 12px 14px; }
+.drive-dock { position: absolute; inset: auto 14px 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 315px); align-items: end; column-gap: 14px; pointer-events: none; }
+.scene-bottom { display: grid; justify-items: start; padding: 0; gap: 6px; }
 .camera-actions { margin: 0; }
 .hint { min-height: 0; max-width: 390px; }
-.announcement { bottom: 102px; left: 14px; max-width: min(480px, calc(100% - 355px)); }
-.viewport:has(.touch-controls) .announcement { bottom: 148px; }
+.drive-dock .announcement { position: static; max-width: min(480px, 100%); }
 .viewport:has(.finish-overlay) .announcement { max-width: min(450px, calc(100% - 20px)); }
 .finish-overlay { background: #09121951; }
 .finish-card { background: #14232df2; }
@@ -24,7 +24,8 @@ body { overflow: hidden; }
 .viewport .tutorial-panel p { margin-top: 4px; }
 .departure-clock { position: absolute; right: 14px; top: 57px; padding: 5px 8px; color: #ffe4aa; background: #182229e8; border-radius: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
 
-.drive-stack { position: absolute; bottom: 13px; right: 14px; width: min(315px, calc(100vw - 28px)); display: grid; gap: 5px; }
+.drive-stack { min-width: 0; display: grid; gap: 5px; }
+.drive-stack button { pointer-events: auto; }
 .drive-hud { padding: 8px 10px 6px; color: #f2f5f6; background: #0b151ce8; border: 1px solid #9ab4be5c; border-radius: 9px; box-shadow: 0 6px 24px #0005; font-size: 11px; }
 .hud-route { display: grid; width: 100%; padding: 0 7px 4px; color: #cbd8dc; background: #0b151cde; border: 1px solid #9ab4be5c; border-radius: 7px; }
 .hud-route:hover { background: #142731; border-color: #9ab4beb3; }
@@ -55,7 +56,7 @@ body { overflow: hidden; }
 .hud-drive .hud-icon { margin-left: auto; }
 .hud-icon { width: 30px; height: 27px; display: grid; place-items: center; padding: 0; background: #172732; border: 1px solid #8aa0ae46; border-radius: 5px; }
 .hud-icon:hover { background: #29434e; }
-.touch-controls { position: absolute; left: 14px; bottom: 62px; display: flex; flex-wrap: wrap; gap: 4px; }
+.touch-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .touch-controls > div { display: flex; align-items: center; gap: 3px; color: #fff2d7; font: 700 12px Consolas, monospace; background: #172630f0; border-radius: 7px; }
 .touch-controls button { width: 39px; height: 39px; }
 .danger-button { color: #ffb6b1; }
@@ -83,14 +84,12 @@ body { overflow: hidden; }
   .view-tags .view-tag { font-size: 10px; padding: 4px; }
   .weather { gap: 4px; padding: 5px; }
   .weather > span { display: none; }
-  .drive-stack { width: min(315px, calc(100vw - 16px)); right: 8px; bottom: 8px; }
-  .viewport { --mobile-route-offset: 75px; }
-  .scene-bottom { max-width: calc(100vw - 16px); left: 8px; bottom: calc(159px + var(--mobile-route-offset)); padding: 0; }
-  .viewport:has(.touch-controls) .scene-bottom { bottom: calc(197px + var(--mobile-route-offset)); }
-  .touch-controls { left: 8px; right: 8px; bottom: calc(149px + var(--mobile-route-offset)); }
-  .announcement { left: 8px; bottom: calc(192px + var(--mobile-route-offset)); max-width: calc(100vw - 16px); }
-  .viewport:has(.touch-controls) .announcement { bottom: calc(241px + var(--mobile-route-offset)); }
+  .drive-dock { inset: auto 8px 8px; column-gap: 8px; }
   .viewport .tutorial-panel { left: 8px; top: 52px; max-width: calc(100vw - 16px); }
   .departure-clock { top: 45px; right: 8px; }
+}
+@media (max-width: 690px) and (orientation: portrait), (max-width: 460px) {
+  .drive-dock { grid-template-columns: minmax(0, 1fr); row-gap: 5px; }
+  .drive-stack { justify-self: end; width: min(315px, 100%); }
 }
 @media (max-width: 370px) { .run-setup { grid-template-columns: minmax(0, 1fr); } }

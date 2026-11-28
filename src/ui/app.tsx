@@ -365,24 +365,6 @@ export function App() {
     lesson.observe(snapshot)
     if (lesson.step !== previous) setLessonStep(lesson.step)
   }
-  function cabControlAt(clientX: number, clientY: number) {
-    if (passengerRef.current) return
-    if (state.phase === 'overrun') return
-    const control = viewRef.current?.pickCabControl(clientX, clientY)
-    if (state.phase === 'complete' && control !== 'doors') return
-    return control
-  }
-  function describeCabControl(action: Action | undefined) {
-    switch (action) {
-      case 'powerUp': return t.more + ' · ' + t.power
-      case 'powerDown': return t.less + ' · ' + t.power
-      case 'brakeUp': return t.more + ' · ' + t.brake
-      case 'brakeDown': return t.less + ' · ' + t.brake
-      case 'doors': return state.doors ? t.doorClose : t.doorOpen
-      case 'emergency': return state.emergency ? t.resetEmergency : t.emergency
-      default: return ''
-    }
-  }
   function apply(action: Action) {
     if (passengerRef.current) return
     const result = simRef.current.apply(action)
@@ -593,24 +575,15 @@ export function App() {
     }
   }, [])
 
+  const announcement = currentAnnouncement && <div className="announcement" aria-live="polite" aria-label={line.announcement}>
+    <Megaphone size={17} /><div><p lang="ms">{currentAnnouncement.ms}</p><p lang="en">{currentAnnouncement.en}</p></div>
+  </div>
+
   return <>
     <main className={'layout' + (photo ? ' photo-active' : '')} ref={frameRef}>
       <div className="drive-layout">
         <section className={'viewport' + (photo ? ' photo-viewport' : '')} aria-label={photo ? photography.title : t.viewport}>
-          <div className="scene" ref={hostRef} data-testid="scene"
-            onPointerMove={event => {
-              const control = cabControlAt(event.clientX, event.clientY)
-              event.currentTarget.style.cursor = control ? 'pointer' : ''
-              event.currentTarget.title = describeCabControl(control)
-            }}
-            onPointerLeave={event => {
-              event.currentTarget.style.cursor = ''
-              event.currentTarget.title = ''
-            }}
-            onClick={event => {
-              const control = cabControlAt(event.clientX, event.clientY)
-              if (control) apply(control)
-            }} />
+          <div className="scene" ref={hostRef} data-testid="scene" />
           {photo && <PhotoPanel locale={locale} clean={photoClean} failed={photoFailed} toggleClean={() => setPhotoClean(value => !value)}
             close={togglePhoto} capture={() => void savePhoto()} move={movePhoto} rotate={rotatePhoto} zoom={zoomPhoto} />}
           {loading && <div className="scene-message">{t.loading}</div>}
@@ -631,20 +604,21 @@ export function App() {
           </div>
           {lessonStep && !ended && <TutorialPanel step={lessonStep} outcome={lessonOutcome} state={state} locale={locale} />}
           {state.timetable && state.timetable.waitRemaining > 0 && <div className="departure-clock" data-testid="timetable-hold">{schedule.opensIn} · {formatClock(Math.ceil(state.timetable.waitRemaining))}</div>}
-          {currentAnnouncement && <div className="announcement" aria-live="polite" aria-label={line.announcement}>
-            <Megaphone size={17} /><div><p lang="ms">{currentAnnouncement.ms}</p><p lang="en">{currentAnnouncement.en}</p></div>
-          </div>}
-          <div className="scene-bottom">
-            {(feedback || state.signalPassed || (!lessonStep && !passenger && (state.phase === 'berth' || state.phase === 'dwelling'))) && <div className="hint" aria-live="polite"><span className="hint-icon">{feedback || state.phase === 'overrun' ? <TriangleAlert size={16} /> : <MapPin size={16} />}</span>{hint}</div>}
-            <div className="camera-actions">
-              {cameraMode === 'passenger' && <button className="glass-button" onClick={changeSeat} aria-label={riding.changeSeat} title={riding.changeSeat + ' (C)'}><Armchair size={17} /></button>}
-              <button className="glass-button" ref={ended ? undefined : photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)} aria-label={photography.title} title={photography.title + ' (P)'}><Camera size={17} /></button>
-              <button className="glass-button" onClick={toggleView} disabled={loading || Boolean(sceneError)} aria-label={t.view} title={t.view + ' (V)'}><ScanEye size={17} /></button>
-              {typeof document.documentElement.requestFullscreen === 'function' && <button className="glass-button" onClick={() => void toggleFull().catch(() => setFull(false))} aria-label={full ? t.exitFullscreen : t.fullscreen} title={full ? t.exitFullscreen : t.fullscreen}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>}
+          <div className="drive-dock">
+            <div className="scene-bottom">
+              {!ended && announcement}
+              {(feedback || state.signalPassed || (!lessonStep && !passenger && (state.phase === 'berth' || state.phase === 'dwelling'))) && <div className="hint" aria-live="polite"><span className="hint-icon">{feedback || state.phase === 'overrun' ? <TriangleAlert size={16} /> : <MapPin size={16} />}</span>{hint}</div>}
+              <div className="camera-actions">
+                {cameraMode === 'passenger' && <button className="glass-button" onClick={changeSeat} aria-label={riding.changeSeat} title={riding.changeSeat + ' (C)'}><Armchair size={17} /></button>}
+                <button className="glass-button" ref={ended ? undefined : photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)} aria-label={photography.title} title={photography.title + ' (P)'}><Camera size={17} /></button>
+                <button className="glass-button" onClick={toggleView} disabled={loading || Boolean(sceneError)} aria-label={t.view} title={t.view + ' (V)'}><ScanEye size={17} /></button>
+                {typeof document.documentElement.requestFullscreen === 'function' && <button className="glass-button" onClick={() => void toggleFull().catch(() => setFull(false))} aria-label={full ? t.exitFullscreen : t.fullscreen} title={full ? t.exitFullscreen : t.fullscreen}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>}
+              </div>
             </div>
+            {!ended && <DriverHud state={state} route={route} locale={locale} passenger={passenger} controls={screenControls}
+              apply={apply} routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControls(value => !value)} />}
           </div>
-          {!ended && <DriverHud state={state} route={route} locale={locale} passenger={passenger} controls={screenControls}
-            apply={apply} routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControls(value => !value)} />}
+          {ended && announcement}
           {ended && <div className="finish-overlay">
             <div className="finish-card" role="status">
               <span className="finish-icon">{state.phase === 'complete' && lessonOutcome !== 'incomplete' ? <Trophy size={24} /> : <TriangleAlert size={24} />}</span>

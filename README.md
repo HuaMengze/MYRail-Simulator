@@ -1,4 +1,4 @@
-# MYRail Simulator · KLIA Transit 全线版
+# MYRail Simulator · Beta 1
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。支持 KLIA Transit 和 KLIA Ekspres 双服务、KL Sentral 至 KLIA T2 全线双向运行、从沿线车站发车练习、马来语和英语车内广播，以及简体中文、繁體中文、English 和 Bahasa Melayu 界面。沿线场景由真实建筑轮廓、道路和开源地形高程驱动。
 
@@ -21,9 +21,11 @@ npm run preview
 
 交付包包含预构建的 `dist/`。它可以部署到静态文件服务器，也可以用 `python -m http.server 8080 --bind 127.0.0.1 --directory dist` 在本机运行。地图几何、地形高程和报站音频随项目提供，游戏运行无需后端、地图服务或在线语音 API。
 
+版本历史、Beta 验收和后续维护步骤见 [更新记录](UPDATE.md)。原创项目代码采用 [MIT 许可证](LICENSE)。地图、高程、第三方代码和素材的条款见 [第三方来源和许可](public/notices/README.md)。
+
 ## KLIA Ekspres
 
-页面顶部可切换为 KLIA Ekspres。常规快车服务只停 KL Sentral、KLIA T1 和 KLIA T2，三座沿线中途站显示为「通过不停」。两个方向使用独立的地图线路关系，并播放对应服务的马来语和英语广播。限速为游戏设定。 [ERL 常规服务资料](https://www.kliaekspres.com/products-fares/klia-ekspres/) · [机场方向地图关系](https://www.openstreetmap.org/relation/8119878) · [市区方向地图关系](https://www.openstreetmap.org/relation/8119879)
+在「驾驶菜单」中选择 KLIA Ekspres。常规快车服务只停 KL Sentral、KLIA T1 和 KLIA T2，三座沿线中途站显示为「通过不停」。两个方向使用独立的地图线路关系，并播放对应服务的马来语和英语广播。限速为游戏设定。 [ERL 常规服务资料](https://www.kliaekspres.com/products-fares/klia-ekspres/) · [机场方向地图关系](https://www.openstreetmap.org/relation/8119878) · [市区方向地图关系](https://www.openstreetmap.org/relation/8119879)
 
 ## 站序与里程
 
@@ -68,17 +70,17 @@ npm run preview
 | 空格 | 施加紧急制动。停稳后再次按下，恢复到 B5 |
 | V | 在驾驶室、前窗、沿线俯瞰和车外追踪间循环切换 |
 
-在页面上方设置运行方向，或在线路进度栏选择发车站。要快速查看一处地标，选相邻车站发车并从驾驶室按两次 V。查看 KLIA T2 时可先切换到市区方向。每站在 STOP 停车标前后 12 米内停稳，保持至少一档制动后开门。中途站等待乘降倒计时结束再关门。逐站记录停车精度、限速遵守和平稳制动分，终点显示各站结果及平均分。
+在「驾驶菜单」中选择运行方向和发车站，再点击「开始运行」。要快速查看一处地标，选相邻车站发车并从驾驶室按两次 V。查看 KLIA T2 时可先切换到市区方向。每站在 STOP 停车标前后 12 米内停稳，保持至少一档制动后开门。中途站等待乘降倒计时结束再关门。逐站记录停车精度、限速遵守和平稳制动分，终点显示各站结果及平均分。
 
-开启右上角声音按钮即可听到“马来语在前、英语在后”的车内广播。欢迎、下一站、进站换乘提示、停稳开门和终点广播与驾驶事件联动，字幕可在静音时显示。下一站卡片提供重播。广播稿参考公开实录列出的报站场景与运营方换乘资料，文字为游戏改写，语音使用 eSpeak NG 离线合成。 [KLIA Transit 车内报站实录索引](https://www.youtube.com/watch?v=U_O6CHkDhh4) · [ERL 换乘图](https://www.kliaekspres.com/media/uznlush5/erl_kv-integrated-transit-map_updated-0726.pdf) · [MRT Corp Putrajaya Sentral 换乘信息](https://www.mymrt.com.my/ms/awam/laluan-putrajaya/stesen/putrajaya-sentral/) · [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
+在驾驶菜单的设置里启用声音，即可听到“马来语在前、英语在后”的车内广播。欢迎、下一站、进站换乘提示、停稳开门和终点广播与驾驶事件联动，字幕可在静音时显示。线路详情提供上一条广播重播。广播稿参考公开实录列出的报站场景与运营方换乘资料，文字为游戏改写，语音使用 eSpeak NG 离线合成。 [KLIA Transit 车内报站实录索引](https://www.youtube.com/watch?v=U_O6CHkDhh4) · [ERL 换乘图](https://www.kliaekspres.com/media/uznlush5/erl_kv-integrated-transit-map_updated-0726.pdf) · [MRT Corp Putrajaya Sentral 换乘信息](https://www.mymrt.com.my/ms/awam/laluan-putrajaya/stesen/putrajaya-sentral/) · [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
 
 ## 时刻表与驾驶记录
 
-在页面顶部选择「时刻表」，再选班次。Transit 和 Ekspres 各有两个方向，每个方向可选两个公开班次，一共八个。Transit 使用 2026 年 3 月 21 日生效的工作日表，Ekspres 使用 2026 年 2 月 13 日的公开班次。数据在本地随游戏提供。 [Transit 时刻表](https://kliaekspres.com/media/rojb45mf/kt-train-schedule_effective-21-mar-2026.pdf) · [Ekspres 时刻表](https://www.kliaekspres.com/media/bizcdmqv/klia-ekspres-cny-train-schedule-13-feb-26.pdf)
+在「驾驶菜单」的驾驶模式选择「时刻表」，再选班次。Transit 和 Ekspres 各有两个方向，每个方向可选两个公开班次，一共八个。Transit 使用 2026 年 3 月 21 日生效的工作日表，Ekspres 使用 2026 年 2 月 13 日的公开班次。数据在本地随游戏提供。 [Transit 时刻表](https://kliaekspres.com/media/rojb45mf/kt-train-schedule_effective-21-mar-2026.pdf) · [Ekspres 时刻表](https://www.kliaekspres.com/media/bizcdmqv/klia-ekspres-cny-train-schedule-13-feb-26.pdf)
 
 模拟时钟从首班计划发车前 30 秒开始。起点及中途站首次实际移动时记发车，终点停准并开门时记到达。发车前仍须满足停站时长、车门及信号条件。下方表格显示公布时间、实际时间与偏差。时刻表总评分由驾驶评分占 75%、准点评分占 25% 组成。班次时刻取自公开资料，停车判定、AI 调度和评分使用模拟规则。
 
-右上角的驾驶记录可查看最近 24 次完成或失败的运行。记录保存于当前浏览器，包含总分、准点评分和牵引做功。牵引做功为模型估算的轮端输出，不含辅助耗电和制动能量回收。自由驾驶仍可选择沿线发车站。
+驾驶菜单里的「驾驶记录」可查看最近 24 次完成或失败的运行。记录保存于当前浏览器，包含总分、准点评分和牵引做功。牵引做功为模型估算的轮端输出，不含辅助耗电和制动能量回收。自由驾驶仍可选择沿线发车站。
 
 ## 新手教学
 
@@ -92,9 +94,9 @@ npm run preview
 
 按 `V` 在驾驶室、前窗、沿线俯瞰、车外追踪和客厢间切换。客厢按 `C` 或点击座椅按钮，在左窗、过道和右窗之间切换。手动驾驶中也可切换至客厢观察。当前四节车组中有一节可进入的程序化客厢。
 
-## 驾驶台与随车地图
+## 驾驶操作与随车地图
 
-驾驶室内点击 `P−` / `P+` 调节牵引，点击 `B−` / `B+` 调节制动。双箭头键控制车门，感叹号键用于紧急制动与复位。驾驶台与右下角 HUD 共用速度、限速、信号及列车状态。面板为程序化原创布局。
+使用键盘驾驶，或点击右下角仪表盘的滑杆图标展开屏幕按钮。触屏设备默认展开按钮。三维驾驶台采用原创布局，手柄、速度指针和指示灯随列车状态变化。
 
 仪表盘正下方的缩略图沿行车方向从左向右排列，实时标出列车和下一站。点击地图可打开北向朝上的完整线路图、逐站里程和所选班次详情。
 
@@ -112,7 +114,7 @@ npm run preview
 
 ## 驾驶存档
 
-打开右上角的「驾驶存档」即可暂停模拟。选择「保存当前驾驶」写入当前浏览器的一个手动存档位。刷新或重新打开游戏后，进入同一菜单，选择「读取存档」从保存点继续驾驶。已有存档时，「覆盖驾驶存档」用当前进度替换存档。读取时会替换当前画面中的驾驶进度。
+从「驾驶菜单」打开「驾驶存档」即可暂停模拟。选择「保存当前驾驶」写入当前浏览器的一个手动存档位。刷新或重新打开游戏后，进入同一菜单，选择「读取存档」从保存点继续驾驶。已有存档时，「覆盖驾驶存档」用当前进度替换存档。读取时会替换当前画面中的驾驶进度。
 
 存档适用于两项服务的自由驾驶和时刻表模式，以及新手教学，保留位置、速度、控制档位、车门与停站倒计时、信号及 AI 列车、班次进度和报站触发状态。上一条广播仍可手动重播。存档绑定当前浏览器与网站地址，清除该站点的数据也会清除存档。
 

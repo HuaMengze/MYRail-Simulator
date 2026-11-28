@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { tagWetSurface } from './atmosphere'
 import { insideRing } from './corridor'
+import type { StationClearance } from './station-clearance'
 import type { Area, Building, BuildingStyle, Path, Region } from './corridor'
 
 import { offsetPoint, roadApproachLift, roadEndKey, roadOffsets } from './road-surface'
@@ -11,8 +12,19 @@ type Label = (text: string, x: number, y: number, z: number, facing: number, wid
 class MeshBatch {
   private points: number[] = []
   private colors: number[] = []
+  clip?: (triangle: [Point, Point, Point]) => Point[][]
 
   triangle(a: Point, b: Point, c: Point, color: T.Color) {
+    if (!this.clip) {
+      this.write(a, b, c, color)
+      return
+    }
+    for (const [origin, ...edge] of this.clip([a, b, c])) {
+      for (let i = 0; i + 1 < edge.length; i++) this.write(origin, edge[i], edge[i + 1], color)
+    }
+  }
+
+  private write(a: Point, b: Point, c: Point, color: T.Color) {
     this.points.push(...a, ...b, ...c)
     for (let index = 0; index < 3; index++) this.colors.push(color.r, color.g, color.b)
   }
@@ -423,17 +435,30 @@ function placeAircraft(batch: MeshBatch, region: Region, height: Height) {
   }
 }
 
-export function makeMappedScenery(group: T.Group, region: Region, height: Height, label: Label, track: (s: number) => { x: number; z: number }) {
+export function makeMappedScenery(group: T.Group, region: Region, height: Height, label: Label, track: (s: number) => { x: number; z: number }, stationClearance?: StationClearance) {
   const buildings = new MeshBatch()
   const groundFeatures = new MeshBatch()
   const waterFeatures = new MeshBatch()
-  for (const row of region.buildings) makeBuilding(buildings, row, height, label, track)
+  const clearLabel: Label = (text, x, y, z, facing, width) => {
+    if (stationClearance) {
+      const steps = Math.max(1, Math.ceil(width / 4))
+      for (let i = 0; i <= steps; i++) {
+        const along = width * (i / steps - .5)
+        if (stationClearance.contains([x + Math.cos(facing) * along, y, z - Math.sin(facing) * along], .8)) return
+      }
+    }
+    label(text, x, y, z, facing, width)
+  }
+  for (const row of region.buildings) {
+    buildings.clip = stationClearance?.forFootprint(row[8])
+    makeBuilding(buildings, row, height, clearLabel, track)
+  }
   for (const area of region.areas) makeArea(groundFeatures, waterFeatures, area, height)
   const clearance = new Map<Path, number>()
   for (const path of region.paths) makePath(groundFeatures, waterFeatures, path, height, region, clearance)
   placeCoaches(groundFeatures, region, height)
   placeAircraft(groundFeatures, region, height)
-  buildings.add(group)
+  if (buildings.add(group)) group.children.at(-1)!.name = 'Mapped buildings'
   const pavement = groundFeatures.add(group)
   if (pavement) tagWetSurface(pavement, .38, .29)
   waterFeatures.add(group, 0.26)

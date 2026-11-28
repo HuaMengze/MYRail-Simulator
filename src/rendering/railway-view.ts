@@ -9,9 +9,10 @@ import { oppositeTrack, sidingOffsetAt } from '../engine/traffic'
 import type { Siding, TrafficTrain } from '../engine/traffic'
 import type { ScenerySource, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
+import { StationClearance, stationShoulder } from './station-clearance'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
-import { CabConsole } from './cab-console'
+import { CabDesk } from './cab-desk'
 import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
 
@@ -81,10 +82,11 @@ export class RailwayView {
   private camera = new T.PerspectiveCamera(56, 1, 0.14, 1550)
   private rig = new T.Group()
   private cab = new T.Group()
-  private cabConsole = new CabConsole()
+  private desk = new CabDesk()
   private renderer: T.WebGLRenderer
   private observer: ResizeObserver
   private atmosphere: Atmosphere
+  private stationClearance: StationClearance
   private wiper = new T.Group()
   private wetness = 0
   private chunkSurfaces = new WeakMap<T.Group, T.MeshStandardMaterial[]>()
@@ -112,6 +114,7 @@ export class RailwayView {
     this.renderer.domElement.setAttribute('aria-hidden', 'true')
     host.append(this.renderer.domElement)
     this.atmosphere = new Atmosphere(this.scene, this.rig, this.cab)
+    this.stationClearance = new StationClearance(route, s => this.track(s))
     this.fleet = { preceding: models.preceding, opposing: models.opposing }
     this.playerTrain = models.player
     this.scene.add(this.rig, this.fleet.preceding.root, this.fleet.opposing.root, this.playerTrain.root)
@@ -150,7 +153,9 @@ export class RailwayView {
     const roughness = 0.36 * Math.sin(s * 0.038 + x * 0.041) + 0.21 * Math.cos(x * 0.093 - s * 0.028)
     const span = this.route.structures.find(([start, end, kind]) => kind === 'bridge' && s >= start && s <= end)
     const lower = span ? Math.min(6.5, Math.min(s - span[0], span[1] - s) * 0.25) : 0
-    return -0.60 + outside * (world + roughness) - lower * (1 - outside)
+    const grade = -0.60 + outside * (world + roughness) - lower * (1 - outside)
+    const across = Math.max(0, Math.min(1, (14 - Math.abs(x)) / 4.5))
+    return grade > -.55 && across ? T.MathUtils.lerp(grade, -.55, across * stationShoulder(this.route, s)) : grade
   }
 
   private terrainAt(reference: number, x: number, z: number) {
@@ -190,7 +195,7 @@ export class RailwayView {
           label.rotation.y = facing
           this.sign(label, name, 0, 0, 0, width, Math.max(1.45, width * 0.11), '#1f5061', '#fff4d3')
           group.add(label)
-        }, s => this.route.point(this.corridor.position(this.route, s)))
+        }, s => this.route.point(this.corridor.position(this.route, s)), this.stationClearance)
       this.makeStructures(group, start, end)
       this.makeSignals(group, index, start, end)
       this.makeSiding(group, start, end)
@@ -394,7 +399,7 @@ export class RailwayView {
           }
         }
         const verge = side * (8 + random() * 12)
-        if (this.besideSiding(along, verge)) continue
+        if (this.besideSiding(along, verge) || (Math.abs(verge) < 11 && stationShoulder(this.route, along))) continue
         const shrub = this.track(along, verge, this.groundOffset(along, verge) + 0.31)
         if (this.corridor.occupied(region, shrub.x, shrub.z)) continue
         brush.push({ ...placement(shrub.x, shrub.y, shrub.z, 1.1 + random() * 1.25, 0.48 + random() * 0.77, 1.2, random() * 6), color: shade })
@@ -426,15 +431,23 @@ export class RailwayView {
       if (b <= start || a >= end) continue
       for (let s = Math.max(start, a); s < Math.min(end, b); s += 5) {
         const next = Math.min(s + 5, end, b)
+        const fromShoulder = stationShoulder(this.route, s)
+        const toShoulder = stationShoulder(this.route, next)
+        const average = (fromShoulder + toShoulder) / 2
         if (kind === 'tunnel') {
-          tunnelWalls.push(segment(this.track(s, 1.5, 7.44), this.track(next, 1.5, 7.44), 18.5, 0.64))
-          for (const x of [-7.45, 10.45]) {
-            tunnelWalls.push(segment(this.track(s, x, 3.21), this.track(next, x, 3.21), 0.53, 7.91))
-            walkways.push(segment(this.track(s, x * 0.91, -0.02), this.track(next, x * 0.91, -0.02), 0.99, 0.29))
-          }
+          const leftFrom = -7.45 - 1.7 * fromShoulder
+          const leftTo = -7.45 - 1.7 * toShoulder
+          tunnelWalls.push(segment(this.track(s, 1.5 - .85 * fromShoulder, 7.44), this.track(next, 1.5 - .85 * toShoulder, 7.44), 18.5 + 1.7 * average, 0.64))
+          tunnelWalls.push(segment(this.track(s, leftFrom, 3.21), this.track(next, leftTo, 3.21), 0.53, 7.91))
+          tunnelWalls.push(segment(this.track(s, 10.45, 3.21), this.track(next, 10.45, 3.21), 0.53, 7.91))
+          if (!average) walkways.push(segment(this.track(s, -6.78, -0.02), this.track(next, -6.78, -0.02), 0.99, 0.29))
+          walkways.push(segment(this.track(s, 9.51, -0.02), this.track(next, 9.51, -0.02), 0.99, 0.29))
         } else {
-          bridgeDeck.push(segment(this.track(s, 1.95, -0.79), this.track(next, 1.95, -0.79), 10.5, 0.88))
-          for (const x of [-2.9, 6.8]) bridgeDeck.push(segment(this.track(s, x, 0.18), this.track(next, x, 0.18), 0.26, 0.64))
+          const leftFrom = -2.9 - 5.85 * fromShoulder
+          const leftTo = -2.9 - 5.85 * toShoulder
+          bridgeDeck.push(segment(this.track(s, 1.95 - 2.925 * fromShoulder, -0.79), this.track(next, 1.95 - 2.925 * toShoulder, -0.79), 10.5 + 5.85 * average, 0.88))
+          bridgeDeck.push(segment(this.track(s, leftFrom, 0.18), this.track(next, leftTo, 0.18), 0.26, 0.64))
+          bridgeDeck.push(segment(this.track(s, 6.8, 0.18), this.track(next, 6.8, 0.18), 0.26, 0.64))
         }
       }
       for (let s = Math.ceil(Math.max(start, a) / 26) * 26; s < Math.min(end, b); s += 26) {
@@ -445,7 +458,7 @@ export class RailwayView {
             const light = this.track(s, x, 6.88)
             tunnelLamps.push(placement(light.x, light.y, light.z, 0.24, 0.13, 3.4, yaw))
           }
-          for (const x of [-7.12, 10.12]) {
+          for (const x of [-7.12 - 1.7 * stationShoulder(this.route, s), 10.12]) {
             const seam = this.track(s, x, 3.35)
             seams.push(placement(seam.x, seam.y, seam.z, 0.14, 6.8, 0.22, yaw))
           }
@@ -526,8 +539,9 @@ export class RailwayView {
     }
     for (const offset of [-length * 0.35, 21]) {
       const label = new T.Group()
-      label.position.copy(this.track(s + offset, -4.5, 3.12))
-      this.sign(label, name, 0, 0, 0, 3.6, 0.9, '#155851', '#fff4ce')
+      label.position.copy(this.track(s + offset, -3.35, 3.12))
+      this.sign(label, name, 0, 0, 0, 3, 0.9, '#155851', '#fff4ce')
+      for (const x of [-1.12, 1.12]) addBox(label, pillar, x, 0.8, -0.024, 0.055, 0.72, 0.065)
       label.rotation.y = this.signHeading(s + offset)
       group.add(label)
     }
@@ -543,28 +557,18 @@ export class RailwayView {
 
   private makeCab() {
     const trim = material('#172329')
-    const padded = material('#263539')
-    const dark = material('#0f191e')
-    const steel = material('#52605d', 0.58)
-    const console = addBox(this.cab, padded, 0, -0.83, -1.38, 4.2, 0.42, 1.45)
-    console.rotation.x = -0.11
-    addBox(this.cab, trim, 0, -0.54, -2.04, 4.6, 0.18, 0.14)
-    addBox(this.cab, dark, 0, -0.64, -1.93, 4.4, 0.07, 0.23)
+    addBox(this.cab, trim, 0, -1.13, -2.04, 4.6, 1.36, 0.14)
     addBox(this.cab, trim, 0, 1.05, -2.05, 5, 0.37, 0.26)
     for (const side of [-1, 1]) {
       const pillar = addBox(this.cab, trim, side * 1.74, 0.19, -1.98, 0.18, 1.7, 0.27)
       pillar.rotation.z = side * 0.085
-      addBox(this.cab, dark, side * 1.94, -0.3, -1.44, 0.22, 0.22, 1.15)
-      addBox(this.cab, steel, side * 0.84, -0.595, -1.31, 0.46, 0.035, 0.19)
-      for (let i = 0; i < 6; i++) addBox(this.cab, dark, side * 0.84 + (i - 2.5) * 0.057, -0.572, -1.31, 0.025, 0.016, 0.145)
     }
-    this.cab.add(this.cabConsole.root)
     const wiperMat = new T.MeshBasicMaterial({ color: '#1c2729' })
     this.wiper.position.set(.31, -.52, -1.945)
     this.wiper.rotation.z = dryWiperAngle
     addBox(this.wiper, wiperMat, 0, .31, 0, .024, .65, .027)
     addBox(this.wiper, wiperMat, 0, .70, -.013, .038, .58, .023)
-    this.cab.add(this.wiper)
+    this.cab.add(this.desk.root, this.wiper)
   }
 
   private resize() {
@@ -573,7 +577,7 @@ export class RailwayView {
     this.camera.aspect = width / height
     const horizontalFov = 2 * Math.atan((this.mode === 'overview' ? 1.43 : this.mode === 'passenger' ? 1.91 : 1.8) / 2.02)
     const verticalFov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(horizontalFov / 2) / this.camera.aspect))
-    this.camera.fov = this.photo?.fov ?? Math.max(this.inCab ? 42 : 0, verticalFov)
+    this.camera.fov = this.photo?.fov ?? Math.min(verticalFov, this.inCab ? 62 : 90)
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(width, height, false)
   }
@@ -632,16 +636,6 @@ export class RailwayView {
 
   get inspectionName() { return this.lastInspection }
   get inCab() { return this.mode === 'cab' }
-
-  pickCabControl(clientX: number, clientY: number) {
-    if (this.photo || !this.inCab) return
-    const bounds = this.host.getBoundingClientRect()
-    if (!bounds.width || !bounds.height) return
-    const x = (clientX - bounds.left) / bounds.width * 2 - 1
-    const y = 1 - (clientY - bounds.top) / bounds.height * 2
-    if (Math.abs(x) > 1 || Math.abs(y) > 1) return
-    return this.cabConsole.pick(this.camera, x, y)
-  }
   get insideTrain() { return this.inCab || this.mode === 'passenger' }
 
   weatherExposed(position: number) {
@@ -759,11 +753,11 @@ export class RailwayView {
     const dome = this.atmosphere.sky
     dome.position.copy(this.rig.position)
     this.wiper.rotation.z = this.atmosphere.update(environment, speed, covered, !this.photo && this.mode === 'cab')
+    if (this.cab.visible) this.desk.update(state)
     const beam = this.atmosphere.headlight
     beam.position.copy(this.track(position + .68, 0, 1.17))
     const heading = this.frame(position)
     beam.target.position.set(beam.position.x + heading.nz * 55, beam.position.y - .8, beam.position.z - heading.nx * 55)
-    if (this.cab.visible) this.cabConsole.update(state)
     this.renderer.render(this.scene, this.camera)
   }
 

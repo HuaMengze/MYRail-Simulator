@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
-import { Group, Scene, MeshStandardMaterial } from 'three'
+import { Group, Scene, MeshStandardMaterial, Vector3 } from 'three'
 import { createServer } from 'vite'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Corridor, makeMappedScenery, RailTraffic, trainLength, sidingOffsetAt, EmuModel, diagramsFor, timetableCalls, formatServiceClock, readRuns, storeRun, roadOffsets, roadApproachLift, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera, StationClearance, stationShoulder
 try {
   const [physics, announcements, railway, geography, scenery, traffic, trainModel, schedule, records, roadSurface, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
@@ -50,6 +50,7 @@ try {
   defineRoute = routeModel.defineRoute
   drivePassengerTrain = passenger.drivePassengerTrain
   PhotoCamera = camera.PhotoCamera
+  ;({ StationClearance, stationShoulder } = await vite.ssrLoadModule('/src/rendering/station-clearance.ts'))
   Corridor = geography.Corridor
   makeMappedScenery = scenery.makeMappedScenery
   ;({ RailTraffic, sidingOffsetAt } = traffic)
@@ -706,8 +707,37 @@ for (const start of [0, 546]) {
 }
 assert.equal(joinSamples[0], joinSamples[1], 'Guardrails must join across the chunk boundary')
 
-let rendered = 0
+{
+  const route = routes.airport
+  const envelope = new StationClearance(route, s => new Vector3(0, 0, s))
+  const clip = envelope.forFootprint([-15, -15, 15, -15, 15, 15, -15, 15])
+  assert(clip)
+  assert.equal(clip([[0, 2, -3], [1, 2, -3], [1, 6, 3]]).length, 0, 'No building walls in the boarding space')
+  const roof = [[-15, 10, -3], [15, 10, -3], [15, 10, 3]]
+  assert.deepEqual(clip(roof), [roof], 'Overhead roof remains visible')
+  const cross = clip([[-15, 2, -3], [15, 2, -3], [15, 2, 3]])
+  assert(cross.flat().some(([x]) => x === -15) && cross.flat().some(([x]) => x === 15), 'Clipping keeps the outside of a crossing roof')
+  assert(cross.flat().every(point => !envelope.contains(point, -.02)))
+  assert(envelope.contains([0, 3, 210]), 'Running clearance continues beyond the end of the platform')
+  assert(envelope.contains([-3.9, 3, 210]), 'The opposite track also stays clear')
+  assert(!envelope.contains([6, 3, 210]), 'Approach clearance preserves buildings beyond the tracks')
+  for (const station of route.stations) {
+    assert.equal(stationShoulder(route, station.position + station.platformLength / 2), 1)
+    assert.equal(stationShoulder(route, station.position + station.platformLength / 2 + 21), 0)
+  }
+}
+
+let rendered = 0, clearedStations = 0, clippedVertices = 0
 for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
+  const envelope = new StationClearance(route, s => {
+    const { x, z } = route.point(s)
+    return new Vector3(x, route.elevation(s) + model.railDatum(route, s), z)
+  })
+  for (const station of route.stations) {
+    const p = route.point(station.position)
+    assert(envelope.contains([p.x, route.elevation(station.position) + model.railDatum(route, station.position) + 2, p.z]), station.name + ' was not covered by the clearance')
+    clearedStations++
+  }
   for (const station of route.stations) {
     assert(model.inspection(route, station.position), station.name)
   }
@@ -721,7 +751,19 @@ for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
       const gap = Math.hypot(track.x - x, track.z - z)
       const covered = route.structures.some(([a, b, kind]) => kind === 'tunnel' && position >= a && position < b)
       return { ground: model.groundElevation(x, z), rail, gap, covered }
-    }, () => {}, reference => route.point(model.position(route, reference)))
+    }, () => {}, reference => route.point(model.position(route, reference)), envelope)
+    const buildingMesh = group.getObjectByName('Mapped buildings')
+    if (buildingMesh && region.buildings.some(building => envelope.forFootprint(building[8]))) {
+      const stations = route.stations.filter(station => station.position >= start - 500 && station.position <= start + 1046)
+      const centers = stations.map(station => route.point(station.position))
+      const attribute = buildingMesh.geometry.getAttribute('position')
+      for (let i = 0; i < attribute.count; i++) {
+        const point = [attribute.getX(i), attribute.getY(i), attribute.getZ(i)]
+        if (!centers.some(({ x, z }) => Math.hypot(x - point[0], z - point[2]) < 280)) continue
+        assert(!envelope.contains(point, -.025), 'Building vertex crosses the platform clearance for ' + route.service + ' ' + route.direction)
+        clippedVertices++
+      }
+    }
     for (const mesh of group.children) {
       const positions = mesh.geometry.getAttribute('position').array
       assert(positions.every(Number.isFinite), 'Nonfinite scenery vertex near kilometre ' + (start / 1000))
@@ -731,6 +773,9 @@ for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
     rendered += group.children.length
   }
 }
+assert.equal(clearedStations, 24)
+assert(clippedVertices > 100)
+console.log('Station clearance verified across 24 route/station combinations:', { checkedBuildingVertices: clippedVertices })
 console.log('Mapped scenery verified in both directions:', { buildings: maps.buildings.length, paths: maps.paths.length, terrainMeshes: rendered })
 
 

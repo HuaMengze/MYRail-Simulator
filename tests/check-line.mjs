@@ -10,6 +10,21 @@ let erlOpposingSchedule
 let assessRun, erlTractionReference
 let weatherRailGrip, tunnelSpans, integrateMotion, serviceStoppingDistance, supervisedSpeed
 try {
+  const { putrajayaRoutes } = await vite.ssrLoadModule('/src/routes/putrajaya.ts')
+  const { networkTransfer } = await vite.ssrLoadModule('/src/routes/network.ts')
+  const { routes: erlRoutes } = await vite.ssrLoadModule('/src/routes/erl.ts')
+  const { southbound, northbound } = putrajayaRoutes
+  assert.equal(southbound.calls.length, 36)
+  assert.equal(northbound.calls.length, 36)
+  assert.deepEqual(northbound.stations.map(stop => stop.id), southbound.stations.map(stop => stop.id).reverse())
+  for (const line of [southbound, northbound]) {
+    assert(line.length > 54_000 && line.length < 60_000)
+    assert(line.structures.some(([, , kind]) => kind === 'tunnel'))
+    assert(line.structures.some(([, , kind]) => kind === 'bridge'))
+  }
+  const erlTransfer = erlRoutes.airport.point(networkTransfer.erl.position)
+  const mrtTransfer = southbound.point(networkTransfer.mrt.position)
+  assert(Math.hypot(erlTransfer.x - mrtTransfer.x, erlTransfer.z - mrtTransfer.z) < 500)
   const [physics, announcements, railway, traffic, trainModel, schedule, records, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
     vite.ssrLoadModule('/src/audio/announcements.ts'),

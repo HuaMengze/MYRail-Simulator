@@ -5,7 +5,8 @@
 使用现有 `defineRoute` 导入 OSM 两条有向关系 [11313578](https://www.openstreetmap.org/relation/11313578) 和 [11313577](https://www.openstreetmap.org/relation/11313577)。导入器验证轨道节点连续及 36 个站点的顺序；两方向分别保留站位、轨迹和 OSM 标注的隧道与高架。ERL 和 MRT 在 Putrajaya 通过换乘关系连接，在现有线路详情中绘制。换乘标示为站间连接，未按步行通道测距。
 
 - [MRT Corp 线路和走向](https://www.mymrt.com.my/projects/putrajaya-line/)用于核对站数、地下区间和线路范围。[官方车站目录与参考照片](https://www.mymrt.com.my/projects/putrajaya-line/stations/)用于逐站建模。Putrajaya Sentral 优先对照 MRT 侧的高架引入、玻璃和金属站房、带棚人行道，以及 ERL 侧的站台棚、巴士及停车设施。[MRT 外观照片](https://commons.wikimedia.org/wiki/File:PY41_Putrajaya_Sentral_MRT_Exterior_20260216_145501.jpg) · [ERL 与换乘中心航拍](https://www.klia2.info/rail/klia-transit/putrajaya-cyberjaya-station/)
-- 后续分别在 `trains`、`rendering` 和应用组装层接入 MRT 车型、地形和地景及可运行会话。轨道资料现用于地图；试用站台长度、限速和零高程属于占用字段，需要在驾驶接入前按资料补齐。全站照片核对、卫星影像参考、沿线建筑三维模型和可操作换乘待完成。
+- MRT 双向线路按 OSM 高架、地下标签使用估算纵断面，合并同类连续区段，洞口和高架过渡连续。高程为相对名义地面的模拟值，实测轨面标高及 DEM 地面尚未接入。试用站台长度和限速仍需核对。
+- 后续在 `trains`、`rendering` 和应用组装层接入 MRT 车型、地形、地景及可运行会话。全站照片核对、卫星影像参考、沿线建筑三维模型和可操作换乘待完成。
 
 ## 当前里程碑 · Beta 3
 

@@ -21,6 +21,10 @@ try {
     assert(line.length > 54_000 && line.length < 60_000)
     assert(line.structures.some(([, , kind]) => kind === 'tunnel'))
     assert(line.structures.some(([, , kind]) => kind === 'bridge'))
+    const heights = Array.from({ length: Math.ceil(line.length / 10) }, (_, i) => line.elevation(i * 10))
+    assert(Math.min(...heights) < -10 && Math.max(...heights) > 6)
+    assert(heights.every((height, i) => i === 0 || Math.abs(height - heights[i - 1]) < 0.85),
+      'The estimated MRT profile must connect structure spans without sudden height steps')
   }
   const erlTransfer = erlRoutes.airport.point(networkTransfer.erl.position)
   const mrtTransfer = southbound.point(networkTransfer.mrt.position)

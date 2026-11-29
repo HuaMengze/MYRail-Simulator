@@ -1,6 +1,7 @@
 import { defineRoute } from './model'
 import type { RailRoute, TrackPoint, TrackStructure } from './model'
 import trackData from './putrajaya-track.json'
+import { putrajayaElevation } from './putrajaya-profile'
 
 type Direction = 'southbound' | 'northbound'
 type PutrajayaRoute = RailRoute<'mrt-putrajaya', string, Direction>
@@ -26,7 +27,7 @@ function makeRoute(data: typeof trackData[number], direction: Direction): Putraj
     id: `mrt-putrajaya-${direction}`, direction, serviceId: 'mrt-putrajaya', service: 'MRT Putrajaya Line',
     stations, calls: stations.map((_, i) => i), length: distance, trace, structures,
     designSpeed: 100, speedZones: [{ from: 0, limit: 100 }],
-    elevation: () => 0, landscape: () => 'city',
+    elevation: putrajayaElevation(structures), landscape: () => 'city',
   })
 }
 

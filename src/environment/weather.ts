@@ -36,6 +36,8 @@ export interface EnvironmentFrame {
   readonly clouds: number
   readonly fog: number
   readonly wet: number
+  readonly windX: number
+  readonly windZ: number
   readonly daylight: number
   readonly twilight: number
   readonly sunX: number
@@ -59,7 +61,11 @@ export function environmentAt(settings: EnvironmentSettings, seconds: number, cl
   const daylight = smooth(-0.19, 0.28, sunY)
   const twilight = smooth(-0.23, -0.02, sunY) * (1 - smooth(0.075, 0.48, sunY))
   const climate = weatherAt(settings, seconds)
-  return { seconds, localTime, ...climate, daylight, twilight, sunX, sunY, sunZ, wipers: settings.wipers }
+  const windBearing = (Math.imul(settings.weatherSeed ?? 3842, 277803737) >>> 0) / 0x100000000 * Math.PI * 2
+    + Math.sin(seconds / 44) * .42
+  const wind = (1.4 + climate.rain * 5.4) * (.78 + Math.sin(seconds / 8.9) * .22)
+  const windX = wind * Math.cos(windBearing), windZ = wind * Math.sin(windBearing)
+  return { seconds, localTime, ...climate, windX, windZ, daylight, twilight, sunX, sunY, sunZ, wipers: settings.wipers }
 }
 
 function weatherAt(settings: EnvironmentSettings, seconds: number) {

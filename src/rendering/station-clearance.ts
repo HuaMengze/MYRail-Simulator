@@ -38,6 +38,10 @@ export function stationShoulder(route: RailRoute, position: number) {
   return (20 - nearest) / 16
 }
 
+export function airportHallHalfLength(station: Station) {
+  return station.id === 'terminal1' || station.id === 'terminal2' ? station.platformLength * .41 : 0
+}
+
 function split(polygon: Point[], plane: Plane): { inside: Point[]; outside: Point[] } {
   const inside: Point[] = [], outside: Point[] = []
   let a = polygon.at(-1)!

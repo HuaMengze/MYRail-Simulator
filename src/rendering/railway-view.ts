@@ -9,7 +9,7 @@ import { oppositeTrack, sidingOffsetAt } from '../engine/traffic'
 import type { Siding } from '../engine/traffic'
 import type { ScenerySource, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
-import { StationClearance, stationShoulder } from './station-clearance'
+import { airportHallHalfLength, StationClearance, stationShoulder } from './station-clearance'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
 import type { ListeningPosition } from '../audio/sound'
@@ -552,7 +552,8 @@ export class RailwayView {
     const stationLights = new T.MeshBasicMaterial({ color: '#f2d9a2' })
     const line = material('#e4af46')
     const canopy = material(terminal ? '#354955' : id === 'bandar' ? '#5a7884' : id === 'putrajaya' ? '#808f8d' : '#567069')
-    const atAirport = id === 'terminal1' || id === 'terminal2'
+    const hallRadius = airportHallHalfLength(station)
+    const atAirport = hallRadius > 0
     const hallRoof = atAirport ? material('#9fa6a6') : null
     const pillar = material('#c0c0a8')
     for (let offset = -length / 2; offset < length / 2; offset += 5) {
@@ -564,7 +565,7 @@ export class RailwayView {
         { geometry: segment(this.track(from, -5.2, 4.4), this.track(to, -5.2, 4.4), 6.6, 0.29), mat: canopy },
       ]
       const insideTunnel = this.inTunnel(from)
-      if (hallRoof && !insideTunnel && Math.abs(offset) < length * 0.41) {
+      if (hallRoof && !insideTunnel && Math.abs(offset) < hallRadius) {
         parts.push({ geometry: segment(this.track(from, 1.1, 8.04), this.track(to, 1.1, 8.04), 18.9, 0.75), mat: hallRoof })
         parts.push({ geometry: segment(this.track(from, 8.1, 3.22), this.track(to, 8.1, 3.22), 0.31, 7.48), mat: hallRoof })
         parts.push({ geometry: segment(this.track(from, 2.8, 7.57), this.track(to, 2.8, 7.57), 0.28, 0.095), mat: stationLights })
@@ -727,6 +728,8 @@ export class RailwayView {
 
   get inspectionName() { return this.lastInspection }
   get inCab() { return this.mode === 'cab' }
+  get glassAnimationActive() { return this.inCab && this.atmosphere.glassAnimationActive }
+  resetWeatherEffects() { this.atmosphere.resetRainMotion() }
   get insideTrain() { return this.inCab || this.mode === 'passenger' }
   get listeningPosition(): ListeningPosition { return this.inCab ? 'cab' : this.insideTrain ? 'passenger' : 'outside' }
 
@@ -734,12 +737,22 @@ export class RailwayView {
     return this.structures.some(([a, b, kind]) => kind === 'tunnel' && position >= a - margin && position < b + margin)
   }
 
-  weatherExposed(position: number) {
-    if (this.photo && this.photo.position.y > this.frame(position).y + 9) return true
+  private listenerPosition(position: number) {
     const { carLength, carPitch } = this.playerTrain.layout
     const offset = this.mode === 'chase' ? 26 : this.mode === 'passenger' && this.coach !== null ? carLength / 2 + this.coach * carPitch : 0
-    const viewPosition = position - offset
-    return this.mode === 'overview' || !this.inTunnel(viewPosition)
+    return position - offset
+  }
+
+  weatherExposed(position: number) {
+    if (this.photo && this.photo.position.y > this.frame(position).y + 9) return true
+    return this.mode === 'overview' || !this.inTunnel(this.listenerPosition(position))
+  }
+
+  rainExposed(position: number) {
+    if (!this.weatherExposed(position)) return false
+    if (this.photo || this.mode === 'overview') return true
+    const listener = this.listenerPosition(position)
+    return !this.route.stations.some(station => Math.abs(station.position - listener) < airportHallHalfLength(station))
   }
 
   private drawOverview(position: number) {
@@ -847,11 +860,13 @@ export class RailwayView {
     const covered = !this.weatherExposed(position)
     const dome = this.atmosphere.sky
     dome.position.copy(this.rig.position)
-    this.wiper.rotation.z = this.atmosphere.update(environment, speed, covered, !this.photo && this.mode === 'cab')
+    const heading = this.frame(position)
+    const cameraSpeed = this.photo || (this.mode === 'overview' && this.lastInspection) ? 0 : speed
+    this.wiper.rotation.z = this.atmosphere.update(environment, cameraSpeed, covered, !this.photo && this.mode === 'cab',
+      { x: heading.nz, z: -heading.nx }, !this.rainExposed(position))
     if (this.cab.visible) this.desk.update(state)
     const beam = this.atmosphere.headlight
     beam.position.copy(this.track(position + .68, 0, 1.17))
-    const heading = this.frame(position)
     beam.target.position.set(beam.position.x + heading.nz * 55, beam.position.y - .8, beam.position.z - heading.nx * 55)
     this.renderer.render(this.scene, this.camera)
   }

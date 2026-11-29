@@ -1,5 +1,8 @@
 import * as T from 'three'
 import type { EnvironmentFrame } from '../environment/weather'
+import { RainMotion } from './rain-motion'
+
+export { dryWiperAngle } from './rain-motion'
 
 const nightSky = new T.Color('#10182f')
 const daySky = new T.Color('#478bb8')
@@ -75,19 +78,21 @@ function rainVolume() {
   geometry.setAttribute('drop', new T.BufferAttribute(data, 4))
   const material = new T.ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false,
-    uniforms: { clock: { value: 0 }, rain: { value: 0 }, day: { value: 1 }, speed: { value: 0 } },
+    uniforms: { clock: { value: 0 }, rain: { value: 0 }, day: { value: 1 },
+      drift: { value: new T.Vector2() }, relativeWind: { value: new T.Vector2() } },
     vertexShader: `
       attribute vec4 drop;
-      uniform float clock, rain, speed;
+      uniform float clock, rain;
+      uniform vec2 drift, relativeWind;
       varying float alpha;
       void main() {
         vec3 p;
-        p.x = (fract(drop.x + clock*.027)-.5)*17.;
+        p.x = (fract(drop.x + drift.x)-.5)*17.;
         p.y = (fract(drop.y - clock*(.77 + drop.x*.48))-.5)*13.;
-        p.z = -fract(drop.z - clock*(.07 + speed*.012))*28. - 2.34;
+        p.z = -fract(drop.z - drift.y)*28. - 2.34;
         float tail = drop.w * (.16 + .19*drop.y);
-        p += vec3(-tail*.3, tail, -tail*min(speed*.055, 1.8));
-        alpha = rain * step(drop.x, rain*.8+.16) * (1.-smoothstep(14.,30.,-p.z)) * (.26 + drop.y*.43);
+        p += vec3(-tail*relativeWind.x, tail, -tail*relativeWind.y);
+        alpha = rain * smoothstep(0., .10, rain*.8+.16-drop.x) * (1.-smoothstep(14.,30.,-p.z)) * (.26 + drop.y*.43);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
       }`,
     fragmentShader: `
@@ -139,8 +144,6 @@ function cabDrops() {
   return glass
 }
 
-export const dryWiperAngle = -1.35
-
 export class Atmosphere {
   readonly sky = skyDome()
   private fog = new T.FogExp2('#adbfbd', .00105)
@@ -151,9 +154,12 @@ export class Atmosphere {
   private cabLight = new T.PointLight('#98c1c7', 0, 3.3, 1.8)
   readonly headlight = new T.SpotLight('#fff4d7', 0, 110, .37, .64, 1.6)
   private scratchColor = new T.Color()
+  private rainMotion = new RainMotion()
+  private localWind = new T.Vector3()
+  private inverseView = new T.Quaternion()
   private fogScale = 1
 
-  constructor(scene: T.Scene, rig: T.Group, cab: T.Group) {
+  constructor(scene: T.Scene, private rig: T.Group, cab: T.Group) {
     scene.fog = this.fog
     scene.add(this.sky, this.fill, this.sun, this.headlight, this.headlight.target)
     rig.add(this.rain)
@@ -168,7 +174,12 @@ export class Atmosphere {
     this.rain.geometry.setDrawRange(0, Math.round(capacity * rainDensity) * 2)
   }
 
-  update(environment: EnvironmentFrame, speed: number, covered: boolean, inCab: boolean) {
+  get glassAnimationActive() { return this.rainMotion.active }
+
+  resetRainMotion() { this.rainMotion.reset() }
+
+  update(environment: EnvironmentFrame, speed: number, covered: boolean, inCab: boolean,
+    direction?: { x: number; z: number }, rainSheltered = covered) {
     const { daylight, twilight, clouds, rain, fog, seconds, wipers } = environment
     const geographicSun = this.sun.position.set(environment.sunX, environment.sunY, environment.sunZ)
     this.sky.material.uniforms.sunVector.value.copy(geographicSun)
@@ -189,24 +200,30 @@ export class Atmosphere {
     this.headlight.intensity = covered ? 365 : 100 + 390*(1-daylight) + 170*fog
     this.cabLight.intensity = inCab ? .45 + (covered ? 1.1 : (1-daylight)*1.2) : 0
 
-    const outsideRain = covered ? 0 : rain
+    const outsideRain = rainSheltered ? 0 : rain
+    const wind = this.localWind.set(
+      environment.windX - (direction?.x ?? 0) * speed,
+      0,
+      environment.windZ - (direction?.z ?? 0) * speed,
+    ).applyQuaternion(this.inverseView.copy(this.rig.quaternion).invert())
+    if (!direction) wind.z += speed
+    const motion = this.rainMotion.update(seconds, outsideRain, wind.x, wind.z, wipers)
     const rainUniforms = this.rain.material.uniforms
     this.rain.visible = outsideRain > .025
     rainUniforms.clock.value = seconds
     rainUniforms.rain.value = outsideRain
     rainUniforms.day.value = daylight
-    rainUniforms.speed.value = speed
+    rainUniforms.drift.value.set(motion.lateral, motion.forward)
+    rainUniforms.relativeWind.value.set(T.MathUtils.clamp(wind.x / 7.5, -3, 3), T.MathUtils.clamp(wind.z / 7.5, -3, 3))
 
-    const wiping = inCab && (wipers === 'on' || (wipers === 'auto' && outsideRain > .12))
-    const angle = wiping ? dryWiperAngle + (1.08 - dryWiperAngle) * (.5 - .5*Math.cos(seconds * 4.1)) : dryWiperAngle
-    this.glass.visible = inCab && outsideRain > .025
+    this.glass.visible = inCab && motion.water > .025
     const glass = this.glass.material.uniforms
     glass.clock.value = seconds
-    glass.rain.value = outsideRain
-    glass.blade.value = angle
-    glass.wiping.value = Number(wiping)
+    glass.rain.value = motion.water
+    glass.blade.value = motion.blade
+    glass.wiping.value = Number(motion.wiping)
     glass.day.value = daylight
-    return angle
+    return motion.blade
   }
 }
 

@@ -336,7 +336,7 @@ export function App() {
         const view = viewRef.current
         const exposed = view?.weatherExposed(cached.position) ?? true
         const nextCovered = !exposed
-        sound?.setRain(view && exposed ? frameWeather.rain : 0, view?.insideTrain ?? true)
+        sound?.setRain(view?.rainExposed(cached.position) ? frameWeather.rain : 0, view?.insideTrain ?? true)
         observeLesson(cached)
         const brakeDemand = cached.emergency || cached.protection === 'intervening' ? brakeNotches : cached.brake
         const nextListening = view?.listeningPosition ?? 'cab'
@@ -370,7 +370,8 @@ export function App() {
       }
       const movingTraffic = cached.traffic?.trains.some(train => train.speed > 0 && Math.abs(train.front - cached.position) < 1530)
       const view = viewRef.current
-      const fastWeather = (view?.weatherExposed(cached.position) && frameWeather.rain > .025) || (view?.inCab && frameWeather.wipers === 'on')
+      const fastWeather = (view?.rainExposed(cached.position) && frameWeather.rain > .025)
+        || view?.glassAnimationActive || (view?.inCab && frameWeather.wipers === 'on')
       const environmentPaint = Math.floor(simRef.current.simulatedSeconds * (fastWeather ? 60 : 5))
       if (needsFrame || cached.speed > 0 || position !== cached.position || movingTraffic || now < animateDoorsUntil ||
         environmentPaint !== lastEnvironmentPaint || worldSecond !== lastWorldPaint) {
@@ -533,6 +534,7 @@ export function App() {
     setState(snapshot)
     announceWeather(environmentFor(now))
     if (nextRoute === route && viewRef.current) {
+      viewRef.current.resetWeatherEffects()
       if (changedRide) setCameraMode(viewRef.current.setView(ride ? 'passenger' : 'cab'))
       setSeat(viewRef.current.currentSeat)
       setCoach(viewRef.current.currentCoach)

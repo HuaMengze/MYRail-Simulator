@@ -6,6 +6,8 @@
 
 地形高程来源为 Mapzen Terrain Tiles。发布包中的网格是经过重采样的区域高程。 [地图高程来源及其上游数据](https://registry.opendata.aws/terrain-tiles/)
 
+MRT Putrajaya 的 `geography/putrajaya-terrain.json` 使用同一数据集的 Skadi 瓦片 N02E101 和 N03E101。项目将两块高程数据重采样为 90 米网格。 [Terrain Tiles 资料及许可](https://registry.opendata.aws/terrain-tiles/) · [Tilezen 高程数据署名](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
+
 报站文案是游戏演绎，语音由 eSpeak NG 离线合成。发布包包含生成后的 WAV 文件。 [eSpeak NG 项目](https://github.com/espeak-ng/espeak-ng) · [ERL 运营方线路资料](https://www.kliaekspres.com/products-fares/klia-transit/)
 
 本目录的 `React.txt`、`React-DOM.txt`、`Three.js.txt` 和 `Lucide.txt` 来自相应发布依赖，保留其许可及版权说明。

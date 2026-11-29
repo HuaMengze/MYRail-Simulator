@@ -4,9 +4,9 @@ import { Group, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak, tunnel, overview
+let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet
 try {
-  [railway, geography, mesh, surface, clearance, salak, tunnel, overview] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
@@ -15,6 +15,10 @@ try {
     vite.ssrLoadModule('/src/rendering/salak-platform.ts'),
     vite.ssrLoadModule('/src/rendering/tunnel-shell.ts'),
     vite.ssrLoadModule('/src/rendering/overview-camera.ts'),
+    vite.ssrLoadModule('/src/routes/putrajaya.ts'),
+    vite.ssrLoadModule('/src/rendering/putrajaya-scenery.ts'),
+    vite.ssrLoadModule('/src/trains/putrajaya-fleet.ts'),
+    vite.ssrLoadModule('/src/trains/erl-fleet.ts'),
   ])
 } finally {
   await vite.close()
@@ -26,6 +30,27 @@ const { roadOffsets, roadApproachLift } = surface
 const { StationClearance, stationShoulder } = clearance
 const { renderedStructures, makeTunnelShell } = tunnel
 const { overviewPlatformAt, platformLens } = overview
+{
+  assert.equal(mrtFleet.createPutrajayaFleet().player.root.getObjectsByProperty('name', 'pantograph arm').length, 0)
+  assert.equal(erlFleet.createErlFleet('transit').player.root.getObjectsByProperty('name', 'pantograph arm').length, 2)
+  const terrain = JSON.parse(readFileSync(new URL('../public/geography/putrajaya-terrain.json', import.meta.url)))
+  assert.equal(Buffer.from(terrain.heights, 'base64').length, 2 * terrain.width * terrain.height)
+  const scenery = mrtScenery.createPutrajayaScenery(terrain)
+  for (const route of Object.values(mrt.putrajayaRoutes)) {
+    const stationHeights = route.stations.map(({ position }) => {
+      const { x, z } = route.point(position)
+      assert(x > terrain.x0 + 1000 && x < terrain.x0 + terrain.step * (terrain.width - 1) - 1000)
+      assert(z > terrain.z0 + 1000 && z < terrain.z0 + terrain.step * (terrain.height - 1) - 1000)
+      return scenery.groundElevation(x, z)
+    })
+    assert(Math.max(...stationHeights) - Math.min(...stationHeights) > 25, 'MRT ground relief must reach every station')
+    for (let s = 80; s <= route.length; s += 80) {
+      const previous = scenery.railDatum(route, s - 80)
+      const current = scenery.railDatum(route, s)
+      assert(Math.abs(previous - current) <= 2.41, 'MRT rail datum must filter steep terrain changes')
+    }
+  }
+}
 assert(platformLens(180, 45) < platformLens(90, 45), 'The fixed camera zoom compensates for distance')
 assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view')
 

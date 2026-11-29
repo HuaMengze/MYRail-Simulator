@@ -271,7 +271,7 @@ export function App() {
           isErlRoute(route) ? import('../trains/erl-fleet').then(({ createErlFleet }) => createErlFleet(route.serviceId))
             : import('../trains/putrajaya-fleet').then(({ createPutrajayaFleet }) => createPutrajayaFleet()),
           (isErlRoute(route) ? import('../rendering/corridor').then(({ loadCorridor }) => loadCorridor())
-            : import('../rendering/putrajaya-scenery').then(({ putrajayaScenery }) => putrajayaScenery))
+            : import('../rendering/putrajaya-scenery').then(({ loadPutrajayaScenery }) => loadPutrajayaScenery()))
             .then(corridor => ({ corridor }), error => ({ error } as const)),
         ])
         if (cancelled) return

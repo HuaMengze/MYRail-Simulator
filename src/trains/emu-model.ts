@@ -139,8 +139,9 @@ export class EmuModel implements TrainModel {
         for (const side of [-1, 1]) add(car, front ? frontLight : rearLight, side * 0.72, 1.32, edge * 11.08, 0.31, 0.16, 0.04)
       }
       if (!rear) this.connections.push(add(this.root, trim, 0, 0, 0, 1.74, 1.6 * car.scale.y, 1))
-      if (index === 1 || index === 2) {
+      if (erl && (index === 1 || index === 2)) {
         const arm = add(car, roof, 0, 3.85, 1.55, 0.11, 1.87, 0.11)
+        arm.name = 'pantograph arm'
         arm.rotation.x = index === 1 ? 0.59 : -0.59
         add(car, trim, 0, 4.63, 1.55 + (index === 1 ? 0.57 : -0.57), 0.97, 0.11, 0.17)
       }

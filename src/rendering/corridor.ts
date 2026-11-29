@@ -9,7 +9,7 @@ export type Building = [s: number, id: number, style: BuildingStyle, label: stri
 export type Path = [s: number, style: PathStyle, layer: number, width: number, lanes: number, points: number[]]
 export type Area = [s: number, style: AreaStyle, x: number, z: number, ring: number[]]
 interface MapGeometry { buildings: Building[]; paths: Path[]; areas: Area[] }
-interface TerrainAsset { x0: number; z0: number; width: number; height: number; step: number; heights: string }
+export interface TerrainAsset { x0: number; z0: number; width: number; height: number; step: number; heights: string }
 export interface Region extends MapGeometry {
   masks: FootprintMask[]
   nearbyPaths: Path[]

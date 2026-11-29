@@ -171,10 +171,30 @@ export class StationClearance {
   }
 
   contains(point: Point, margin = 0) {
+    return this.inVolume(this.buildingIndex, point, margin)
+  }
+
+  containsSurface(point: Point, margin = 0) {
+    return this.inVolume(this.surfaceIndex, point, margin)
+  }
+
+  intersectsScenery(x: number, z: number, bottom: number, top: number, radius: number) {
+    const footprint = { minX: x - radius, maxX: x + radius, minZ: z - radius, maxZ: z + radius }
+    const center: Point = [x, bottom, z]
+    for (const key of cells(footprint)) {
+      for (const section of this.buildingIndex.get(key) ?? []) {
+        if (top < section.bottom || bottom > section.top || !overlap(footprint, section)) continue
+        if (section.planes.slice(0, 4).every(plane => plane(center) >= -radius)) return true
+      }
+    }
+    return false
+  }
+
+  private inVolume(index: Map<string, Section[]>, point: Point, margin: number) {
     const [x, y, z] = point
     const padding = Math.max(0, margin)
     const extent = { minX: x - padding, maxX: x + padding, minZ: z - padding, maxZ: z + padding }
-    return [...cells(extent)].some(key => this.buildingIndex.get(key)?.some(section => x >= section.minX - margin && x <= section.maxX + margin
+    return [...cells(extent)].some(key => index.get(key)?.some(section => x >= section.minX - margin && x <= section.maxX + margin
       && y >= section.bottom - margin && y <= section.top + margin
       && z >= section.minZ - margin && z <= section.maxZ + margin
       && section.planes.every(plane => plane(point) >= -margin)))
@@ -183,7 +203,8 @@ export class StationClearance {
   forFootprint(ring: number[]) { return this.forGeometry(ring, this.buildingIndex) }
 
   forMappedSurface(points: number[], width = 0, stride = 2) {
-    return this.forGeometry(points, this.surfaceIndex, width / 2 + 1, stride)
+    // Road ribbons can flare to 1.5 times their half-width at a mitred bend.
+    return this.forGeometry(points, this.surfaceIndex, width * .75 + 1, stride)
   }
 
   private forGeometry(ring: number[], volumes: Map<string, Section[]>, padding = 0, stride = 2) {

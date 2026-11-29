@@ -10,6 +10,7 @@ import type { Siding } from '../engine/traffic'
 import type { ScenerySource, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
 import { StationClearance, stationShoulder } from './station-clearance'
+import { corridorFrame, groundOffset, mappedHeight } from './corridor-ground'
 import { airportHallHalfLength, trackRainExposure } from '../routes/rail-cover'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagTrackWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
@@ -22,7 +23,7 @@ import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
 import { passengerDisplayFor } from '../gameplay/passenger-display'
 import { makeSalakPlatforms } from './salak-platform'
-import { interchangeRailLift, interchangeTrack, putrajayaInterchangeRegion, PutrajayaInterchangeView } from './putrajaya-interchange'
+import { interchangeTrack, putrajayaInterchangeRegion, PutrajayaInterchangeView } from './putrajaya-interchange'
 import type { InterchangeRenderData } from './putrajaya-interchange'
 import { makeTunnelShell, renderedStructures } from './tunnel-shell'
 import { overviewPlatformAt, platformLens } from './overview-camera'
@@ -169,14 +170,7 @@ export class RailwayView {
   private frame(s: number) {
     const known = this.sampleCache?.get(s)
     if (known) return known
-    const { x, z } = this.route.point(s)
-    const before = this.route.point(s - 4)
-    const after = this.route.point(s + 4)
-    const dx = after.x - before.x
-    const dz = after.z - before.z
-    const span = Math.hypot(dx, dz) || 1
-    const point = { x, y: this.route.elevation(s) + this.corridor.railDatum(this.route, s) + interchangeRailLift(this.route, s),
-      z, nx: -dz / span, nz: dx / span }
+    const point = corridorFrame(this.route, this.corridor, s)
     this.sampleCache?.set(s, point)
     return point
   }
@@ -188,35 +182,7 @@ export class RailwayView {
 
   private groundOffset(s: number, x: number, worldX?: number, worldZ?: number) {
     const center = this.frame(s)
-    const outside = Math.min(1, Math.max(0, (Math.abs(x) - 7) / 48))
-    const ground = this.corridor.groundElevation(worldX ?? center.x + center.nx * x, worldZ ?? center.z + center.nz * x)
-    const world = Math.max(-38, Math.min(60, ground - center.y))
-    const roughness = 0.36 * Math.sin(s * 0.038 + x * 0.041) + 0.21 * Math.cos(x * 0.093 - s * 0.028)
-    const span = this.structures.find(([start, end, kind]) => kind === 'bridge' && s >= start && s <= end)
-    const lower = span ? Math.min(6.5, Math.min(s - span[0], span[1] - s) * 0.25) : 0
-    const grade = -0.60 + outside * (world + roughness) - lower * (1 - outside)
-    const tunnel = this.route.fullSceneryClearance
-      ? this.structures.find(([start, end, kind]) => kind === 'tunnel' && s >= start - 30 && s <= end + 30) : undefined
-    if (tunnel) {
-      const [start, end] = tunnel
-      const bank = T.MathUtils.smoothstep(Math.abs(x), 13, 54)
-      const blend = T.MathUtils.smoothstep(Math.max(start - s, s - end, 0), 0, 30)
-      return T.MathUtils.lerp(-.65 + bank * (world + roughness), grade, blend)
-    }
-    const across = Math.max(0, Math.min(1, (14 - Math.abs(x)) / 4.5))
-    return grade > -.55 && across ? T.MathUtils.lerp(grade, -.55, across * stationShoulder(this.route, s)) : grade
-  }
-
-  private terrainAt(reference: number, x: number, z: number) {
-    const estimate = this.corridor.position(this.route, reference)
-    const anchor = this.frame(estimate)
-    const along = (x - anchor.x) * anchor.nz - (z - anchor.z) * anchor.nx
-    const s = estimate + T.MathUtils.clamp(along, -95, 95)
-    const center = this.frame(s)
-    const lateral = (x - center.x) * center.nx + (z - center.z) * center.nz
-    const gap = Math.hypot(x - center.x, z - center.z)
-    const covered = this.inTunnel(s)
-    return { ground: center.y + this.groundOffset(s, lateral, x, z), rail: center.y, gap, covered }
+    return groundOffset(this.route, this.corridor, this.structures, center, s, x, worldX, worldZ)
   }
 
   private updateChunks(position: number) {
@@ -244,7 +210,7 @@ export class RailwayView {
       this.makeTerrain(group, start, end, region)
       this.makeRailway(group, start, end)
       this.makeScenery(group, start, end, region)
-      makeMappedScenery(group, region, (s, x, z) => this.terrainAt(s, x, z),
+      makeMappedScenery(group, region, (s, x, z) => mappedHeight(this.route, this.corridor, this.structures, position => this.frame(position), s, x, z),
         (name, x, y, z, facing, width) => {
           const label = new T.Group()
           label.position.set(x, y, z)
@@ -456,6 +422,10 @@ export class RailwayView {
     const random = randomGenerator(52 + start)
     const trunks: Placement[] = [], crowns: Placement[] = [], palms: Placement[] = [], brush: Placement[] = []
     const shades = ['#38572b', '#4c6830', '#657a34', '#788a3b', '#496e46', '#274f36'].map(color => new T.Color(color))
+    const checkClearance = this.route.fullSceneryClearance || Boolean(this.interchange
+      && start < this.interchange.playerStop + 350 && end > this.interchange.playerStop - 350)
+    const clear = (x: number, y: number, z: number, height: number, radius: number) =>
+      !checkClearance || !this.stationClearance.intersectsScenery(x, z, y, y + height, radius)
     for (let s = start; s < end; s += 4.1) {
       const land = this.route.landscape(s)
       if (this.inTunnel(s, 5)) continue
@@ -468,25 +438,33 @@ export class RailwayView {
         const { x, y, z } = this.track(along, side * depth, this.groundOffset(along, side * depth))
         if (this.corridor.occupied(region, x, z)) continue
         const height = 3.6 + random() * 9.7
-        trunks.push(placement(x, y + height * 0.47, z, 0.77 + height * 0.049, height, 0.77 + height * 0.049))
         const shade = shades[Math.floor(random() * shades.length)]
-        if (random() < 0.56) {
+        const palm = random() < 0.56
+        const crownRadius = palm ? 4.4 : 2.28 * (2.25 + height * .19)
+        const fits = clear(x, y, z, height * 1.3 + 2.7, crownRadius)
+        if (fits) trunks.push(placement(x, y + height * 0.47, z, 0.77 + height * 0.049, height, 0.77 + height * 0.049))
+        if (palm) {
           const rotation = random() * 6.28
           for (let frond = 0; frond < 9; frond++) {
             const scale = 0.7 + random() * 0.81
-            palms.push({ ...placement(x, y + height * 0.97, z, scale, scale, scale, rotation + frond * 0.698), color: shade })
+            if (fits) palms.push({ ...placement(x, y + height * 0.97, z, scale, scale, scale, rotation + frond * 0.698), color: shade })
           }
         } else {
           for (let crown = 0; crown < 4; crown++) {
             const size = 1.25 + height * 0.19 + random()
-            crowns.push({ ...placement(x + (random() - 0.5) * size * 1.8, y + height + (random() - 0.5) * size, z + (random() - 0.5) * size * 1.8, size, size * 0.68, size, random() * 6), color: shade })
+            const crownX = x + (random() - .5) * size * 1.8, crownY = y + height + (random() - .5) * size
+            const crownZ = z + (random() - .5) * size * 1.8, yaw = random() * 6
+            if (fits) crowns.push({ ...placement(crownX, crownY, crownZ, size, size * .68, size, yaw), color: shade })
           }
         }
         const verge = side * (8 + random() * 12)
         if (this.besideSiding(along, verge) || (Math.abs(verge) < 11 && stationShoulder(this.route, along))) continue
         const shrub = this.track(along, verge, this.groundOffset(along, verge) + 0.31)
         if (this.corridor.occupied(region, shrub.x, shrub.z)) continue
-        brush.push({ ...placement(shrub.x, shrub.y, shrub.z, 1.1 + random() * 1.25, 0.48 + random() * 0.77, 1.2, random() * 6), color: shade })
+        const width = 1.1 + random() * 1.25, heightScale = .48 + random() * .77, yaw = random() * 6
+        if (clear(shrub.x, shrub.y - heightScale, shrub.z, heightScale * 2, Math.max(width, 1.2))) {
+          brush.push({ ...placement(shrub.x, shrub.y, shrub.z, width, heightScale, 1.2, yaw), color: shade })
+        }
       }
     }
     batch(group, trunk, material('#7f7254'), trunks)

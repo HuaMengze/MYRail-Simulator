@@ -4,9 +4,9 @@ import { Group, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet
+let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground
 try {
-  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
@@ -19,6 +19,7 @@ try {
     vite.ssrLoadModule('/src/rendering/putrajaya-scenery.ts'),
     vite.ssrLoadModule('/src/trains/putrajaya-fleet.ts'),
     vite.ssrLoadModule('/src/trains/erl-fleet.ts'),
+    vite.ssrLoadModule('/src/rendering/corridor-ground.ts'),
   ])
 } finally {
   await vite.close()
@@ -56,6 +57,7 @@ const { overviewPlatformAt, platformLens } = overview
   const scenery = mrtScenery.createPutrajayaScenery(terrain, geometry)
   const referenceRoute = mrt.putrajayaRoutes.southbound
   const reference = referenceRoute.stations.at(-1).position
+  let mappedTriangles = 0
   for (const route of Object.values(mrt.putrajayaRoutes)) {
     const terminal = route.stations.find(station => station.name === 'Putrajaya Sentral')
     assert.equal(scenery.position(route, reference), terminal.position)
@@ -107,7 +109,46 @@ const { overviewPlatformAt, platformLens } = overview
       const current = scenery.railDatum(route, s)
       assert(Math.abs(previous - current) <= 2.41, 'MRT rail datum must filter steep terrain changes')
     }
+    const frame = s => ground.corridorFrame(route, scenery, s)
+    for (let start = -546; start < route.length + 546; start += 546) {
+      const group = new Group()
+      makeMappedScenery(group, scenery.region(route, start, start + 546),
+        (ref, x, z) => ground.mappedHeight(route, scenery, structures, frame, ref, x, z),
+        () => {}, ref => route.point(scenery.position(route, ref)), envelope)
+      for (const mesh of group.children) {
+        const contains = mesh.name === 'Mapped buildings' ? envelope.contains.bind(envelope) : envelope.containsSurface.bind(envelope)
+        const coordinates = mesh.geometry.getAttribute('position').array
+        for (let i = 0; i < coordinates.length; i += 9) {
+          const a = [coordinates[i], coordinates[i + 1], coordinates[i + 2]]
+          const b = [coordinates[i + 3], coordinates[i + 4], coordinates[i + 5]]
+          const c = [coordinates[i + 6], coordinates[i + 7], coordinates[i + 8]]
+          const center = a.map((value, axis) => (value + b[axis] + c[axis]) / 3)
+          for (const point of [a, b, c, center]) {
+            assert(point.every(Number.isFinite))
+            assert(!contains(point, -.04), `${route.direction} at km ${start / 1000}: ${mesh.name || 'mapped surface'} at ${point}`)
+          }
+          mappedTriangles++
+        }
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      }
+    }
   }
+  assert(mappedTriangles > 10_000)
+  console.log('MRT mapped geometry clearance verified in both directions:', { mappedTriangles })
+}
+{
+  const route = mrt.putrajayaRoutes.southbound
+  const envelope = new StationClearance(route, s => new Vector3(0, 0, s), [], {
+    track: s => new Vector3(45, 6, s), stop: 600,
+  })
+  assert(envelope.intersectsScenery(5, 600, -2, 12, 3), 'The tree trunk can be outside the right-of-way while the crown intrudes')
+  assert(!envelope.intersectsScenery(12, 600, -2, 12, 3), 'Preserve neighboring trees clear of both tracks')
+  assert(!envelope.intersectsScenery(45, 600, -5, 4, 2), 'Preserve a low tree under the interchange approach')
+  assert(envelope.intersectsScenery(45, 600, -2, 9, 2), 'Keep the adjacent elevated track clear of tall vegetation')
+  const clip = envelope.forMappedSurface([10, 592, 10, 608], 10)
+  const roadCorner = [[2, 4, 599], [2.2, 4, 601], [2.2, 4, 603]]
+  assert.deepEqual(clip(roadCorner), [], 'A mitred road corner can reach the railway even if its straight sides cannot')
 }
 assert(platformLens(180, 45) < platformLens(90, 45), 'The fixed camera zoom compensates for distance')
 assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view')

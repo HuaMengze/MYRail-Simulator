@@ -15,6 +15,19 @@ try {
   const { passengerTransfers } = await vite.ssrLoadModule('/src/gameplay/passenger-transfer.ts')
   const { routes: erlRoutes } = await vite.ssrLoadModule('/src/routes/erl.ts')
   const { southbound, northbound } = putrajayaRoutes
+  const { announcement: stationAnnouncement, announcementAudioPath } = await vite.ssrLoadModule('/src/audio/announcements.ts')
+  for (const [index, station] of southbound.stations.entries()) {
+    const kinds = ['next', 'approach', 'arrival']
+    if (index === 0 || index === southbound.stations.length - 1) kinds.push('welcome', 'terminal')
+    for (const kind of kinds) {
+      const cue = stationAnnouncement(kind, station.id, southbound.serviceId, station.name)
+      assert(cue.ms.includes(station.name) && cue.en.includes(station.name))
+      const path = announcementAudioPath(cue.id)
+      assert(path.endsWith('.mp3'))
+      assert(statSync(new URL('../public/' + path, import.meta.url)).size > 10_000)
+    }
+  }
+  assert.equal(announcementAudioPath('next-putrajaya'), 'pa/next-putrajaya.wav')
   const arrival = { doors: true, phase: 'complete', stationIndex: southbound.stations.length - 1 }
   const fromMrt = passengerTransfers(southbound, arrival)
   assert.deepEqual(fromMrt.map(({ route, startIndex }) => [route.direction, route.stations[startIndex].id]), [

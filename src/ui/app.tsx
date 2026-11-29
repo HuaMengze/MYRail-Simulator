@@ -437,7 +437,7 @@ export function App() {
     setLastAnnouncement(cue)
     lastCue.current = cue
     subtitleTimer.current = window.setTimeout(() => setCurrentAnnouncement(null), cue.duration)
-    if (isErlRoute(route)) void audioRef.current?.announce(cue.id)
+    void audioRef.current?.announce(cue.id)
   }
   function environmentFor(now = performance.now()) {
     return environmentAt(environmentRef.current, simRef.current.simulatedSeconds, worldClock.read(now))

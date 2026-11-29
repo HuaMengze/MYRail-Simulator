@@ -1,5 +1,6 @@
 import { fetchLocalAsset } from '../local-assets'
 import { brakeNotches, powerNotches } from '../physics/controls'
+import { announcementAudioPath } from './announcements'
 
 export type ListeningPosition = 'cab' | 'passenger' | 'outside'
 
@@ -253,7 +254,7 @@ export class TrainAudio {
     const context = this.context
     const mix = this.paMix
     try {
-      const response = await fetchLocalAsset('pa/' + id + '.wav', { signal: request.signal })
+      const response = await fetchLocalAsset(announcementAudioPath(id), { signal: request.signal })
       if (!response.ok) throw new Error('Announcement unavailable')
       const clip = await context.decodeAudioData(await response.arrayBuffer())
       if (request.signal.aborted || !this.enabled) return

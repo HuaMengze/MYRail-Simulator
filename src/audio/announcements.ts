@@ -11,6 +11,10 @@ export interface Announcement {
 
 const cueKinds: readonly AnnouncementKind[] = ['welcome', 'next', 'approach', 'arrival', 'terminal']
 
+export function announcementAudioPath(id: string) {
+  return 'pa/' + id + (/-mrt-py-\d+$/.test(id) ? '.mp3' : '.wav')
+}
+
 const names: Record<StationId, [string, string]> = {
   sentral: ['KL Sentral', 'KL Sentral'],
   bandar: ['Bandar Tasik Selatan', 'Bandar Tasik Selatan'],
@@ -37,7 +41,7 @@ export function announcement(kind: AnnouncementKind, station: string, service: C
   switch (kind) {
     case 'welcome':
       phrases = [
-        'Selamat datang ke ' + serviceName + '. Tren ini menuju ke ' + ms + '.',
+        'Selamat datang ke ' + (mrt ? 'MRT Laluan Putrajaya' : serviceName) + '. Tren ini menuju ke ' + ms + '.',
         'Welcome aboard ' + serviceName + '. This train is bound for ' + en + '.',
       ]
       break
@@ -60,7 +64,7 @@ export function announcement(kind: AnnouncementKind, station: string, service: C
       break
     case 'terminal':
       phrases = [
-        ms + ', stesen terakhir. Sila bawa semua barang anda. Terima kasih kerana menaiki ' + serviceName + '.',
+        ms + ', stesen terakhir. Sila bawa semua barang anda. Terima kasih kerana menaiki ' + (mrt ? 'MRT Laluan Putrajaya' : serviceName) + '.',
         en + ', the final stop. Please take all your belongings. Thank you for travelling with ' + serviceName + '.',
       ]
   }
@@ -147,7 +151,9 @@ export class AnnouncementCues {
       this.nextPlayed = true
       return announcement('next', station.id, this.service, station.name)
     }
-    if (!this.approachPlayed && this.nextPlayed && state.remaining <= 900 && state.remaining >= 0) {
+    const legDistance = station.position - this.departurePosition
+    const approachDistance = this.service === 'mrt-putrajaya' ? Math.min(450, legDistance * .45) : 900
+    if (!this.approachPlayed && this.nextPlayed && state.remaining <= approachDistance && state.remaining >= 0) {
       this.approachPlayed = true
       return announcement('approach', station.id, this.service, station.name)
     }

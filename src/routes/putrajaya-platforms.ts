@@ -30,3 +30,17 @@ export const elevatedSideStations = new Set([
   'Kentonmen',
   'Sungai Besi',
 ])
+
+// The underground reference design distinguishes these from the stacked stops.
+// https://ph01.tci-thaijo.org/index.php/SEAGS_AGSSEA_Journal/article/download/259086/173219/984425
+export const undergroundIslandStations = new Set([
+  'Sentul Barat',
+  'Titiwangsa',
+  'Hospital Kuala Lumpur',
+  'Raja Uda',
+  'Conlay',
+  'Chan Sow Lin',
+])
+
+// MRT Corp lists Jalan Ipoh as an island platform at the half-sunken station.
+export const trenchIslandStations = new Set(['Jalan Ipoh'])

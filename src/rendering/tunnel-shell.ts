@@ -3,6 +3,7 @@ import type { RailRoute, TrackStructure } from '../routes/model'
 import { tunnelSpans } from '../routes/rail-cover'
 import { stationShoulder } from './station-clearance'
 import { laidOutStations } from '../routes/platform-layout'
+import { tunnelRightWall } from './tunnel-profile'
 
 export function renderedStructures(route: RailRoute): TrackStructure[] {
   const station = route.stations.find(stop => stop.id === 'putrajaya')
@@ -31,22 +32,25 @@ export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, 
   const positions: number[] = [], indices: number[] = []
   const color: number[] = []
   const topColor = new T.Color('#384149'), wallColor = new T.Color('#424c53')
+  const floorColor = new T.Color('#343b40')
   const divisions = Math.max(1, Math.ceil((to - from) / 4))
-  const pairCount = 3
+  const floor = route.fullSceneryClearance
+  const pairCount = floor ? 4 : 3
   const rows = divisions + 1
   for (let row = 0; row < rows; row++) {
     const position = T.MathUtils.lerp(from, to, row / divisions)
     const left = -7.19 - 1.7 * stationShoulder(route, position)
-    const right = 10.185
+    const right = tunnelRightWall(route, position)
     const profile = [
       [left, -.78], [left, 7.12],
       [left, 7.12], [right, 7.12],
       [right, 7.12], [right, -.78],
     ]
+    if (floor) profile.push([right, -.28], [left, -.28])
     for (const [i, [x, y]] of profile.entries()) {
       const point = track(position, x, y)
       positions.push(point.x, point.y, point.z)
-      const tint = i === 2 || i === 3 ? topColor : wallColor
+      const tint = i >= 6 ? floorColor : i === 2 || i === 3 ? topColor : wallColor
       color.push(tint.r, tint.g, tint.b)
     }
     if (row > 0) for (let side = 0; side < pairCount; side++) {
@@ -65,7 +69,7 @@ export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, 
   const portalVertices: number[] = []
   const addPortal = (s: number) => {
     const left = -7.19 - 1.7 * stationShoulder(route, s)
-    const right = 10.185
+    const right = tunnelRightWall(route, s)
     const frame = [
       [[left -.48, -.78], [left, -.78], [left, 7.12], [left -.48, 7.12]],
       [[left -.48, 7.12], [right + .48, 7.12], [right + .48, 7.55], [left -.48, 7.55]],

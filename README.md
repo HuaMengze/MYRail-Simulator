@@ -1,4 +1,4 @@
-# MYRail Simulator · Alpha 52
+# MYRail Simulator · Alpha 53
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
 
@@ -35,6 +35,8 @@ Alpha 50 为 16 Sierra 建模中央岛式站台。两侧股道逐渐分开，列
 Alpha 51 将岛式站台扩展至 20 座经 MRT Corp 核实的布城线高架站，各站间距由双向地图轨迹估算。
 
 Alpha 52 补齐 Kampung Selamat、Sri Damansara Sentral、Kentonmen 和 Sungai Besi 的双侧站台及相应桥面。
+
+Alpha 53 为布城线六座地下站及半地下 Jalan Ipoh 加入中央岛式站台、展宽隧道和站台照明过渡。
 
 ## 单文件网页版
 

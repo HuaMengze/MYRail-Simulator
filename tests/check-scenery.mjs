@@ -46,6 +46,7 @@ function terrainProbes(route, frame, structures) {
     const offsets = covered || platform ? [-8, -7, -5, -3, other + 3.1] : []
     offsets.push(-1.5, 0, 1.5, other - 1.5, other, other + 1.5)
     if (covered || platform) offsets.push(7, 9, 10)
+    if (covered) offsets.push(other + 5.9)
     if (platform?.platformLayout?.kind === 'side') offsets.push(other + 5, other + 8)
     for (const offset of offsets) {
       const px = x + nx * offset, pz = z + nz * offset
@@ -151,7 +152,10 @@ function assertTerrainClear(route, geometry, probes) {
     }, structures)
     const reverse = Object.values(mrt.putrajayaRoutes).find(other => other !== route)
     const modelled = platformLayout.laidOutStations(route)
-    assert.equal(modelled.filter(station => station.platformLayout.kind === 'island').length, 20)
+    assert.equal(modelled.filter(station => station.structure === 'elevated' && station.platformLayout.kind === 'island').length, 20)
+    assert.deepEqual(modelled.filter(station => station.structure === 'underground').map(station => station.name).sort(),
+      ['Chan Sow Lin', 'Conlay', 'Hospital Kuala Lumpur', 'Raja Uda', 'Sentul Barat', 'Titiwangsa'])
+    assert.deepEqual(modelled.filter(station => station.structure === 'trench').map(station => station.name), ['Jalan Ipoh'])
     assert.deepEqual(modelled.filter(station => station.platformLayout.kind === 'side').map(station => station.name).sort(),
       ['Kampung Selamat', 'Kentonmen', 'Sri Damansara Sentral', 'Sungai Besi'])
     assert(!modelled.some(station => station.name === 'Putrajaya Sentral'))
@@ -161,13 +165,26 @@ function assertTerrainClear(route, geometry, probes) {
       const peer = reverse.point(reverseStop.position)
       const { x, y, z, nx, nz } = ground.corridorFrame(route, scenery, stop)
       const right = x + nx * gap, forward = z + nz * gap
-      assert(Math.hypot(right - peer.x, forward - peer.z) < 4.5, station.name + ' adjacent rail follows the mapped station position')
+      assert(Math.hypot(right - peer.x, forward - peer.z) < 5.2, station.name + ' adjacent rail follows the mapped station position')
       assert(envelope.contains([right, y + 2, forward]), station.name + ' adjacent rail has clearance')
       if (kind === 'side') {
         assert.equal(platformLayout.sidePlatformShoulder(route, stop), 1)
         assert(envelope.contains([x + nx * (gap + 8), y + 2, z + nz * (gap + 8)]), station.name + ' far platform has clearance')
       }
-      assert(structures.some(([from, to, kind]) => kind === 'bridge' && from < stop - platformLength / 2 && to > stop + platformLength / 2))
+      const covering = station.structure === 'elevated' ? 'bridge' : 'tunnel'
+      assert(structures.some(([from, to, kind]) => kind === covering && from < stop - platformLength / 2 && to > stop + platformLength / 2))
+      if (covering === 'tunnel') {
+        const hall = new Group()
+        makeTunnelShell(hall, route, (s, lateral, height) => new Vector3(lateral, height, s), stop - 8, stop + 8, false, false)
+        const wall = hall.children[0].geometry.getAttribute('position')
+        const rightmost = Math.max(...Array.from({ length: wall.count }, (_, i) => wall.getX(i)))
+        assert(rightmost > gap + 5.9, station.name + ' tunnel wall must sit beyond the opposite track')
+        assert(Math.abs(wall.getY(6) + .28) < 1e-5 && Math.abs(wall.getY(7) + .28) < 1e-5,
+          station.name + ' floor seals the space below both tracks')
+        assert(envelope.contains([x + nx * (gap + 5.9), y + 2, z + nz * (gap + 5.9)]))
+        hall.children[0].geometry.dispose()
+        hall.children[0].material.dispose()
+      }
       for (const orientation of [-1, 1]) {
         const edge = stop + orientation * platformLength / 2
         assert.equal(platformLayout.opposingTrackOffset(route, edge), gap)

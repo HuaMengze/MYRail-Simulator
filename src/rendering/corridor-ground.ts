@@ -32,7 +32,7 @@ export function groundOffset(route: RailRoute, corridor: ScenerySource, structur
     ? structures.find(([start, end, kind]) => kind === 'tunnel' && s >= start - 30 && s <= end + 30) : undefined
   if (tunnel) {
     const [start, end] = tunnel
-    const bank = MathUtils.smoothstep(Math.abs(x), 13, 54)
+    const bank = MathUtils.smoothstep(verge, 13, 54)
     const blend = MathUtils.smoothstep(Math.max(start - s, s - end, 0), 0, 30)
     return MathUtils.lerp(-.65 + bank * (world + roughness), grade, blend)
   }

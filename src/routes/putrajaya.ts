@@ -2,7 +2,7 @@ import { defineRoute, sampleTrackPoint } from './model'
 import type { RailRoute, TrackPoint, TrackStructure } from './model'
 import trackData from './putrajaya-track.json'
 import { putrajayaElevation } from './putrajaya-profile'
-import { elevatedIslandStations, elevatedSideStations } from './putrajaya-platforms'
+import { elevatedIslandStations, elevatedSideStations, trenchIslandStations, undergroundIslandStations } from './putrajaya-platforms'
 import type { Station } from './model'
 
 type Direction = 'southbound' | 'northbound'
@@ -24,7 +24,9 @@ function buildTrace(data: typeof trackData[number]): TrackPoint[] {
 const traces = trackData.map(buildTrace)
 
 function stationPlatform(index: number, station: number, position: number, name: string): Station['platformLayout'] {
-  const kind = elevatedIslandStations.has(name) ? 'island' : elevatedSideStations.has(name) ? 'side' : undefined
+  const underground = undergroundIslandStations.has(name)
+  const island = underground || trenchIslandStations.has(name) || elevatedIslandStations.has(name)
+  const kind = island ? 'island' : elevatedSideStations.has(name) ? 'side' : undefined
   if (!kind) return undefined
   const trace = traces[index]
   const peerStops = trackData[1 - index].stops
@@ -36,7 +38,7 @@ function stationPlatform(index: number, station: number, position: number, name:
   const after = sampleTrackPoint(trace, position + 10)
   const dx = after.x - before.x, dz = after.z - before.z
   const offset = ((z - anchor.z) * dx - (x - anchor.x) * dz) / Math.hypot(dx, dz)
-  const [min, max] = kind === 'island' ? [10, 23] : [4, 8]
+  const [min, max] = kind === 'island' ? [10, underground ? 32 : 23] : [4, 8]
   if (offset < min || offset > max) throw new Error('MRT track layout is outside the supported width: ' + name)
   return { kind, trackSpacing: Math.round(offset * 10) / 10 }
 }

@@ -185,7 +185,7 @@ export class Atmosphere {
   resetRainMotion() { this.rainMotion.reset() }
 
   update(environment: EnvironmentFrame, speed: number, covered: boolean, inCab: boolean,
-    direction?: { x: number; z: number }, rainSheltered = covered) {
+    direction?: { x: number; z: number }, rainSheltered = covered, stationLight = 0) {
     const { daylight, twilight, clouds, rain, fog, seconds, wipers } = environment
     const geographicSun = this.sun.position.set(environment.sunX, environment.sunY, environment.sunZ)
     this.sky.material.uniforms.sunVector.value.copy(geographicSun)
@@ -203,7 +203,7 @@ export class Atmosphere {
     sky.flashDirection.value.set(Math.cos(environment.lightningBearing), Math.sin(environment.lightningBearing))
     this.fog.color.copy(sky.horizon.value)
     this.fog.density = covered ? .0017 : .00118 * this.fogScale + fog*.0062
-    this.fill.intensity = covered ? .40 + daylight*.15 : .16 + daylight*(1.78 - clouds*.53) + .37 * flash
+    this.fill.intensity = covered ? .40 + daylight*.15 + .84 * stationLight : .16 + daylight*(1.78 - clouds*.53) + .37 * flash
     this.sun.intensity = covered ? .04 : daylight*Math.max(0, environment.sunY) * (2.48 - clouds*2.25)
     this.sun.color.copy(this.scratchColor.copy(whiteSun).lerp(warmSun, twilight))
     this.headlight.intensity = covered ? 365 : 100 + 390*(1-daylight) + 170*fog

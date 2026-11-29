@@ -28,6 +28,7 @@ import { makeSalakPlatforms } from './salak-platform'
 import { interchangeTrack, putrajayaInterchangeRegion, PutrajayaInterchangeView } from './putrajaya-interchange'
 import type { InterchangeRenderData } from './putrajaya-interchange'
 import { makeTunnelShell, renderedStructures } from './tunnel-shell'
+import { tunnelRightWall, tunnelStationLight } from './tunnel-profile'
 import { overviewPlatformAt, platformLens } from './overview-camera'
 
 const cameraModes = ['cab', 'window', 'overview', 'chase', 'passenger'] as const
@@ -490,7 +491,8 @@ export class RailwayView {
         const average = (fromShoulder + toShoulder) / 2
         if (kind === 'tunnel') {
           if (!average) walkways.push(segment(this.track(s, -6.78, -0.02), this.track(next, -6.78, -0.02), 0.99, 0.29))
-          walkways.push(segment(this.track(s, 9.51, -0.02), this.track(next, 9.51, -0.02), 0.99, 0.29))
+          walkways.push(segment(this.track(s, tunnelRightWall(this.route, s) - .675, -.02),
+            this.track(next, tunnelRightWall(this.route, next) - .675, -.02), .99, .29))
         } else {
           const oppositeFrom = opposingTrackOffset(this.route, s), oppositeTo = opposingTrackOffset(this.route, next)
           const leftFrom = -2.9 - 5.85 * fromShoulder, leftTo = -2.9 - 5.85 * toShoulder
@@ -507,11 +509,12 @@ export class RailwayView {
         const p = this.track(s, kind === 'tunnel' ? -5.8 : opposingTrackOffset(this.route, s) / 2, kind === 'tunnel' ? 6.88 : -3.45)
         const yaw = this.signHeading(s)
         if (kind === 'tunnel') {
-          for (const x of [-5.8, 8.3]) {
+          const rightWall = tunnelRightWall(this.route, s)
+          for (const x of [-5.8, rightWall - 1.885]) {
             const light = this.track(s, x, 6.88)
             tunnelLamps.push(placement(light.x, light.y, light.z, 0.24, 0.13, 3.4, yaw))
           }
-          for (const x of [-7.12 - 1.7 * stationShoulder(this.route, s), 10.12]) {
+          for (const x of [-7.12 - 1.7 * stationShoulder(this.route, s), rightWall - .065]) {
             const seam = this.track(s, x, 3.35)
             seams.push(placement(seam.x, seam.y, seam.z, 0.14, 6.8, 0.22, yaw))
           }
@@ -832,6 +835,7 @@ export class RailwayView {
 
   weatherExposed(position: number) {
     if (this.photo && this.photo.position.y > this.frame(position).y + 9) return true
+    if (this.route.electrification === 'third-rail' && this.inTunnel(position) && (this.mode === 'overview' || this.photo)) return false
     return this.mode === 'overview' || !this.inTunnel(this.listenerPosition(position))
   }
 
@@ -960,7 +964,7 @@ export class RailwayView {
     const weather = environment.lightning && (state.phase === 'complete' || state.phase === 'overrun')
       ? { ...environment, lightning: 0 } : environment
     this.wiper.rotation.z = this.atmosphere.update(weather, cameraSpeed, covered, !this.photo && this.mode === 'cab',
-      { x: heading.nz, z: -heading.nx }, !this.rainExposed(position))
+      { x: heading.nz, z: -heading.nx }, !this.rainExposed(position), tunnelStationLight(this.route, position))
     if (this.cab.visible) this.desk.update(state)
     const beam = this.atmosphere.headlight
     beam.position.copy(this.track(front + .68, 0, 1.17))

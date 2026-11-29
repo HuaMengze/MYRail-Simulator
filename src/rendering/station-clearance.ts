@@ -2,6 +2,7 @@ import type { Vector3 } from 'three'
 import type { RailRoute, Station, TrackStructure } from '../routes/model'
 import type { Point } from './road-surface'
 import { boardingEdge, laidOutStations, opposingTrackOffset, platformTrackApproach, sidePlatformWidth } from '../routes/platform-layout'
+import { tunnelRightWall } from './tunnel-profile'
 
 type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number }
 type Plane = (point: Point) => number
@@ -139,9 +140,12 @@ export class StationClearance {
     }
     for (const station of laidOutStations(route)) {
       const radius = station.platformLength / 2 + platformTrackApproach
+      const coveredStation = station.structure === 'underground' || station.structure === 'trench'
       for (let s = station.position - radius; s < station.position + radius; s += step) {
-        const right = Math.max(opposingTrackOffset(route, s), opposingTrackOffset(route, s + step)) + 3.3
-        const edges = { left: -3.3, right }
+        const right = coveredStation
+          ? Math.max(tunnelRightWall(route, s), tunnelRightWall(route, s + step)) + .27
+          : Math.max(opposingTrackOffset(route, s), opposingTrackOffset(route, s + step)) + 3.3
+        const edges = { left: coveredStation ? tunnelInterior.left : -3.3, right }
         this.addSections(track, s, s + step, edges)
         this.addSections(track, s, s + step, edges, this.surfaceSections, -.35, 7.09)
       }

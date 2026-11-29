@@ -189,7 +189,10 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     const phase: Phase = this.completed ? 'complete' : this.missed ? 'overrun' : doors ? 'dwelling'
       : Math.abs(remaining) <= stopTolerance && speed <= stopSpeed ? 'berth'
       : remaining < 1050 ? 'approach' : this.started ? 'running' : 'ready'
-    const traffic = this.traffic?.snapshot(position, this.opposingSchedule?.(this.timetableStart + this.clock)) ?? null
+    const opposing = this.opposingSchedule?.(this.timetableStart + this.clock)
+    const traffic = this.traffic?.snapshot(position, opposing) ?? (opposing ? {
+      trains: opposing, siding: null, turnout: 'main' as const, blocked: [], occupyingAhead: false, scheduledOpposing: true,
+    } : null)
     return { position, speed, acceleration, throttle, brake, doors, emergency, signals, permitted, railGrip, stoppingGrip, protection, signalPassed: this.signalPassed, traffic, elapsed, remaining, limit, phase,
       timetable: this.timetable?.read(this.clock, doors && !this.completed ? stationIndex : this.pendingDeparture) ?? null, energyKWh: this.energyKWh,
       nextLimit: upcoming?.limit ?? null, limitDistance: upcoming ? upcoming.from - position : 0, stationIndex, scores, dwellRemaining }

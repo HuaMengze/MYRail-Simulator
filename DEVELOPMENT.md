@@ -15,6 +15,7 @@
 - Alpha 43 按 OSM 站房轮廓和 Pintu 1 位置，为 Putrajaya Sentral 的 MRT 站房替换通用屋面及外立面。平屋顶、灰色层叠屋檐、玻璃带、木色竖格栅和入口雨篷参考照片建模。高度和细节为估值，双向净空及入口标牌均有回归。 [站房实拍](https://commons.wikimedia.org/wiki/File:Putrajaya_Sentral_MRT_station.jpg) · [MRT Corp 站务资料](https://www.mymrt.com.my/projects/putrajaya-line/stations/putrajaya-sentral/)
 - Alpha 44 在 `trains/putrajaya-body.ts` 为 MRT 构建倾斜车头、深色面罩和斜置车灯。银灰车身、红色上沿与金黄色滑门按照片估色。车厢根据线路设计文件使用每侧四对滑门，加入纵向座椅与独立窗座镜头。车门动画、编组和行车状态由原有接口驱动。驾驶台仍为通用模型。 [MRT 实拍](https://commons.wikimedia.org/wiki/File:The_MRT_Putrajaya_Line_Train_With_Its_Rolling_Stock.jpg) · [SSP 线路设计报告第 3 节](https://govdocs.sinarproject.org/documents/ministry-of-natural-resources-and-environment/eia-reports/projek-mass-rapid-transit-laluan-2-sg-buloh-serdang-putrajaya-detailed-environmental-impact-assessment/201504161511560-section-3.pdf)
 - Alpha 45 加入 112 段 MRT 马来语及英语广播。文案和字幕共用游戏内数据，使用 eSpeak NG 1.52 合成并由 FFmpeg 编码为 MP3。生成命令为 `node scripts/build-putrajaya-announcements.mjs <espeak-ng 路径> <ffmpeg 路径>`。短站间的接近提示提前量按距离缩短，避免紧接下一站提示触发。
+- Alpha 46 从 Rapid KL 静态 GTFS 导入 Putrajaya Line 双向、工作日及周末的班距与停站模板。用 `node scripts/import-putrajaya-gtfs.mjs <解压后的 GTFS 目录>` 更新数据。对向车次由班距生成，停站补时和最小车距由游戏计算。Putrajaya 站区共用原有列车模型与调度，按两线实际平面走向并以估算标高绘制另一线的股道与车流，摄影模式在站台区默认取双线合景。MRT 站型采用 9 座地下、Jalan Ipoh 半地下、25 座普通有围护高架站及一座独立建模的高架终点。沿线地图建筑和路面共用轨道净空裁切，地下段增加全宽净空。 [Rapid KL 静态 GTFS](https://developer.data.gov.my/realtime-api/gtfs-static) · [MRT Corp 线路资料](https://www.mymrt.com.my/projects/putrajaya-line/) · [Jalan Ipoh 站型](https://www.mymrt.com.my/wp-content/uploads/2017/06/MR_150617_MRT-CORP-AWARDS-STATION-WORK-PACKAGE-TO-IJM_eng.pdf)
 
 在 OpenStreetMap API 的 `/api/0.6/map.json?bbox=` 下载下列范围，另外 31 站按 `src/routes/putrajaya-track.json` 南向停车点的经纬度各加减 0.0036 度获取。把 36 份文件传给 `node scripts/import-putrajaya-corridor.mjs`。范围采用西、南、东、北顺序。
 
@@ -160,7 +161,7 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 | 11 | 扩展线路与车型的数据契约 | 整理线路、停站、信号、车组、地景、音频和本地化格式，提供最小示例及数据校验。用独立内容验证接入，继续复用核心物理、调度和界面。 |
 | 12 | 以真实资料制作第二条线路 | ERL 稳定后，根据开放数据和可用素材选择一小段 KTM、MRT 或 LRT 验证导入流程，再扩展线路和 MOD 安装能力。 |
 
-每个完成的稳定阶段提交 Git 并更新 [更新记录](UPDATE.md)。本地开发从 Alpha 46 续号，下一次公开发布使用 Beta 4。玩家可见规则变更同步到 [游戏机制说明](GAMEPLAY.md)。
+每个完成的稳定阶段提交 Git 并更新 [更新记录](UPDATE.md)。本地开发从 Alpha 47 续号，下一次公开发布使用 Beta 4。玩家可见规则变更同步到 [游戏机制说明](GAMEPLAY.md)。
 
 ## 已验证与待测
 

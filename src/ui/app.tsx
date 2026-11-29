@@ -20,6 +20,8 @@ import { signalText } from '../locales/signals'
 import { formatServiceClock } from '../gameplay/timetable'
 import { findDiagram, publishedDiagrams } from '../gameplay/erl-timetable'
 import { erlOpposingSchedule } from '../gameplay/erl-traffic'
+import { putrajayaOpposingSchedule } from '../gameplay/putrajaya-traffic'
+import type { PutrajayaTrafficClock } from '../gameplay/putrajaya-traffic'
 import { timetableText } from '../locales/timetable'
 import { readRuns, storeRun } from '../gameplay/run-history'
 import { assessRun } from '../gameplay/run-assessment'
@@ -96,6 +98,7 @@ export function App() {
   const [lessonStep, setLessonStep] = useState<LessonStep | null>(null)
   const [environment, setEnvironment] = useState(defaultEnvironment)
   const [worldClock] = useState(() => new EnvironmentClock(defaultEnvironment.startMinute * 60, performance.now()))
+  const trafficClock = useRef<PutrajayaTrafficClock | undefined>(undefined)
   const environmentRef = useRef(environment)
   const [weatherStatus, setWeatherStatus] = useState(() => environmentAt(defaultEnvironment, 0))
   const weatherStatusRef = useRef(weatherStatus)
@@ -266,13 +269,22 @@ export function App() {
     async function prepareScene() {
       let stage: NonNullable<typeof sceneError> = 'sceneLoadError'
       try {
-        const [{ RailwayView }, fleet, map] = await Promise.all([
+        const [{ RailwayView }, fleet, map, interchange] = await Promise.all([
           import('../rendering/railway-view'),
           isErlRoute(route) ? import('../trains/erl-fleet').then(({ createErlFleet }) => createErlFleet(route.serviceId))
             : import('../trains/putrajaya-fleet').then(({ createPutrajayaFleet }) => createPutrajayaFleet()),
           (isErlRoute(route) ? import('../rendering/corridor').then(({ loadCorridor }) => loadCorridor())
             : import('../rendering/putrajaya-scenery').then(({ loadPutrajayaScenery }) => loadPutrajayaScenery()))
             .then(corridor => ({ corridor }), error => ({ error } as const)),
+          import('../gameplay/putrajaya-interchange').then(async ({ interchangeService }) => {
+            const weekday = trafficClock.current?.weekday ?? new Date(Date.now() + 8 * 3600_000).getUTCDay()
+            const data = interchangeService(route, weekday)
+            if (!data) return
+            const makeTrain = isErlRoute(route)
+              ? (await import('../trains/putrajaya-fleet')).createPutrajayaTrain
+              : await import('../trains/emu-model').then(({ EmuModel }) => () => new EmuModel('transit'))
+            return { ...data, makeTrain }
+          }),
         ])
         if (cancelled) return
         if ('error' in map) {
@@ -281,7 +293,7 @@ export function App() {
         }
         stage = 'webgl'
         const { corridor } = map
-        const view = new RailwayView(host, route, corridor, fleet, qualityRef.current, unitRef.current)
+        const view = new RailwayView(host, route, corridor, fleet, qualityRef.current, unitRef.current, interchange)
         if (passengerRef.current) view.setView('passenger')
         viewRef.current = view
         setCoach(view.currentCoach)
@@ -513,11 +525,17 @@ export function App() {
     const nextDiagram = selection !== null && erl
       ? findDiagram(nextRoute.serviceId, nextRoute.direction, selection) ?? publishedDiagrams(nextRoute.serviceId, nextRoute.direction)[0] : null
     const start = nextDiagram ? (nextDiagram.startIndex ?? nextRoute.calls[0]) : index
-    installRun(new TrainSimulation(nextRoute, start, driveVehicle(nextRoute), erl, nextDiagram,
-      nextDiagram && erl ? erlOpposingSchedule(nextRoute, nextDiagram) : undefined),
+    trafficClock.current = erl ? undefined : {
+      second: Math.floor(worldClock.read(performance.now())),
+      weekday: new Date(Date.now() + 8 * 3600_000).getUTCDay(),
+    }
+    const opposing = erl ? (nextDiagram ? erlOpposingSchedule(nextRoute, nextDiagram) : undefined)
+      : putrajayaOpposingSchedule(nextRoute, trafficClock.current!)
+    installRun(new TrainSimulation(nextRoute, start, driveVehicle(nextRoute), erl, nextDiagram, opposing),
       new AnnouncementCues(nextRoute.stations, start, nextService), createRunId(), start, nextDiagram?.id ?? null, null, null, environmentRef.current, ride)
   }
   function startLesson() {
+    trafficClock.current = undefined
     const sim = new TrainSimulation(tutorialRoute, tutorialOrigin, driveVehicle(tutorialRoute), false)
     const cues = new AnnouncementCues(tutorialRoute.stations, tutorialOrigin, tutorialRoute.serviceId)
     installRun(sim, cues, createRunId(), tutorialOrigin, null, null, new DrivingLesson())
@@ -589,7 +607,7 @@ export function App() {
   }
   function saveCheckpoint() {
     try {
-      const run = saveRun(localStorage, { id: runId, service, direction, startIndex, diagramId },
+      const run = saveRun(localStorage, { id: runId, service, direction, startIndex, diagramId, mrtTraffic: trafficClock.current },
         simRef.current, cuesRef.current, lastCue.current?.id ?? null, lessonRef.current, environmentRef.current, passengerRef.current, worldClock.read(performance.now()))
       setSlot({ status: 'ready', run })
       setSlotFeedback('saved')
@@ -601,6 +619,7 @@ export function App() {
     setSlotFeedback(null)
     if (latest.status !== 'ready') return
     const { sim, cues, identity, announcement, lesson } = latest.run
+    trafficClock.current = identity.mrtTraffic
     installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement, lesson, latest.run.environment, latest.run.passenger, latest.run.environmentClock)
     checkpointRef.current?.close()
   }

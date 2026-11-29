@@ -15,6 +15,8 @@ try {
   const { passengerTransfers } = await vite.ssrLoadModule('/src/gameplay/passenger-transfer.ts')
   const { routes: erlRoutes } = await vite.ssrLoadModule('/src/routes/erl.ts')
   const { southbound, northbound } = putrajayaRoutes
+  const { putrajayaOpposingSchedule } = await vite.ssrLoadModule('/src/gameplay/putrajaya-traffic.ts')
+  const { interchangeService } = await vite.ssrLoadModule('/src/gameplay/putrajaya-interchange.ts')
   const { announcement: stationAnnouncement, announcementAudioPath } = await vite.ssrLoadModule('/src/audio/announcements.ts')
   for (const [index, station] of southbound.stations.entries()) {
     const kinds = ['next', 'approach', 'arrival']
@@ -51,10 +53,41 @@ try {
     assert(Math.min(...heights) < -10 && Math.max(...heights) > 6)
     assert(heights.every((height, i) => i === 0 || Math.abs(height - heights[i - 1]) < 0.85),
       'The estimated MRT profile must connect structure spans without sudden height steps')
+    assert.equal(line.stations.filter(stop => stop.structure === 'underground').length, 9)
+    assert.equal(line.stations.find(stop => stop.structure === 'trench').name, 'Jalan Ipoh')
+    const timetable = putrajayaOpposingSchedule(line, { second: 7 * 3600, weekday: 1 })
+    assert.equal(putrajayaOpposingSchedule(line, { second: 4 * 3600, weekday: 1 })(0).length, 0)
+    const dwellStations = new Set()
+    for (let time = 0; time <= 85 * 60; time++) {
+      const traffic = timetable(time)
+      assert(traffic.length >= 2 && traffic.length <= 24)
+      let lastFront = -Infinity
+      for (const train of traffic) {
+        assert.equal(train.direction, -1)
+        assert(train.front >= 0 && train.front <= line.length && train.front - lastFront >= 185)
+        assert(train.speed >= 0 && train.speed <= 100 / 3.6 + 1e-6)
+        if (train.speed === 0) {
+          const station = line.stations.find(stop => Math.abs(stop.position - train.front) < .001)
+          assert(station, 'A stopped opposing train should be aligned with a station')
+          dwellStations.add(station.id)
+        }
+        lastFront = train.front
+      }
+    }
+    assert(dwellStations.size >= 35)
   }
   const erlTransfer = erlRoutes.airport.point(networkTransfer.erl.position)
   const mrtTransfer = southbound.point(networkTransfer.mrt.position)
   assert(Math.hypot(erlTransfer.x - mrtTransfer.x, erlTransfer.z - mrtTransfer.z) < 500)
+  for (const weekday of [0, 1]) for (const route of [northbound, ...fromMrt.map(item => item.route)]) {
+    const interchange = interchangeService(route, weekday)
+    const times = Array.from({ length: 600 }, (_, i) => 8 * 3600 + i * 6)
+    assert(times.some(t => {
+      const train = interchange.trainAt(t)
+      return train && train.speed === 0 && Math.abs(train.front - interchange.otherStop) < 1
+    }), route.direction + ' should have a scheduled adjacent train stopping at Putrajaya')
+    assert.equal(interchange.trainAt(4 * 3600), undefined)
+  }
   const [physics, announcements, railway, traffic, trainModel, schedule, records, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
     vite.ssrLoadModule('/src/audio/announcements.ts'),
@@ -240,7 +273,10 @@ try {
   drivePassengerTrain = passenger.drivePassengerTrain
   const { putrajayaVehicle } = await vite.ssrLoadModule('/src/trains/putrajaya-stock.ts')
   for (const mrtRoute of [southbound, northbound]) {
-    const train = new TrainSimulation(mrtRoute, 0, putrajayaVehicle, false)
+    const train = new TrainSimulation(mrtRoute, 0, putrajayaVehicle, false, null,
+      putrajayaOpposingSchedule(mrtRoute, { second: 7 * 3600, weekday: 1 }))
+    assert.deepEqual(train.state.traffic.blocked, [])
+    assert.equal(train.state.traffic.siding, null)
     let peak = 0
     for (let frame = 0; frame < 12_000 && train.state.phase !== 'complete'; frame++) {
       train.advance(.12, drivePassengerTrain, 8)
@@ -302,7 +338,8 @@ try {
   ;({ loadRun, saveRun } = saves)
   for (const route of [southbound, northbound]) {
     const startIndex = 10
-    const sim = new TrainSimulation(route, startIndex, putrajayaVehicle, false)
+    const mrtTraffic = { second: 7 * 3600, weekday: 1 }
+    const sim = new TrainSimulation(route, startIndex, putrajayaVehicle, false, null, putrajayaOpposingSchedule(route, mrtTraffic))
     const cues = new AnnouncementCues(route.stations, startIndex, route.serviceId)
     let lastCue
     for (let i = 0; i < 500 && !lastCue; i++) {
@@ -313,12 +350,16 @@ try {
     let payload
     const storage = { setItem: (_key, value) => { payload = value }, getItem: () => payload }
     saveRun(storage, { id: 'mrt-checkpoint', service: route.serviceId, direction: route.direction,
-      startIndex, diagramId: null }, sim, cues, lastCue.id)
+      startIndex, diagramId: null, mrtTraffic }, sim, cues, lastCue.id)
     const loaded = loadRun(storage)
     assert.equal(loaded.status, 'ready')
     assert.equal(loaded.run.sim.route, route)
     assert.deepEqual(loaded.run.announcement, lastCue)
     assert.deepEqual(loaded.run.sim.checkpoint(), sim.checkpoint())
+    assert.deepEqual(loaded.run.sim.state.traffic, sim.state.traffic)
+    const previous = JSON.parse(payload)
+    delete previous.simulation.scheduledOpposing
+    assert.equal(loadRun({ getItem: () => JSON.stringify(previous) }).run.sim.state.traffic, null)
   }
   ;({ DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue } = tutorial)
   ;({ defaultEnvironment, environmentAt, weatherRailGrip } = environment)

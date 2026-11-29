@@ -17,10 +17,14 @@ function makeRoute(data: typeof trackData[number], direction: Direction): Putraj
       (longitude - previous[1]) * Math.cos((latitude + previous[0]) * Math.PI / 360))
     return [distance, x, z]
   })
-  const stations = data.stops.map(([index, name], i) => ({
-    id: direction === 'southbound' ? `mrt-py-${i}` : `mrt-py-${35 - i}`,
-    name: String(name), position: trace[Number(index)][0], platformLength: 100, dwellSeconds: 30,
-  })) as unknown as PutrajayaRoute['stations']
+  const stations = data.stops.map(([index, name], i) => {
+    const ordinal = direction === 'southbound' ? i : 35 - i
+    // Jalan Ipoh is a partially below-grade transition. Sentul Barat through
+    // Chan Sow Lin are the nine enclosed underground stations.
+    const structure = ordinal === 13 ? 'trench' : ordinal >= 14 && ordinal <= 22 ? 'underground' : 'elevated'
+    return { id: `mrt-py-${ordinal}`, name: String(name), position: trace[Number(index)][0],
+      platformLength: 100, dwellSeconds: 30, structure }
+  }) as unknown as PutrajayaRoute['stations']
   const structures: TrackStructure[] = data.sections.map(([start, end, kind]) =>
     [trace[Number(start)][0], trace[Number(end)][0], kind === 'tunnel' ? 'tunnel' : 'bridge'])
   // Gameplay limits for station approaches, pending surveyed speed profiles.
@@ -37,7 +41,7 @@ function makeRoute(data: typeof trackData[number], direction: Direction): Putraj
   return defineRoute({
     id: `mrt-putrajaya-${direction}`, direction, serviceId: 'mrt-putrajaya', service: 'MRT Putrajaya Line',
     stations, calls: stations.map((_, i) => i), length: distance, trace, structures,
-    designSpeed: 100, speedZones, electrification: 'third-rail',
+    designSpeed: 100, speedZones, electrification: 'third-rail', fullSceneryClearance: true,
     elevation: putrajayaElevation(structures), landscape: () => 'city',
   })
 }

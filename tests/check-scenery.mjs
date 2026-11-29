@@ -71,6 +71,13 @@ const { overviewPlatformAt, platformLens } = overview
       const { x, z } = route.point(s)
       return new Vector3(x, heightAt(s), z)
     }, structures)
+    assert.equal(route.stations.filter(station => station.structure === 'underground').length, 9)
+    assert.deepEqual(route.stations.filter(station => station.structure === 'trench').map(station => station.name), ['Jalan Ipoh'])
+    assert.equal(route.stations.filter(station => station.structure === 'elevated').length, 26)
+    for (let s = 0; s < route.length; s += 80) {
+      const { x, z } = route.point(s)
+      assert(envelope.contains([x, heightAt(s) + 2, z]), `${route.direction} running clearance at ${s} m`)
+    }
     const labels = []
     makeMappedScenery(rendered, { ...region, buildings: [terminalBuilding], paths: [], areas: [] }, (reference, x, z) => {
       const s = scenery.position(route, reference), p = route.point(s)

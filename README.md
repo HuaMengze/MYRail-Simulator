@@ -1,4 +1,4 @@
-# MYRail Simulator · Alpha 45
+# MYRail Simulator · Alpha 46
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
 
@@ -21,6 +21,8 @@ Alpha 43 为 Putrajaya Sentral 的 MRT 站房制作独立外观，按地图定�
 Alpha 44 为 MRT Hyundai Rotem 车组加入独立车头模型、红银黄涂装、每节车每侧四组滑门和纵向客厢座椅。
 
 Alpha 45 为 MRT 36 站加入离线双语语音。广播先播马来语，再播英语。
+
+Alpha 46 根据 Rapid KL 公开的分时班距生成 MRT 对向列车，并为 Putrajaya 换乘站加入另一条线路的可见列车。右下角小地图加高，线路详情只列所选线路的车站。
 
 ## 单文件网页版
 

@@ -1,10 +1,13 @@
 import { AnnouncementCues, announcementFromId } from '../audio/announcements'
 import { checkpointNumber, checkpointObject } from './checkpoint-data'
 import { TrainSimulation } from './simulation'
+import type { OpposingSchedule } from './opposing-schedule'
 import { driveVehicle, findDriveRoute, isErlRoute } from '../gameplay/drive-catalog'
 import type { DriveDirection, DriveRoute, DriveService } from '../gameplay/drive-catalog'
 import { findDiagram } from '../gameplay/erl-timetable'
 import { erlOpposingSchedule } from '../gameplay/erl-traffic'
+import { putrajayaOpposingSchedule } from '../gameplay/putrajaya-traffic'
+import type { PutrajayaTrafficClock } from '../gameplay/putrajaya-traffic'
 import { DrivingLesson } from '../gameplay/tutorial'
 import { environmentSettings, weatherRailGrip } from '../environment/weather'
 import type { EnvironmentSettings } from '../environment/weather'
@@ -21,6 +24,7 @@ interface RunIdentity {
   readonly direction: DriveDirection
   readonly startIndex: number
   readonly diagramId: string | null
+  readonly mrtTraffic?: PutrajayaTrafficClock
 }
 
 export interface SavedRun {
@@ -54,8 +58,17 @@ export function readCheckpoint(value: unknown): SavedRun {
   const savedAt = checkpointNumber(save.savedAt, [0, 8.64e15, true])
   const simulation = checkpointObject(save.simulation)
   const environment = environmentSettings(save.environment)
-  const opposing = simulation.scheduledOpposing === true && diagram && isErlRoute(route) && simulation.traffic !== null
-    ? erlOpposingSchedule(route, diagram) : undefined
+  let opposing: OpposingSchedule | undefined
+  let mrtTraffic: PutrajayaTrafficClock | undefined
+  if (simulation.scheduledOpposing === true) {
+    if (!isErlRoute(route) && simulation.traffic === null) {
+      const saved = checkpointObject(save.mrtTraffic)
+      mrtTraffic = { second: checkpointNumber(saved.second, [0, secondsPerDay - 1, true]),
+        weekday: checkpointNumber(saved.weekday, [0, 6, true]) }
+      opposing = putrajayaOpposingSchedule(route, mrtTraffic)
+    }
+    else if (isErlRoute(route) && diagram && simulation.traffic !== null) opposing = erlOpposingSchedule(route, diagram)
+  }
   const grip = simulation.weatherAdhesion === 'localized' ? weatherRailGrip(environment, route)
     : simulation.weatherAdhesion === true ? weatherRailGrip(environment) : undefined
   const sim = TrainSimulation.fromCheckpoint(route, startIndex, diagram, simulation, vehicle, opposing, grip)
@@ -71,7 +84,8 @@ export function readCheckpoint(value: unknown): SavedRun {
     ? timeOfDay(state.timetable?.time ?? environment.startMinute * 60 + sim.simulatedSeconds)
     : checkpointNumber(save.environmentClock, [0, secondsPerDay])
   if (environmentClock === secondsPerDay) throw new Error('Invalid environment time')
-  return { identity: { id, service, direction, startIndex, diagramId: diagram?.id ?? null }, savedAt, sim, cues, announcement, lesson, environment, environmentClock, passenger }
+  return { identity: { id, service, direction, startIndex, diagramId: diagram?.id ?? null, ...(mrtTraffic ? { mrtTraffic } : {}) },
+    savedAt, sim, cues, announcement, lesson, environment, environmentClock, passenger }
 }
 
 export function loadRun(storage: Reader): RunSlot {

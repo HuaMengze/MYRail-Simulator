@@ -10,7 +10,6 @@ import { timetableText } from '../locales/timetable'
 import type { DriveRoute } from '../gameplay/drive-catalog'
 import { formatClock, formatDistance } from './format'
 import { GeographicMap } from './geographic-map'
-import { putrajayaRoutes } from '../routes/putrajaya'
 import { networkTransfer } from '../routes/network'
 
 export function RouteDialog({ routeRef, route, state, locale, startIndex, diagram, canReplay, replay }: {
@@ -32,6 +31,7 @@ export function RouteDialog({ routeRef, route, state, locale, startIndex, diagra
             <div className="line-meta"><span><strong>{formatDistance(route.length, locale)}</strong> · {line.stationCount(route.stations.length)}</span>
             </div>
             {mrt && <p>{networkTransfer.mrt.name} ↔ {networkTransfer.erl.name} · KLIA Transit</p>}
+            {mrt && state.traffic?.scheduledOpposing && <p data-testid="opposing-count">{schedule.simulatedOpposingTraffic} · <strong>{state.traffic.trains.length}</strong></p>}
             <ol className="station-list" style={{ '--station-count': route.stations.length } as CSSProperties}>
               {route.stations.map((station, index) => <li key={station.id} className={!route.calls.includes(index) ? 'bypassed' : index >= startIndex && (index < state.stationIndex || state.scores.some(score => score.stationIndex === index)) ? 'served' : index === state.stationIndex ? 'target' : ''} aria-current={index === state.stationIndex ? 'step' : undefined}>
                 <span className="station-node" aria-hidden="true" />
@@ -43,15 +43,6 @@ export function RouteDialog({ routeRef, route, state, locale, startIndex, diagra
           </div>
         </div>
       </section>
-
-      {!mrt && <details className="route-panel mrt-route-preview">
-        <summary>12 · MRT Putrajaya Line · {line.stationCount(putrajayaRoutes.southbound.stations.length)}</summary>
-        <p>{networkTransfer.mrt.name} ↔ {networkTransfer.erl.name} · KLIA Transit</p>
-        <GeographicMap route={putrajayaRoutes.southbound} locale={locale} />
-        <ol>
-          {putrajayaRoutes.southbound.stations.map(station => <li key={station.id}>{station.name}</li>)}
-        </ol>
-      </details>}
 
       {diagram && state.timetable && <section className="route-panel schedule-sheet">
         <div className="section-line"><div className="panel-heading"><Clock3 size={17} /><h2>{schedule.timetable}</h2></div>

@@ -10,6 +10,7 @@ const en = {
   completed: 'Completed', overrun: 'Stop missed', red: 'Red signal passed',
   serviceDay: 'Service day', weekday: 'Monday–Friday', weekend: 'Weekends and national public holidays', savedWorking: 'Saved schedule',
   opposingTraffic: 'Scheduled trains on the opposite track',
+  simulatedOpposingTraffic: 'Simulated trains on the opposite track',
   breakdown: 'Score breakdown', stoppingScore: 'Stopping accuracy', safetyScore: 'Safety', comfortScore: 'Ride comfort', efficiencyScore: 'Energy efficiency',
 }
 type Copy = Record<keyof typeof en, string>
@@ -24,6 +25,7 @@ export const timetableText: Record<Locale, Copy> = {
     completed:'已完成', overrun:'冲站', red:'冒进红灯',
     serviceDay:'运行日', weekday:'星期一至五', weekend:'周末及全国公共假日', savedWorking:'存档班次',
     opposingTraffic:'对向正班列车',
+    simulatedOpposingTraffic:'模拟对向列车',
     breakdown:'评分明细', stoppingScore:'停车精度', safetyScore:'安全驾驶', comfortScore:'乘坐舒适度', efficiencyScore:'能源效率',
   },
   'zh-TW': {
@@ -35,6 +37,7 @@ export const timetableText: Record<Locale, Copy> = {
     completed:'已完成', overrun:'衝站', red:'冒進紅燈',
     serviceDay:'運行日', weekday:'星期一至五', weekend:'週末及全國公眾假期', savedWorking:'存檔班次',
     opposingTraffic:'對向正班列車',
+    simulatedOpposingTraffic:'模擬對向列車',
     breakdown:'評分明細', stoppingScore:'停車精度', safetyScore:'安全駕駛', comfortScore:'乘坐舒適度', efficiencyScore:'能源效率',
   },
   ms: {
@@ -46,6 +49,7 @@ export const timetableText: Record<Locale, Copy> = {
     completed:'Selesai', overrun:'Terlepas hentian', red:'Melepasi isyarat merah',
     serviceDay:'Hari perkhidmatan', weekday:'Isnin–Jumaat', weekend:'Hujung minggu dan cuti umum kebangsaan', savedWorking:'Jadual disimpan',
     opposingTraffic:'Tren berjadual di landasan bertentangan',
+    simulatedOpposingTraffic:'Tren simulasi di landasan bertentangan',
     breakdown:'Pecahan markah', stoppingScore:'Ketepatan berhenti', safetyScore:'Keselamatan', comfortScore:'Keselesaan', efficiencyScore:'Kecekapan tenaga',
   },
 }

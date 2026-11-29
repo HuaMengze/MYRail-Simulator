@@ -12,6 +12,7 @@ export interface Station<Id extends string = string> {
   position: number
   platformLength: number
   dwellSeconds: number
+  structure?: 'elevated' | 'underground' | 'trench'
 }
 
 export interface RailRoute<Service extends string = string, Stop extends string = string, Direction extends string = string> {
@@ -24,6 +25,7 @@ export interface RailRoute<Service extends string = string, Stop extends string 
   length: number
   designSpeed: number
   electrification?: 'third-rail'
+  fullSceneryClearance?: boolean
   signals: readonly Signal[]
   speedZones: readonly SpeedZone[]
   structures: readonly TrackStructure[]

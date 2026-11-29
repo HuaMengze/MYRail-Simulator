@@ -4,7 +4,9 @@ import { tunnelSpans } from '../routes/rail-cover'
 import { stationShoulder } from './station-clearance'
 
 export function renderedStructures(route: RailRoute): TrackStructure[] {
-  const tunnels = tunnelSpans(route)
+  const station = route.stations.find(stop => stop.id === 'putrajaya')
+  const tunnels = tunnelSpans(route).filter(([from, to]) => !station
+    || !(from <= station.position && to >= station.position && to - from < 200))
   const bridges = route.structures.filter(([from, to, kind]) =>
     kind === 'bridge' && !tunnels.some(([start, end]) => start <= from && to <= end))
   return [...tunnels, ...bridges].sort((a, b) => a[0] - b[0])

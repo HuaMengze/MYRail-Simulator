@@ -26,5 +26,10 @@ export function createPutrajayaFleet(): FleetModels {
     player: new EmuModel(appearance, true),
     preceding: new EmuModel(appearance),
     opposing: new EmuModel(appearance),
+    createServiceTrain: service => service === 'mrt-putrajaya' ? new EmuModel(appearance) : undefined,
   }
+}
+
+export function createPutrajayaTrain() {
+  return new EmuModel(appearance)
 }

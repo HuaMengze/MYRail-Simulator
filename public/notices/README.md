@@ -10,6 +10,8 @@ MRT Putrajaya 的 `geography/putrajaya-terrain.json` 使用同一数据集的 Sk
 
 MRT 的 `geography/putrajaya-corridor.json` 由 OpenStreetMap 地图导出生成，包含 36 个运营站区的建筑轮廓、道路、人行道和部分地表要素。数据按 ODbL 1.0 使用。 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
 
+MRT 班距和停靠时刻模板来自 data.gov.my 发布的 Rapid KL Rail 静态 GTFS。 [数据文档](https://developer.data.gov.my/realtime-api/gtfs-static)
+
 报站文案是游戏演绎，语音由 eSpeak NG 离线合成。发布包提供 ERL 的 WAV 及 MRT 的 MP3 文件。 [eSpeak NG 项目](https://github.com/espeak-ng/espeak-ng) · [ERL 运营方线路资料](https://www.kliaekspres.com/products-fares/klia-transit/)
 
 本目录的 `React.txt`、`React-DOM.txt`、`Three.js.txt` 和 `Lucide.txt` 来自相应发布依赖，保留其许可及版权说明。

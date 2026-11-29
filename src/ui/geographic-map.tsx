@@ -6,7 +6,7 @@ import type { Locale } from '../locales/messages'
 export function GeographicMap({ route, position, locale, next }: { route: RailRoute; position?: number; locale: Locale; next?: number }) {
   const compact = next !== undefined
   const width = compact ? 300 : 122
-  const height = compact ? 54 : 104
+  const height = compact ? 86 : 104
   const map = useMemo(() => {
     const start = route.point(0)
     const end = route.point(route.length)

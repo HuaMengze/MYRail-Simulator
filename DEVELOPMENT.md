@@ -18,6 +18,7 @@
 - Alpha 46 从 Rapid KL 静态 GTFS 导入 Putrajaya Line 双向、工作日及周末的班距与停站模板。用 `node scripts/import-putrajaya-gtfs.mjs <解压后的 GTFS 目录>` 更新数据。对向车次由班距生成，停站补时和最小车距由游戏计算。Putrajaya 站区共用原有列车模型与调度，按两线实际平面走向并以估算标高绘制另一线的股道与车流，摄影模式在站台区默认取双线合景。MRT 站型采用 9 座地下、Jalan Ipoh 半地下、25 座普通有围护高架站及一座独立建模的高架终点。沿线地图建筑和路面共用轨道净空裁切，地下段增加全宽净空。 [Rapid KL 静态 GTFS](https://developer.data.gov.my/realtime-api/gtfs-static) · [MRT Corp 线路资料](https://www.mymrt.com.my/projects/putrajaya-line/) · [Jalan Ipoh 站型](https://www.mymrt.com.my/wp-content/uploads/2017/06/MR_150617_MRT-CORP-AWARDS-STATION-WORK-PACKAGE-TO-IJM_eng.pdf)
 
 - Alpha 47 用既有净空体积约束 MRT 沿线和 Putrajaya 换乘站的树冠、棕榈叶和灌木，并补齐道路折角外扩的查询范围。场景测试复用游戏地形采样来生成双向地图网格，检查每个建筑和路面三角形的顶点及中心。场景视觉检查仍分区进行。
+- Alpha 48 抽出实际地形网格生成函数，沿固定股道每 1.25 米对双向网格做垂直采样，站台和隧道同时检查两侧。16 Sierra 站区的侧缘地形原先高出预留底线最多约 12 厘米。地形裁切复用轨道净空的横向范围，垂向随轨面坡度连续变化，并保留切边的顶点颜色。已生成站盒的普通高架站保留地图轮廓作为地表和植被遮罩，关闭同名普通建筑的重复外壳。测试覆盖已生成的地形，场景逐段目视仍待完成。
 
 在 OpenStreetMap API 的 `/api/0.6/map.json?bbox=` 下载下列范围，另外 31 站按 `src/routes/putrajaya-track.json` 南向停车点的经纬度各加减 0.0036 度获取。把 36 份文件传给 `node scripts/import-putrajaya-corridor.mjs`。范围采用西、南、东、北顺序。
 

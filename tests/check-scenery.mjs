@@ -4,9 +4,9 @@ import { Group, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground
+let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh
 try {
-  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
@@ -20,6 +20,7 @@ try {
     vite.ssrLoadModule('/src/trains/putrajaya-fleet.ts'),
     vite.ssrLoadModule('/src/trains/erl-fleet.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-ground.ts'),
+    vite.ssrLoadModule('/src/rendering/corridor-terrain.ts'),
   ])
 } finally {
   await vite.close()
@@ -31,6 +32,52 @@ const { roadOffsets, roadApproachLift } = surface
 const { StationClearance, stationShoulder } = clearance
 const { renderedStructures, makeTunnelShell } = tunnel
 const { overviewPlatformAt, platformLens } = overview
+const terrainCell = 40
+const cellKey = (x, z) => x + ',' + z
+function terrainProbes(route, frame, structures) {
+  const probes = new Map()
+  for (let s = 0; s < route.length; s += 1.25) {
+    const covered = structures.some(([a, b, kind]) => kind === 'tunnel' && a <= s && s < b)
+    const platform = route.stations.some(stop => Math.abs(s - stop.position) <= stop.platformLength / 2)
+    const { x, z, y, nx, nz } = frame(s)
+    const offsets = covered || platform ? [-8, -7, -5, -3, -1.5, 0, 1.5, 2.4, 3.9, 5.4, 7, 9, 10] : [-1.5, 0, 1.5, 2.4, 3.9, 5.4]
+    for (const offset of offsets) {
+      const px = x + nx * offset, pz = z + nz * offset
+      const key = cellKey(Math.floor(px / terrainCell), Math.floor(pz / terrainCell))
+      const sample = { x: px, z: pz, y, s, top: covered ? 7.12 : 8.55 }
+      const list = probes.get(key)
+      if (list) list.push(sample)
+      else probes.set(key, [sample])
+    }
+  }
+  return probes
+}
+
+function assertTerrainClear(route, geometry, probes) {
+  const positions = geometry.attributes.position.array, faces = geometry.index.array
+  for (let i = 0; i < faces.length; i += 3) {
+    const a = 3 * faces[i], b = 3 * faces[i + 1], c = 3 * faces[i + 2]
+    const x = positions[a], y = positions[a + 1], z = positions[a + 2]
+    const ux = positions[b] - x, uz = positions[b + 2] - z
+    const vx = positions[c] - x, vz = positions[c + 2] - z
+    const det = ux * vz - uz * vx
+    if (Math.abs(det) < 1e-7) continue
+    const xMin = Math.floor(Math.min(x, positions[b], positions[c]) / terrainCell)
+    const xMax = Math.floor(Math.max(x, positions[b], positions[c]) / terrainCell)
+    const zMin = Math.floor(Math.min(z, positions[b + 2], positions[c + 2]) / terrainCell)
+    const zMax = Math.floor(Math.max(z, positions[b + 2], positions[c + 2]) / terrainCell)
+    for (let ix = xMin; ix <= xMax; ix++) for (let iz = zMin; iz <= zMax; iz++) {
+      for (const probe of probes.get(cellKey(ix, iz)) ?? []) {
+        const dx = probe.x - x, dz = probe.z - z
+        const u = (dx * vz - dz * vx) / det, v = (ux * dz - uz * dx) / det
+        if (u < 0 || v < 0 || u + v > 1) continue
+        const lift = y + u * (positions[b + 1] - y) + v * (positions[c + 1] - y) - probe.y
+        assert(lift <= -.335 || lift >= probe.top, `Terrain intersects ${route.direction} clearance at ${probe.s} m (rail offset ${lift} m)`)
+      }
+    }
+  }
+}
+
 {
   const train = mrtFleet.createPutrajayaFleet().player
   assert.equal(train.root.getObjectsByProperty('name', 'pantograph arm').length, 0)
@@ -64,6 +111,10 @@ const { overviewPlatformAt, platformLens } = overview
     const region = scenery.region(route, terminal.position - 430, terminal.position + 430)
     const terminalBuilding = region.buildings.find(building => building[3] === 'PY41 Putrajaya Sentral')
     assert.equal(terminalBuilding?.[2], 'mrt-terminal')
+    const sierra = route.stations.find(station => station.name === '16 Sierra')
+    const sierraRegion = scenery.region(route, sierra.position - 160, sierra.position + 160)
+    assert(sierraRegion.nearbyBuildings.some(row => row[3] === 'PY38 16 Sierra'), 'Keep the real footprint for scenery placement')
+    assert(!sierraRegion.buildings.some(row => row[3] === 'PY38 16 Sierra'), 'Do not render a second station shell')
     assert(region.buildings.some(building => building[3] === 'Park N Ride Presint 7'))
     assert(region.paths.length > 20)
     const rendered = new Group()
@@ -96,7 +147,7 @@ const { overviewPlatformAt, platformLens } = overview
       assert(x > terrain.x0 + 1000 && x < terrain.x0 + terrain.step * (terrain.width - 1) - 1000)
       assert(z > terrain.z0 + 1000 && z < terrain.z0 + terrain.step * (terrain.height - 1) - 1000)
       const stationRegion = scenery.region(route, position - 460, position + 460)
-      assert(stationRegion.buildings.some(row => Math.hypot(row[6] - x, row[7] - z) < 425),
+      assert(stationRegion.nearbyBuildings.some(row => Math.hypot(row[6] - x, row[7] - z) < 425),
         route.direction + ' ' + name + ' needs a mapped building nearby')
       assert(stationRegion.paths.some(row => row[5].some((east, i, points) =>
         i % 3 === 0 && Math.hypot(east - x, points[i + 1] - z) < 425)),
@@ -110,9 +161,14 @@ const { overviewPlatformAt, platformLens } = overview
       assert(Math.abs(previous - current) <= 2.41, 'MRT rail datum must filter steep terrain changes')
     }
     const frame = s => ground.corridorFrame(route, scenery, s)
+    const probes = terrainProbes(route, frame, structures)
     for (let start = -546; start < route.length + 546; start += 546) {
       const group = new Group()
-      makeMappedScenery(group, scenery.region(route, start, start + 546),
+      const region = scenery.region(route, start, start + 546)
+      const terrainGeometry = terrainMesh.corridorTerrainGeometry(route, scenery, structures, frame, start, start + 546, region, envelope)
+      assertTerrainClear(route, terrainGeometry, probes)
+      terrainGeometry.dispose()
+      makeMappedScenery(group, region,
         (ref, x, z) => ground.mappedHeight(route, scenery, structures, frame, ref, x, z),
         () => {}, ref => route.point(scenery.position(route, ref)), envelope)
       for (const mesh of group.children) {
@@ -135,6 +191,7 @@ const { overviewPlatformAt, platformLens } = overview
     }
   }
   assert(mappedTriangles > 10_000)
+  console.log('MRT terrain clearance verified at 1.25 m intervals on both tracks and through station and tunnel shoulders.')
   console.log('MRT mapped geometry clearance verified in both directions:', { mappedTriangles })
 }
 {

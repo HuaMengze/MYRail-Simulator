@@ -96,7 +96,8 @@ export class Corridor {
   private routeMeters = new WeakMap<Route, { forward: number[]; reverse: number[] }>()
   private reverseStops: number[]
 
-  constructor(terrain: TerrainAsset, geometry: MapGeometry, private readonly chainage = erlReference) {
+  constructor(terrain: TerrainAsset, geometry: MapGeometry, private readonly chainage = erlReference,
+    private readonly renderBuilding?: (row: Building) => boolean) {
     this.grid = new ElevationGrid(terrain)
     this.reverseStops = [...chainage.stops].reverse()
     this.buildings = geometry.buildings
@@ -148,7 +149,8 @@ export class Corridor {
   region(route: Route, start: number, end: number): Region {
     const a = this.reference(route, start), b = this.reference(route, end)
     const from = Math.min(a, b), to = Math.max(a, b)
-    const buildings = forRange(this.buildings, from, to)
+    const localBuildings = forRange(this.buildings, from, to)
+    const buildings = this.renderBuilding ? localBuildings.filter(this.renderBuilding) : localBuildings
     const areas = forRange(this.areas, from, to)
     const paths = forRange(this.paths, from, to)
     const maskBuildings = forRange(this.buildings, from - 410, to + 410)

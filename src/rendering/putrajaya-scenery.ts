@@ -5,7 +5,13 @@ import { putrajayaRoutes } from '../routes/putrajaya'
 
 export function createPutrajayaScenery(terrain: TerrainAsset, geometry: MapGeometry = { buildings: [], paths: [], areas: [] }): ScenerySource {
   const route = putrajayaRoutes.southbound
-  return new Corridor(terrain, geometry, { direction: route.direction, stops: route.stations.map(station => station.position) })
+  const elevated = new Set(route.stations.filter(station => station.structure === 'elevated').map(station => station.name))
+  return new Corridor(terrain, geometry, { direction: route.direction, stops: route.stations.map(station => station.position) },
+    row => {
+      // An ordinary elevated station already has a generated envelope. Keep its mapped footprint for ground and vegetation masks.
+      const name = row[2] === 'metro' ? row[3].match(/^PY\d{2}\s+(.+)$/)?.[1] : undefined
+      return !name || !elevated.has(name)
+    })
 }
 
 let loading: Promise<ScenerySource> | undefined

@@ -4,7 +4,7 @@ import type { Point } from './road-surface'
 
 type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number }
 type Plane = (point: Point) => number
-type Section = Bounds & { bottom: number; top: number; planes: Plane[] }
+type Section = Bounds & { bottom: number; top: number; planes: Plane[]; terrainPlanes: Plane[] }
 
 const platformEdges = { left: -8.65, right: 10.75 }
 const trackEdges = { left: -2.6, right: 6.6 }
@@ -157,16 +157,18 @@ export class StationClearance {
       const top = Math.max(a.y, b.y) + topOffset
       const forward = (p: Point) => (p[0] - a.x) * ux + (p[2] - a.z) * uz
       const lateral = (p: Point) => (p[2] - a.z) * ux - (p[0] - a.x) * uz
-      const planes: Plane[] = [
+      const sides: Plane[] = [
         p => forward(p) + seam, p => len + seam - forward(p),
         p => lateral(p) - left, p => right - lateral(p),
-        p => p[1] - bottom, p => top - p[1],
       ]
+      const railHeight = (p: Point) => a.y + (b.y - a.y) * forward(p) / len
+      const planes: Plane[] = [...sides, p => p[1] - bottom, p => top - p[1]]
+      const terrainPlanes: Plane[] = [...sides, p => p[1] - railHeight(p) + .34, p => roofClearance + .3 + railHeight(p) - p[1]]
       const corners: Point[] = []
       for (const x of [left, right]) {
         for (const z of [-seam, len + seam]) corners.push([a.x + z * ux - x * uz, 0, a.z + z * uz + x * ux])
       }
-      sections.push({ ...bounds(corners), bottom, top, planes })
+      sections.push({ ...bounds(corners), bottom, top, planes, terrainPlanes })
     }
   }
 
@@ -205,6 +207,24 @@ export class StationClearance {
   forMappedSurface(points: number[], width = 0, stride = 2) {
     // Road ribbons can flare to 1.5 times their half-width at a mitred bend.
     return this.forGeometry(points, this.surfaceIndex, width * .75 + 1, stride)
+  }
+
+  cutTerrain(triangle: [Point, Point, Point]) {
+    const footprint = bounds(triangle)
+    const low = Math.min(...triangle.map(p => p[1]))
+    const high = Math.max(...triangle.map(p => p[1]))
+    const sections = new Set<Section>()
+    for (const key of cells(footprint)) {
+      for (const section of this.buildingIndex.get(key) ?? []) {
+        if (section.top + .5 >= low && section.bottom <= high && overlap(footprint, section)) sections.add(section)
+      }
+    }
+    let pieces: Point[][] = [triangle]
+    for (const section of sections) {
+      pieces = pieces.flatMap(piece => subtract(piece, section.terrainPlanes))
+      if (!pieces.length) break
+    }
+    return pieces.length !== 1 || pieces[0] !== triangle ? pieces : undefined
   }
 
   private forGeometry(ring: number[], volumes: Map<string, Section[]>, padding = 0, stride = 2) {

@@ -11,6 +11,7 @@ import type { ScenerySource, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
 import { StationClearance, stationShoulder } from './station-clearance'
 import { corridorFrame, groundOffset, mappedHeight } from './corridor-ground'
+import { corridorTerrainGeometry } from './corridor-terrain'
 import { airportHallHalfLength, trackRainExposure } from '../routes/rail-cover'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagTrackWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
@@ -314,34 +315,8 @@ export class RailwayView {
   }
 
   private makeTerrain(group: T.Group, start: number, end: number, region: Region) {
-    const coords: number[] = [], colors: number[] = [], indices: number[] = []
-    const offsets = [-850,-620,-450,-360,-250,-180,-128,-96,-72,-54,-40,-30,-24,-18,-13,-9,-7,-5,0,5,7,9,13,18,24,30,40,54,72,96,128,180,250,360,450,620,850]
-    for (let s = start, row = 0; s <= end; s += 7, row++) {
-      for (const [column, offset] of offsets.entries()) {
-        const point = this.track(s, offset, this.groundOffset(s, offset))
-        coords.push(point.x, point.y, point.z)
-        const variation = 0.5 + 0.5 * Math.sin(s * 1.89 + offset * 2.48 + Math.sin(s * 0.63 + offset))
-        const cover = this.corridor.cover(region, point.x, point.z)
-        if (cover === 'lake' && Math.abs(offset) > 11) coords[coords.length - 2] -= 0.95
-        const color = new T.Color().setHSL(0.225 + variation * 0.066, 0.42 + variation * 0.2, 0.16 + variation * 0.105)
-        if (cover === 'solid' || cover === 'lot' || cover === 'apron') color.setHSL(0.12, 0.08, 0.22 + variation * 0.07)
-        if (cover === 'lake') color.setHSL(0.45, 0.22, 0.21 + variation * 0.05)
-        if (cover === 'forest') color.multiplyScalar(0.8)
-        if (cover === 'field') color.setHSL(0.205 + variation * 0.04, 0.39, 0.19 + variation * 0.075)
-        if (Math.abs(offset) < 7) color.setHSL(0.135, 0.19, 0.17 + variation * 0.07)
-        if (this.inTunnel(s)) color.setHSL(0.11, 0.11, 0.13 + variation * 0.03)
-        colors.push(color.r, color.g, color.b)
-        if (column > 0 && row > 0) {
-          const a = row * offsets.length + column
-          indices.push(a - offsets.length - 1, a - offsets.length, a - 1, a - offsets.length, a, a - 1)
-        }
-      }
-    }
-    const geometry = new T.BufferGeometry()
-    geometry.setAttribute('position', new T.Float32BufferAttribute(coords, 3))
-    geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-    geometry.setIndex(indices)
-    geometry.computeVertexNormals()
+    const clearance = this.route.fullSceneryClearance ? this.stationClearance : undefined
+    const geometry = corridorTerrainGeometry(this.route, this.corridor, this.structures, s => this.frame(s), start, end, region, clearance)
     group.add(new T.Mesh(geometry, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 })))
   }
 

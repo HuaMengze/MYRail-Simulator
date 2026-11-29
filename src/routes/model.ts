@@ -44,7 +44,7 @@ type RouteData<R extends RailRoute> = Omit<R, Derived> & {
   signals?: readonly Signal[]
 }
 
-function sample(points: readonly TrackPoint[], position: number) {
+export function sampleTrackPoint(points: readonly TrackPoint[], position: number) {
   let low = 0
   let high = points.length - 1
   while (high - low > 1) {
@@ -76,6 +76,6 @@ export function defineRoute<Service extends string, Stop extends string, Directi
     ...route, signals: signals ?? buildSignalPlan(stations, length),
     mapTrace: trace.filter(([position]) => position >= 0 && position <= length),
     speedLimit: position => speedZones.findLast(zone => zone.from <= position)?.limit ?? speedZones[0].limit,
-    point: position => sample(trace, position),
+    point: position => sampleTrackPoint(trace, position),
   }
 }

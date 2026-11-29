@@ -136,17 +136,6 @@ function assertTerrainClear(route, geometry, probes) {
     const terminalBuilding = region.buildings.find(building => building[3] === 'PY41 Putrajaya Sentral')
     assert.equal(terminalBuilding?.[2], 'mrt-terminal')
     const sierra = route.stations.find(station => station.name === '16 Sierra')
-    const { platformLength, position: stop, islandTrackSpacing: gap } = sierra
-    const reverse = Object.values(mrt.putrajayaRoutes).find(other => other !== route)
-    const reverseStop = reverse.stations.find(station => station.id === sierra.id)
-    const own = route.point(stop), peer = reverse.point(reverseStop.position)
-    assert(Math.abs(Math.hypot(peer.x - own.x, peer.z - own.z) - gap) < .25)
-    for (const orientation of [-1, 1]) {
-      const edge = stop + orientation * platformLength / 2
-      assert.equal(platformLayout.opposingTrackOffset(route, edge), gap)
-      assert(platformLayout.opposingTrackOffset(route, edge + orientation * 80) < gap)
-      assert.equal(platformLayout.opposingTrackOffset(route, edge + orientation * 161), platformLayout.parallelTrackSpacing)
-    }
     const sierraRegion = scenery.region(route, sierra.position - 160, sierra.position + 160)
     assert(sierraRegion.nearbyBuildings.some(row => row[3] === 'PY38 16 Sierra'), 'Keep the real footprint for scenery placement')
     assert(!sierraRegion.buildings.some(row => row[3] === 'PY38 16 Sierra'), 'Do not render a second station shell')
@@ -159,9 +148,26 @@ function assertTerrainClear(route, geometry, probes) {
       const { x, z } = route.point(s)
       return new Vector3(x, heightAt(s), z)
     }, structures)
-    assert(structures.some(([from, to, kind]) => kind === 'bridge' && from < stop - platformLength / 2 && to > stop + platformLength / 2))
-    const { x, y, z, nx, nz } = ground.corridorFrame(route, scenery, stop)
-    assert(envelope.contains([x + nx * gap, y + 2, z + nz * gap]), 'Clearance follows the widening adjacent track')
+    const reverse = Object.values(mrt.putrajayaRoutes).find(other => other !== route)
+    const islands = platformLayout.islandStations(route)
+    assert.equal(islands.length, 20)
+    assert(!islands.some(station => station.name === 'Sungai Besi' || station.name === 'Putrajaya Sentral'))
+    for (const station of islands) {
+      const { platformLength, position: stop, islandTrackSpacing: gap } = station
+      const reverseStop = reverse.stations.find(peer => peer.id === station.id)
+      const peer = reverse.point(reverseStop.position)
+      const { x, y, z, nx, nz } = ground.corridorFrame(route, scenery, stop)
+      const right = x + nx * gap, forward = z + nz * gap
+      assert(Math.hypot(right - peer.x, forward - peer.z) < 4.5, station.name + ' adjacent rail follows the mapped station position')
+      assert(envelope.contains([right, y + 2, forward]), station.name + ' adjacent rail has clearance')
+      assert(structures.some(([from, to, kind]) => kind === 'bridge' && from < stop - platformLength / 2 && to > stop + platformLength / 2))
+      for (const orientation of [-1, 1]) {
+        const edge = stop + orientation * platformLength / 2
+        assert.equal(platformLayout.opposingTrackOffset(route, edge), gap)
+        assert(platformLayout.opposingTrackOffset(route, edge + orientation * 80) < gap)
+        assert.equal(platformLayout.opposingTrackOffset(route, edge + orientation * 161), platformLayout.parallelTrackSpacing)
+      }
+    }
     assert.equal(route.stations.filter(station => station.structure === 'underground').length, 9)
     assert.deepEqual(route.stations.filter(station => station.structure === 'trench').map(station => station.name), ['Jalan Ipoh'])
     assert.equal(route.stations.filter(station => station.structure === 'elevated').length, 26)

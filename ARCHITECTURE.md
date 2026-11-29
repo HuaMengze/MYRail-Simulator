@@ -30,7 +30,7 @@
 | 多线路驾驶入口 | `gameplay/drive-catalog.ts` 登记线路与车型，MRT 线路、车型及地景分别在 `routes/putrajaya.ts`、`trains/putrajaya-stock.ts`、`rendering/putrajaya-scenery.ts` | `pnpm test:line` 与驾驶菜单 |
 | 站台穿模、桥面、植被或建筑 | `rendering/station-clearance.ts`、`rendering/corridor-ground.ts`、`rendering/corridor-terrain.ts`、`rendering/corridor-mesh.ts`、`rendering/road-surface.ts` | `pnpm test:scenery` |
 | Salak Tinggi 站台与波浪棚 | `rendering/salak-platform.ts`、`rendering/railway-view.ts` 的站台入口 | `pnpm test:scenery` 与车站俯瞰 |
-| 岛式站台与对向股道 | `routes/platform-layout.ts`、`rendering/railway-view.ts`、`rendering/station-clearance.ts` | `pnpm test:scenery` 与停站开门 |
+| 岛式站台与对向股道 | `routes/putrajaya-island-stations.ts`、`routes/platform-layout.ts`、`rendering/railway-view.ts`、`rendering/station-clearance.ts` | `pnpm test:scenery` 与停站开门 |
 | 车体、车厢、连接与停车对位 | `trains/emu-model.ts`、`trains/erl-livery.ts`、`trains/passenger-coach.ts`、`rendering/train-placement.ts` | `pnpm test:line`、`pnpm test:scenery` |
 | 车内信息屏 | `gameplay/passenger-display.ts`、`trains/onboard-display.ts` | `pnpm test:line` 与客厢过道视角 |
 | HUD、线路图、设置 | `ui/driver-hud.tsx`、`ui/geographic-map.tsx`、`ui/route-dialog.tsx`、`ui/drive-preferences.tsx` 按界面选读 | 构建与浏览器 |

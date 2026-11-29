@@ -21,6 +21,7 @@
 - Alpha 48 抽出实际地形网格生成函数，沿固定股道每 1.25 米对双向网格做垂直采样，站台和隧道同时检查两侧。16 Sierra 站区的侧缘地形原先高出预留底线最多约 12 厘米。地形裁切复用轨道净空的横向范围，垂向随轨面坡度连续变化，并保留切边的顶点颜色。已生成站盒的普通高架站保留地图轮廓作为地表和植被遮罩，关闭同名普通建筑的重复外壳。测试覆盖已生成的地形，场景逐段目视仍待完成。
 - Alpha 49 通过线路的 `positionReference` 统一布城线玩家、对向车和 Putrajaya 邻线车的停车参考。原里程视为编组中心，实际车头按车型长度定位。驾驶室、车灯、停车牌、限速牌和信号实体一起采用车头参考，物理里程、信号判定和存档沿用原值。站台视觉长度暂按 112 米估算，覆盖四节车门和允许的停车误差。横向站型仍需逐站核实，16 Sierra 的官方站型为岛式站台。 [MRT Corp 16 Sierra](https://www.mymrt.com.my/projects/putrajaya-line/stations/16-sierra/)
 - Alpha 50 把 16 Sierra 改为岛台。股道在站中心的间距由双向地图轨迹估为 15.4 米，模拟两端各 160 米渐变。轨道、桥面、第三轨、对向车和净空共用股道偏移。双向玩家列车停站后向中央平台开右侧门。月台高度及建筑横断面为模拟值，其他站的岛式和分层布局需逐站核实。 [MRT Corp 16 Sierra](https://www.mymrt.com.my/projects/putrajaya-line/stations/16-sierra/)
+- Alpha 51 把已核实的普通高架岛式站扩展至 20 座，分类集中在 `routes/putrajaya-island-stations.ts`。股道间距由两条 OSM 方向轨迹的站点投影估算。双向逐站检查相邻股道位置、桥面及地形净空，浏览器检查了 Kuchai 和 Serdang Raya Utara 实际到站开门。其他侧式、地下分层及换乘总站的独立站型仍待建模。 [MRT Corp 车站目录](https://www.mymrt.com.my/projects/putrajaya-line/stations/) · [Kuchai](https://www.mymrt.com.my/projects/putrajaya-line/stations/kuchai/) · [Serdang Raya Utara](https://www.mymrt.com.my/projects/putrajaya-line/stations/serdang-raya-utara/)
 
 在 OpenStreetMap API 的 `/api/0.6/map.json?bbox=` 下载下列范围，另外 31 站按 `src/routes/putrajaya-track.json` 南向停车点的经纬度各加减 0.0036 度获取。把 36 份文件传给 `node scripts/import-putrajaya-corridor.mjs`。范围采用西、南、东、北顺序。
 

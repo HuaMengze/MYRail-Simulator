@@ -1,15 +1,16 @@
-import { defineRoute } from './model'
+import { defineRoute, sampleTrackPoint } from './model'
 import type { RailRoute, TrackPoint, TrackStructure } from './model'
 import trackData from './putrajaya-track.json'
 import { putrajayaElevation } from './putrajaya-profile'
+import { elevatedIslandStations } from './putrajaya-island-stations'
 
 type Direction = 'southbound' | 'northbound'
 export type PutrajayaRoute = RailRoute<'mrt-putrajaya', string, Direction>
 
-function makeRoute(data: typeof trackData[number], direction: Direction): PutrajayaRoute {
+function buildTrace(data: typeof trackData[number]): TrackPoint[] {
   // Match the ERL local axes: metres east and south of KL Sentral.
   let distance = 0
-  const trace: TrackPoint[] = data.track.map(([latitude, longitude], index) => {
+  return data.track.map(([latitude, longitude], index) => {
     const x = (longitude - 101.6866388) * 111_195 * Math.cos(3.1338872 * Math.PI / 180)
     const z = (3.1338872 - latitude) * 111_195
     const previous = index ? data.track[index - 1] : null
@@ -17,13 +18,38 @@ function makeRoute(data: typeof trackData[number], direction: Direction): Putraj
       (longitude - previous[1]) * Math.cos((latitude + previous[0]) * Math.PI / 360))
     return [distance, x, z]
   })
-  const stations = data.stops.map(([index, name], i) => {
+}
+
+const traces = trackData.map(buildTrace)
+
+function islandSpacing(index: number, station: number, position: number, name: string) {
+  if (!elevatedIslandStations.has(name)) return undefined
+  const trace = traces[index]
+  const peerStops = trackData[1 - index].stops
+  const [peerNode, peerName] = peerStops[peerStops.length - 1 - station]
+  if (peerName !== name) throw new Error('Mismatched MRT island stop: ' + name)
+  const [, x, z] = traces[1 - index][Number(peerNode)]
+  const anchor = sampleTrackPoint(trace, position)
+  const before = sampleTrackPoint(trace, position - 10)
+  const after = sampleTrackPoint(trace, position + 10)
+  const dx = after.x - before.x, dz = after.z - before.z
+  const offset = ((z - anchor.z) * dx - (x - anchor.x) * dz) / Math.hypot(dx, dz)
+  if (offset < 10 || offset > 23) throw new Error('MRT island track layout is outside the supported width: ' + name)
+  return Math.round(offset * 10) / 10
+}
+
+function makeRoute(index: number, direction: Direction): PutrajayaRoute {
+  const data = trackData[index], trace = traces[index]
+  const distance = trace.at(-1)![0]
+  const stations = data.stops.map(([node, label], i) => {
     const ordinal = direction === 'southbound' ? i : 35 - i
     // Jalan Ipoh is a partially below-grade transition. Sentul Barat through
     // Chan Sow Lin are the nine enclosed underground stations.
     const structure = ordinal === 13 ? 'trench' : ordinal >= 14 && ordinal <= 22 ? 'underground' : 'elevated'
-    return { id: `mrt-py-${ordinal}`, name: String(name), position: trace[Number(index)][0],
-      platformLength: 112, dwellSeconds: 30, structure, ...(ordinal === 32 ? { islandTrackSpacing: 15.4 } : {}) }
+    const position = trace[Number(node)][0], name = String(label)
+    const spacing = islandSpacing(index, i, position, name)
+    return { id: `mrt-py-${ordinal}`, name, position, platformLength: 112, dwellSeconds: 30, structure,
+      ...(spacing === undefined ? {} : { islandTrackSpacing: spacing }) }
   }) as unknown as PutrajayaRoute['stations']
   const structures: TrackStructure[] = data.sections.map(([start, end, kind]) =>
     [trace[Number(start)][0], trace[Number(end)][0], kind === 'tunnel' ? 'tunnel' : 'bridge'])
@@ -47,6 +73,6 @@ function makeRoute(data: typeof trackData[number], direction: Direction): Putraj
 }
 
 export const putrajayaRoutes = {
-  southbound: makeRoute(trackData[0], 'southbound'),
-  northbound: makeRoute(trackData[1], 'northbound'),
+  southbound: makeRoute(0, 'southbound'),
+  northbound: makeRoute(1, 'northbound'),
 }

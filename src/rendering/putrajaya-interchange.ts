@@ -3,7 +3,7 @@ import type { RailRoute } from '../routes/model'
 import type { TrafficTrain } from '../engine/traffic'
 import type { TrainModel } from '../trains/model'
 import type { Region, ScenerySource } from './corridor'
-import { TrainPlacement } from './train-placement'
+import { trainFrontOffset, TrainPlacement } from './train-placement'
 
 export interface InterchangeRenderData {
   route: RailRoute
@@ -87,7 +87,10 @@ export class PutrajayaInterchangeView {
     if (!this.group.visible) return
     const traffic = this.data.trainAt(clock)
     this.train.root.visible = Boolean(traffic)
-    if (traffic) this.placement.place(this.train, traffic.front, traffic.direction, this.track)
+    if (traffic) {
+      const front = traffic.front + traffic.direction * trainFrontOffset(this.data.route, this.train.layout)
+      this.placement.place(this.train, front, traffic.direction, this.track)
+    }
   }
 
   photoView(player: T.Vector3) {

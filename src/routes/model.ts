@@ -25,6 +25,7 @@ export interface RailRoute<Service extends string = string, Stop extends string 
   length: number
   designSpeed: number
   electrification?: 'third-rail'
+  positionReference?: 'center' | 'front'
   fullSceneryClearance?: boolean
   signals: readonly Signal[]
   speedZones: readonly SpeedZone[]

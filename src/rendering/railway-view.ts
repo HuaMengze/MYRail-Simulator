@@ -18,7 +18,7 @@ import type { EnvironmentFrame } from '../environment/weather'
 import type { ListeningPosition } from '../audio/sound'
 import { defaultQuality, qualityPresets, renderRatio } from './quality'
 import type { Quality } from './quality'
-import { TrainPlacement } from './train-placement'
+import { trainFrontOffset, TrainPlacement } from './train-placement'
 import { CabDesk } from './cab-desk'
 import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
@@ -130,6 +130,7 @@ export class RailwayView {
   private switchBlades: T.Group | null = null
   private trafficModels = new Map<string, TrainModel[]>()
   private playerTrain: TrainModel
+  private readonly playerFrontOffset: number
   private doorAmount = 0
   private lastDraw = 0
   private trainPlacement = new TrainPlacement()
@@ -156,6 +157,7 @@ export class RailwayView {
     this.trafficModels.set('preceding', [models.preceding])
     this.trafficModels.set('opposing', [models.opposing])
     this.playerTrain = models.player
+    this.playerFrontOffset = trainFrontOffset(route, this.playerTrain.layout)
     const observation = this.playerTrain.observation
     this.coach = observation?.car ?? null
     this.passengerCoaches = observation?.coaches ?? (observation ? [observation.car] : [])
@@ -288,12 +290,13 @@ export class RailwayView {
   }
 
   private makeSignals(group: T.Group, chunk: number, start: number, end: number) {
-    const signals = this.route.signals.filter(signal => signal.position >= start && signal.position < end)
+    const signals = this.route.signals.filter(signal => signal.position + this.playerFrontOffset >= start
+      && signal.position + this.playerFrontOffset < end)
     if (!signals.length) return
     const steel = material('#777d77')
     const black = material('#252c2e')
     for (const signal of signals) {
-      const s = signal.position
+      const s = signal.position + this.playerFrontOffset
       const mast = new T.Group()
       mast.position.copy(this.track(s, -2.9))
       mast.rotation.y = this.signHeading(s)
@@ -450,7 +453,8 @@ export class RailwayView {
     for (const station of this.route.stations) {
       if (station.position >= start && station.position < end) this.makeStation(group, station)
     }
-    for (const { from: s, limit } of this.route.speedZones.slice(1)) {
+    for (const { from, limit } of this.route.speedZones.slice(1)) {
+      const s = from + this.playerFrontOffset
       if (s < start || s >= end) continue
       const sign = new T.Group()
       sign.position.copy(this.track(s, 2.5))
@@ -617,10 +621,11 @@ export class RailwayView {
   }
 
   private makeStopSign(group: T.Group, position: number) {
-    if (position <= 0) return
+    const front = position + this.playerFrontOffset
+    if (front <= 0) return
     const stop = new T.Group()
-    stop.position.copy(this.track(position, -1.62))
-    stop.rotation.y = this.signHeading(position)
+    stop.position.copy(this.track(front, -1.62))
+    stop.rotation.y = this.signHeading(front)
     addBox(stop, material('#c0c0a8'), 0, 0.9, 0, 0.09, 1.8, 0.09)
     this.sign(stop, 'STOP', 0, 1.8, 0, 1.04, 0.5, '#8a3e2d', '#fff4da')
     group.add(stop)
@@ -689,12 +694,13 @@ export class RailwayView {
   }
 
   enterPhoto(state: Snapshot) {
-    const tunnel = this.inTunnel(state.position)
-    const eye = this.track(state.position + (tunnel ? -26 : 10), tunnel ? 2.8 : 14, tunnel ? 4.65 : 7.9)
+    const front = state.position + this.playerFrontOffset
+    const tunnel = this.inTunnel(front)
+    const eye = this.track(front + (tunnel ? -26 : 10), tunnel ? 2.8 : 14, tunnel ? 4.65 : 7.9)
     const transfer = this.interchange && Math.abs(state.position - this.interchange.playerStop) <= 50
       ? this.interchangeView?.photoView(this.track(this.interchange.playerStop)) : undefined
     this.photo = transfer ? new PhotoCamera(transfer.eye, transfer.target)
-      : new PhotoCamera(eye, this.track(state.position - 19, 0, 1.85))
+      : new PhotoCamera(eye, this.track(front - 19, 0, 1.85))
     if (!this.playerTrain.root.visible) this.doorAmount = state.doors ? 1 : 0
     this.cab.visible = false
     this.resize()
@@ -760,10 +766,12 @@ export class RailwayView {
     return this.structures.some(([a, b, kind]) => kind === 'tunnel' && position >= a - margin && position < b + margin)
   }
 
+  cabInTunnel(position: number) { return this.inTunnel(position + this.playerFrontOffset) }
+
   private listenerPosition(position: number) {
     const { carLength, carPitch } = this.playerTrain.layout
     const offset = this.mode === 'chase' ? 26 : this.mode === 'passenger' && this.coach !== null ? carLength / 2 + this.coach * carPitch : 0
-    return position - offset
+    return position + this.playerFrontOffset - offset
   }
 
   weatherExposed(position: number) {
@@ -785,8 +793,9 @@ export class RailwayView {
       const end = platform.position + platform.platformLength / 2
       this.rig.position.copy(this.track(end + 16, 2, 5.1))
     } else {
-      const enclosed = this.inTunnel(position) || this.inTunnel(position + 23)
-      this.rig.position.copy(this.track(position + (enclosed ? 16 : 23), enclosed ? 3 : 7.1, enclosed ? 4.6 : 8.8))
+      const front = position + this.playerFrontOffset
+      const enclosed = this.inTunnel(front) || this.inTunnel(front + 23)
+      this.rig.position.copy(this.track(front + (enclosed ? 16 : 23), enclosed ? 3 : 7.1, enclosed ? 4.6 : 8.8))
     }
     const { carLength } = this.playerTrain.layout
     this.playerTrain.cars[0].localToWorld(this.aim.set(0, 1.8, -carLength / 2))
@@ -801,11 +810,13 @@ export class RailwayView {
 
   private placeTrain(model: TrainModel, train: { front: number; direction: 1 | -1 }, siding: Siding | null) {
     const offset = (s: number) => train.direction === -1 ? oppositeTrack : siding ? sidingOffsetAt(siding, s) : 0
-    this.trainPlacement.place(model, train.front, train.direction, s => this.track(s, offset(s), 0.13))
+    const front = train.front + train.direction * trainFrontOffset(this.route, model.layout)
+    this.trainPlacement.place(model, front, train.direction, s => this.track(s, offset(s), 0.13))
   }
 
   draw(state: Snapshot, environment: EnvironmentFrame) {
     const { position, speed } = state
+    const front = position + this.playerFrontOffset
     const siding = state.traffic?.siding ?? null
     if (this.siding !== siding) { this.siding = siding; this.lastChunk = Number.NaN; this.clearChunks() }
     const wetness = Math.round(environment.wet * 32) / 32
@@ -871,23 +882,23 @@ export class RailwayView {
       this.rig.lookAt(this.aim.multiplyScalar(-1).addScaledVector(this.rig.position, 2))
     } else if (this.mode === 'chase') {
       this.lastInspection = null
-      const nearbyStructure = this.inTunnel(position, 26)
+      const nearbyStructure = this.inTunnel(front, 26)
       const atStation = this.route.stations.some(station => Math.abs(station.position - position) < 170)
-      this.rig.position.copy(this.track(position - 26, 3.3, nearbyStructure || atStation ? 4.9 : 7.5))
-      this.aim.copy(this.track(position + 5, 0, 2.45))
+      this.rig.position.copy(this.track(front - 26, 3.3, nearbyStructure || atStation ? 4.9 : 7.5))
+      this.aim.copy(this.track(front + 5, 0, 2.45))
       this.camera.rotation.x = 0
       this.rig.lookAt(this.aim.multiplyScalar(-1).addScaledVector(this.rig.position, 2))
     } else {
       this.lastInspection = null
       const bump = Math.sin(position * 0.67) * Math.min(speed / 27, 1) * 0.014
-      this.rig.position.copy(this.track(position, 0.09, (this.mode === 'cab' ? 3.18 : 2.78) + bump))
+      this.rig.position.copy(this.track(front, 0.09, (this.mode === 'cab' ? 3.18 : 2.78) + bump))
       this.camera.rotation.x = -0.027
-      this.rig.rotation.set(0, this.signHeading(position), Math.sin(position * 0.054) * Math.min(speed / 30, 1) * 0.003)
+      this.rig.rotation.set(0, this.signHeading(front), Math.sin(position * 0.054) * Math.min(speed / 30, 1) * 0.003)
     }
     const covered = !this.weatherExposed(position)
     const dome = this.atmosphere.sky
     dome.position.copy(this.rig.position)
-    const heading = this.frame(position)
+    const heading = this.frame(front)
     const cameraSpeed = this.photo || (this.mode === 'overview' && this.lastInspection) ? 0 : speed
     const weather = environment.lightning && (state.phase === 'complete' || state.phase === 'overrun')
       ? { ...environment, lightning: 0 } : environment
@@ -895,7 +906,7 @@ export class RailwayView {
       { x: heading.nz, z: -heading.nx }, !this.rainExposed(position))
     if (this.cab.visible) this.desk.update(state)
     const beam = this.atmosphere.headlight
-    beam.position.copy(this.track(position + .68, 0, 1.17))
+    beam.position.copy(this.track(front + .68, 0, 1.17))
     beam.target.position.set(beam.position.x + heading.nz * 55, beam.position.y - .8, beam.position.z - heading.nx * 55)
     this.renderer.render(this.scene, this.camera)
   }

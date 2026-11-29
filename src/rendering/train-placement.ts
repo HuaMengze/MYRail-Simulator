@@ -1,5 +1,12 @@
 import { Matrix4, Vector3 } from 'three'
 import type { TrainModel } from '../trains/model'
+import { consistLength } from '../trains/consist'
+import type { ConsistLayout } from '../trains/consist'
+import type { RailRoute } from '../routes/model'
+
+export function trainFrontOffset(route: Pick<RailRoute, 'positionReference'>, layout: ConsistLayout) {
+  return route.positionReference === 'center' ? consistLength(layout) / 2 : 0
+}
 
 export class TrainPlacement {
   private front = new Vector3()

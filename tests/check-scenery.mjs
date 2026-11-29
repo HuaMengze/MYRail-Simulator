@@ -4,9 +4,9 @@ import { Group, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh
+let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement
 try {
-  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
@@ -21,6 +21,7 @@ try {
     vite.ssrLoadModule('/src/trains/erl-fleet.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-ground.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-terrain.ts'),
+    vite.ssrLoadModule('/src/rendering/train-placement.ts'),
   ])
 } finally {
   await vite.close()
@@ -104,8 +105,24 @@ function assertTerrainClear(route, geometry, probes) {
   const scenery = mrtScenery.createPutrajayaScenery(terrain, geometry)
   const referenceRoute = mrt.putrajayaRoutes.southbound
   const reference = referenceRoute.stations.at(-1).position
+  const trainPlacement = new placement.TrainPlacement()
   let mappedTriangles = 0
   for (const route of Object.values(mrt.putrajayaRoutes)) {
+    const frontOffset = placement.trainFrontOffset(route, train.layout)
+    assert.equal(placement.trainFrontOffset(routes.airport, train.layout), 0)
+    for (const station of route.stations) {
+      for (const direction of [1, -1]) for (const error of [-12, 0, 12]) {
+        const front = station.position + error + direction * frontOffset
+        trainPlacement.place(train, front, direction, s => new Vector3(0, 0, s - station.position))
+        for (const car of train.cars) {
+          for (const door of car.getObjectsByProperty('name', 'passenger-door-leaf')) {
+            const along = door.getWorldPosition(new Vector3()).z
+            assert(Math.abs(along) + door.scale.z / 2 < station.platformLength / 2,
+              `${station.name} door extends beyond the platform at error ${error} m`)
+          }
+        }
+      }
+    }
     const terminal = route.stations.find(station => station.name === 'Putrajaya Sentral')
     assert.equal(scenery.position(route, reference), terminal.position)
     const region = scenery.region(route, terminal.position - 430, terminal.position + 430)

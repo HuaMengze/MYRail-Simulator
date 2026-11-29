@@ -176,7 +176,7 @@ export function App() {
   const assessment = useMemo(() => state.phase === 'complete' && !passenger
     ? assessRun(state.scores, punctuality, state.energyKWh, isErlRoute(route) ? erlTractionReference(route, startIndex, vehicle) : undefined)
     : null, [state.phase, state.scores, state.energyKWh, punctuality, passenger, route, startIndex, vehicle])
-  const underground = viewRef.current?.inTunnel(state.position)
+  const underground = viewRef.current?.cabInTunnel(state.position)
     ?? route.structures.some(([from, to, kind]) => kind === 'tunnel' && state.position >= from && state.position < to)
   const hint = state.signalPassed ? signal.signalFailed
     : feedback === 'waitSchedule' || (state.timetable && state.timetable.waitRemaining > 0 && state.phase === 'ready') ? schedule.waitSchedule

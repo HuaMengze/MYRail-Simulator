@@ -35,6 +35,9 @@ const { overviewPlatformAt, platformLens } = overview
   assert.equal(erlFleet.createErlFleet('transit').player.root.getObjectsByProperty('name', 'pantograph arm').length, 2)
   const terrain = JSON.parse(readFileSync(new URL('../public/geography/putrajaya-terrain.json', import.meta.url)))
   const geometry = JSON.parse(readFileSync(new URL('../public/geography/putrajaya-corridor.json', import.meta.url)))
+  assert(geometry.paths.some(row => row[1] === 'footway' && row[2] === 0))
+  assert(geometry.paths.filter(row => row[0] > 5000).every(row => row[5].some((value, index) => index % 3 === 2 && value > 0)),
+    'Each mapped road and walkway needs per-vertex route chainage for elevation')
   assert.equal(Buffer.from(terrain.heights, 'base64').length, 2 * terrain.width * terrain.height)
   const scenery = mrtScenery.createPutrajayaScenery(terrain, geometry)
   const referenceRoute = mrt.putrajayaRoutes.southbound
@@ -50,10 +53,16 @@ const { overviewPlatformAt, platformLens } = overview
     makeMappedScenery(rendered, region, (_s, x, z) => ({ ground: scenery.groundElevation(x, z), gap: 25 }),
       () => {}, s => route.point(scenery.position(route, s)))
     assert(rendered.getObjectByName('Mapped buildings'))
-    const stationHeights = route.stations.map(({ position }) => {
+    const stationHeights = route.stations.map(({ position, name }) => {
       const { x, z } = route.point(position)
       assert(x > terrain.x0 + 1000 && x < terrain.x0 + terrain.step * (terrain.width - 1) - 1000)
       assert(z > terrain.z0 + 1000 && z < terrain.z0 + terrain.step * (terrain.height - 1) - 1000)
+      const stationRegion = scenery.region(route, position - 460, position + 460)
+      assert(stationRegion.buildings.some(row => Math.hypot(row[6] - x, row[7] - z) < 425),
+        route.direction + ' ' + name + ' needs a mapped building nearby')
+      assert(stationRegion.paths.some(row => row[5].some((east, i, points) =>
+        i % 3 === 0 && Math.hypot(east - x, points[i + 1] - z) < 425)),
+        route.direction + ' ' + name + ' needs a mapped road or walkway nearby')
       return scenery.groundElevation(x, z)
     })
     assert(Math.max(...stationHeights) - Math.min(...stationHeights) > 25, 'MRT ground relief must reach every station')

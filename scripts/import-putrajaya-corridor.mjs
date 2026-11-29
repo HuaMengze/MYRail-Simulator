@@ -35,6 +35,26 @@ for (const path of process.argv.slice(2)) {
 const buildings = [], paths = [], areas = []
 const roadWidths = { motorway: 13, trunk: 11, primary: 10, secondary: 9, tertiary: 8, residential: 6,
   unclassified: 6, service: 4, living_street: 4, footway: 2, pedestrian: 3, cycleway: 2, steps: 2 }
+
+function importPath(points, style, layer, width, lanes) {
+  // A long road way can span multiple scenery chunks. Index shorter pieces so
+  // the whole way does not disappear when its centre leaves the loaded region.
+  // Keep bridges intact so their approach profiles are built from true ends.
+  let start = 0, total = 0
+  for (let i = 1; i < points.length; i++) {
+    total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
+    if (i < points.length - 1 && (layer > 0 || total < 220)) continue
+    const part = points.slice(start, i + 1)
+    const midpoint = nearest((part[0][0] + part.at(-1)[0]) / 2, (part[0][1] + part.at(-1)[1]) / 2)
+    const projected = part.map(point => nearest(...point))
+    if (midpoint.distance <= 420 || projected.some(point => point.distance <= 300)) {
+      const vertices = part.flatMap(([x, z], index) => [round(x), round(z), projected[index].reference])
+      paths.push([midpoint.reference, style, layer, width, lanes, vertices])
+    }
+    start = i
+    total = 0
+  }
+}
 for (const { id, nodes: nodeIds, tags = {} } of ways.values()) {
   if (nodeIds.length < 2 || nodeIds.some(id => !nodes.has(id))) continue
   const points = nodeIds.map(id => project(nodes.get(id)))
@@ -64,11 +84,10 @@ for (const { id, nodes: nodeIds, tags = {} } of ways.values()) {
   }
   const width = roadWidths[tags.highway]
   if (!width || tags.tunnel === 'yes' || tags.indoor === 'yes' || tags.highway === 'steps') continue
-  const style = width <= 3 ? 'walk' : width >= 8 ? 'road' : 'street'
   const layer = Math.min(3, Math.max(0, Number(tags.layer) || (tags.bridge && tags.bridge !== 'no' ? 1 : 0)))
+  const style = width <= 3 ? layer > 0 ? 'walk' : 'footway' : width >= 8 ? 'road' : 'street'
   const lanes = Number(tags.lanes) || (style === 'road' ? 2 : 1)
-  if (center.distance > 420 && !points.some(point => nearest(...point).distance <= 300)) continue
-  paths.push([center.reference, style, layer, width, lanes, points.flatMap(([x, z]) => [round(x), round(z), 0])])
+  importPath(points, style, layer, width, lanes)
 }
 
 for (const layer of [buildings, paths, areas]) layer.sort((a, b) => a[0] - b[0])

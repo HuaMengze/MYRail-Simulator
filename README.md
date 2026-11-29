@@ -1,4 +1,4 @@
-# MYRail Simulator · Alpha 41
+# MYRail Simulator · Alpha 42
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
 
@@ -13,6 +13,8 @@ Alpha 39 在乘客观光中加入 Putrajaya 换乘。停站时可转到另一条
 Alpha 40 为 MRT 全线加入 90 米采样间距的公开地形高程。轨面采用平滑的渲染基准和模拟的高架、隧道高度。
 
 Alpha 41 为五个 MRT 站区加入基于 OpenStreetMap 的建筑、道路与地表轮廓，包括 Putrajaya Sentral 换乘中心、巴士总站与停车楼。
+
+Alpha 42 将地图地景扩展到全部 36 个 MRT 运营站周边，双向共用建筑、道路与地表轮廓。
 
 ## 单文件网页版
 

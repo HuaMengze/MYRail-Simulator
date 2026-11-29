@@ -3,7 +3,7 @@ import { fetchLocalAsset } from '../local-assets'
 import { roadEndKey } from './road-surface'
 
 export type BuildingStyle = 'sentral' | 'mall' | 'tbs' | 'station' | 'metro' | 'bus' | 'parking' | 'depot' | 't1' | 'tower' | 'towerGlass' | 'pier' | 'hotel' | 'platform' | 'gateway' | 't2' | 'roof' | 'housing' | 'urban'
-export type PathStyle = 'road' | 'street' | 'walk' | 'rail' | 'metro' | 'river' | 'runway' | 'taxi'
+export type PathStyle = 'road' | 'street' | 'walk' | 'footway' | 'rail' | 'metro' | 'river' | 'runway' | 'taxi'
 export type AreaStyle = 'forest' | 'field' | 'lake' | 'lot' | 'apron'
 export type Building = [s: number, id: number, style: BuildingStyle, label: string, height: number, minHeight: number, x: number, z: number, outer: number[], holes: number[][]]
 export type Path = [s: number, style: PathStyle, layer: number, width: number, lanes: number, points: number[]]
@@ -182,7 +182,7 @@ export class Corridor {
     const cover = this.cover(region, x, z)
     if (cover === 'solid' || cover === 'lake' || cover === 'lot' || cover === 'apron') return true
     for (const [, style, layer, width, , points] of region.nearbyPaths) {
-      if (layer !== 0 || style === 'walk') continue
+      if (layer !== 0 || style === 'walk' || style === 'footway') continue
       const margin = width / 2 + 4
       for (let i = 3; i < points.length; i += 3) {
         const a = points[i - 3], b = points[i - 2], c = points[i], d = points[i + 1]

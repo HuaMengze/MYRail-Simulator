@@ -328,6 +328,10 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
       strip(waterBatch, width, 0, 0, water)
       continue
     }
+    if (style === 'footway') {
+      strip(batch, width, .08, 0, concrete)
+      continue
+    }
     if (walk) {
       for (const [from, to] of exposedWalkway(a, b, region.nearbyBuildings, buildingLevels, width / 2 + .35)) {
         if ((from > 0 || to < 1) && (to - from) * length < .8) continue

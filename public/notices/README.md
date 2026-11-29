@@ -8,6 +8,8 @@
 
 MRT Putrajaya 的 `geography/putrajaya-terrain.json` 使用同一数据集的 Skadi 瓦片 N02E101 和 N03E101。项目将两块高程数据重采样为 90 米网格。 [Terrain Tiles 资料及许可](https://registry.opendata.aws/terrain-tiles/) · [Tilezen 高程数据署名](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 
+MRT 的 `geography/putrajaya-corridor.json` 由 OpenStreetMap 地图导出生成，包含五处站区的建筑轮廓、道路、人行道和部分地表要素。数据按 ODbL 1.0 使用。 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+
 报站文案是游戏演绎，语音由 eSpeak NG 离线合成。发布包包含生成后的 WAV 文件。 [eSpeak NG 项目](https://github.com/espeak-ng/espeak-ng) · [ERL 运营方线路资料](https://www.kliaekspres.com/products-fares/klia-transit/)
 
 本目录的 `React.txt`、`React-DOM.txt`、`Three.js.txt` 和 `Lucide.txt` 来自相应发布依赖，保留其许可及版权说明。

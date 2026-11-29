@@ -34,9 +34,22 @@ const { overviewPlatformAt, platformLens } = overview
   assert.equal(mrtFleet.createPutrajayaFleet().player.root.getObjectsByProperty('name', 'pantograph arm').length, 0)
   assert.equal(erlFleet.createErlFleet('transit').player.root.getObjectsByProperty('name', 'pantograph arm').length, 2)
   const terrain = JSON.parse(readFileSync(new URL('../public/geography/putrajaya-terrain.json', import.meta.url)))
+  const geometry = JSON.parse(readFileSync(new URL('../public/geography/putrajaya-corridor.json', import.meta.url)))
   assert.equal(Buffer.from(terrain.heights, 'base64').length, 2 * terrain.width * terrain.height)
-  const scenery = mrtScenery.createPutrajayaScenery(terrain)
+  const scenery = mrtScenery.createPutrajayaScenery(terrain, geometry)
+  const referenceRoute = mrt.putrajayaRoutes.southbound
+  const reference = referenceRoute.stations.at(-1).position
   for (const route of Object.values(mrt.putrajayaRoutes)) {
+    const terminal = route.stations.find(station => station.name === 'Putrajaya Sentral')
+    assert.equal(scenery.position(route, reference), terminal.position)
+    const region = scenery.region(route, terminal.position - 430, terminal.position + 430)
+    assert(region.buildings.some(building => building[3] === 'PY41 Putrajaya Sentral'))
+    assert(region.buildings.some(building => building[3] === 'Park N Ride Presint 7'))
+    assert(region.paths.length > 20)
+    const rendered = new Group()
+    makeMappedScenery(rendered, region, (_s, x, z) => ({ ground: scenery.groundElevation(x, z), gap: 25 }),
+      () => {}, s => route.point(scenery.position(route, s)))
+    assert(rendered.getObjectByName('Mapped buildings'))
     const stationHeights = route.stations.map(({ position }) => {
       const { x, z } = route.point(position)
       assert(x > terrain.x0 + 1000 && x < terrain.x0 + terrain.step * (terrain.width - 1) - 1000)

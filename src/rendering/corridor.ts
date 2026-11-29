@@ -8,7 +8,7 @@ export type AreaStyle = 'forest' | 'field' | 'lake' | 'lot' | 'apron'
 export type Building = [s: number, id: number, style: BuildingStyle, label: string, height: number, minHeight: number, x: number, z: number, outer: number[], holes: number[][]]
 export type Path = [s: number, style: PathStyle, layer: number, width: number, lanes: number, points: number[]]
 export type Area = [s: number, style: AreaStyle, x: number, z: number, ring: number[]]
-interface MapGeometry { buildings: Building[]; paths: Path[]; areas: Area[] }
+export interface MapGeometry { buildings: Building[]; paths: Path[]; areas: Area[] }
 export interface TerrainAsset { x0: number; z0: number; width: number; height: number; step: number; heights: string }
 export interface Region extends MapGeometry {
   masks: FootprintMask[]
@@ -26,7 +26,7 @@ interface FootprintMask {
   kind: 'solid' | AreaStyle
 }
 const referenceStops = [0, 9141.42, 31617.3, 46795.87, 56312.35, 58753.25]
-const reverseStops = [...referenceStops].reverse()
+const erlReference = { direction: 'airport', stops: referenceStops }
 
 function forRange<T extends [number, ...unknown[]]>(features: T[], start: number, end: number) {
   let low = 0
@@ -94,9 +94,11 @@ export class Corridor {
   private masks = new Map<Building | Area, FootprintMask>()
   private profiles = new WeakMap<Route, Float32Array>()
   private routeMeters = new WeakMap<Route, { forward: number[]; reverse: number[] }>()
+  private reverseStops: number[]
 
-  constructor(terrain: TerrainAsset, geometry: MapGeometry) {
+  constructor(terrain: TerrainAsset, geometry: MapGeometry, private readonly chainage = erlReference) {
     this.grid = new ElevationGrid(terrain)
+    this.reverseStops = [...chainage.stops].reverse()
     this.buildings = geometry.buildings
     this.paths = geometry.paths
     this.areas = geometry.areas
@@ -134,13 +136,13 @@ export class Corridor {
   }
 
   position(route: Route, reference: number) {
-    return route.direction === 'airport' ? reference
-      : this.remap(reference, referenceStops, this.stationMeters(route).reverse)
+    return route.direction === this.chainage.direction ? reference
+      : this.remap(reference, this.chainage.stops, this.stationMeters(route).reverse)
   }
 
   reference(route: Route, position: number) {
-    return route.direction === 'airport' ? position
-      : this.remap(position, this.stationMeters(route).forward, reverseStops)
+    return route.direction === this.chainage.direction ? position
+      : this.remap(position, this.stationMeters(route).forward, this.reverseStops)
   }
 
   region(route: Route, start: number, end: number): Region {

@@ -1,6 +1,8 @@
 # MYRail Simulator 开发记录
 
-## 当前里程碑 · Alpha 37
+## 当前里程碑 · Beta 3
+
+Beta 3 收录 Alpha 30–37，通过现有 GitHub Pages 地址发布。玩家说明见 [游戏机制说明](GAMEPLAY.md)，历次 Alpha 和 Beta 按时间排列在 [更新记录](UPDATE.md)。
 
 KLIA Transit 与常规 KLIA Ekspres 均有机场方向和市区方向。两条服务有独立的 OpenStreetMap 线路关系、发车站与停站表，沿线场景共用同一地理坐标系。Ekspres 的三座通过站保留在轨道与线路图中，开门、广播、停站倒计时和成绩沿实际停站表推进。
 

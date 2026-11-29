@@ -65,7 +65,8 @@ for (const { id, nodes: nodeIds, tags = {} } of ways.values()) {
   const center = nearest(x, z)
   const label = tags.name ?? ''
   if (closed && tags.building && tags.building !== 'no' && center.distance <= 400) {
-    const style = tags.building === 'roof' ? 'roof'
+    const style = id === 961422433 ? 'mrt-terminal'
+      : tags.building === 'roof' ? 'roof'
       : /Park N Ride|Park & Ride/i.test(label) || tags.building === 'parking' ? 'parking'
       : /Terminal [A-D]|Terminal Putrajaya|Penyelia Bas/i.test(label) ? 'bus'
       : tags.building === 'train_station' ? 'metro'

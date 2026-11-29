@@ -46,13 +46,28 @@ const { overviewPlatformAt, platformLens } = overview
     const terminal = route.stations.find(station => station.name === 'Putrajaya Sentral')
     assert.equal(scenery.position(route, reference), terminal.position)
     const region = scenery.region(route, terminal.position - 430, terminal.position + 430)
-    assert(region.buildings.some(building => building[3] === 'PY41 Putrajaya Sentral'))
+    const terminalBuilding = region.buildings.find(building => building[3] === 'PY41 Putrajaya Sentral')
+    assert.equal(terminalBuilding?.[2], 'mrt-terminal')
     assert(region.buildings.some(building => building[3] === 'Park N Ride Presint 7'))
     assert(region.paths.length > 20)
     const rendered = new Group()
-    makeMappedScenery(rendered, region, (_s, x, z) => ({ ground: scenery.groundElevation(x, z), gap: 25 }),
-      () => {}, s => route.point(scenery.position(route, s)))
-    assert(rendered.getObjectByName('Mapped buildings'))
+    const structures = renderedStructures(route)
+    const heightAt = s => route.elevation(s) + scenery.railDatum(route, s)
+    const envelope = new StationClearance(route, s => {
+      const { x, z } = route.point(s)
+      return new Vector3(x, heightAt(s), z)
+    }, structures)
+    const labels = []
+    makeMappedScenery(rendered, { ...region, buildings: [terminalBuilding], paths: [], areas: [] }, (reference, x, z) => {
+      const s = scenery.position(route, reference), p = route.point(s)
+      return { ground: scenery.groundElevation(x, z), rail: heightAt(s), gap: Math.hypot(x - p.x, z - p.z) }
+    }, name => labels.push(name), s => route.point(scenery.position(route, s)), envelope)
+    assert.deepEqual(labels, ['MRT Putrajaya Sentral · PY41'], route.direction)
+    const vertices = rendered.getObjectByName('Mapped buildings').geometry.getAttribute('position')
+    for (let i = 0; i < vertices.count; i++) {
+      assert(!envelope.contains([vertices.getX(i), vertices.getY(i), vertices.getZ(i)], -.025),
+        route.direction + ' Putrajaya terminal geometry intrudes into the running envelope')
+    }
     const stationHeights = route.stations.map(({ position, name }) => {
       const { x, z } = route.point(position)
       assert(x > terrain.x0 + 1000 && x < terrain.x0 + terrain.step * (terrain.width - 1) - 1000)

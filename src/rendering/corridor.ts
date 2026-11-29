@@ -2,7 +2,7 @@ import type { RailRoute as Route } from '../routes/model'
 import { fetchLocalAsset } from '../local-assets'
 import { roadEndKey } from './road-surface'
 
-export type BuildingStyle = 'sentral' | 'mall' | 'tbs' | 'station' | 'metro' | 'bus' | 'parking' | 'depot' | 't1' | 'tower' | 'towerGlass' | 'pier' | 'hotel' | 'platform' | 'gateway' | 't2' | 'roof' | 'housing' | 'urban'
+export type BuildingStyle = 'sentral' | 'mall' | 'tbs' | 'station' | 'metro' | 'mrt-terminal' | 'bus' | 'parking' | 'depot' | 't1' | 'tower' | 'towerGlass' | 'pier' | 'hotel' | 'platform' | 'gateway' | 't2' | 'roof' | 'housing' | 'urban'
 export type PathStyle = 'road' | 'street' | 'walk' | 'footway' | 'rail' | 'metro' | 'river' | 'runway' | 'taxi'
 export type AreaStyle = 'forest' | 'field' | 'lake' | 'lot' | 'apron'
 export type Building = [s: number, id: number, style: BuildingStyle, label: string, height: number, minHeight: number, x: number, z: number, outer: number[], holes: number[][]]

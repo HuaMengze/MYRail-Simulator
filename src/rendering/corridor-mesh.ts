@@ -2,6 +2,7 @@ import * as T from 'three'
 import { tagWetSurface } from './atmosphere'
 import { insideRing } from './corridor'
 import { exposedWalkway } from './footprint-clearance'
+import { terminalEntrance, terminalFacade } from './putrajaya-terminal'
 import type { StationClearance } from './station-clearance'
 import type { Area, Building, BuildingStyle, Path, Region } from './corridor'
 
@@ -60,7 +61,7 @@ class MeshBatch {
 }
 
 const wallColors: Record<BuildingStyle, string> = {
-  sentral: '#b1ab9c', mall: '#7b8d93', tbs: '#c8c1ae', station: '#9b9f91', metro: '#a2aeb1',
+  sentral: '#b1ab9c', mall: '#7b8d93', tbs: '#c8c1ae', station: '#9b9f91', metro: '#a2aeb1', 'mrt-terminal': '#b1b5b2',
   bus: '#b8b6a8', parking: '#9d9686', depot: '#a0aaa2', t1: '#bac2bc', tower: '#b6b5ac',
   towerGlass: '#34605b', pier: '#b1bcb7', hotel: '#c7b89d', platform: '#8f9b98',
   gateway: '#b5beb9', t2: '#b4c0c3', roof: '#a7aeac', housing: '#a49279', urban: '#8d999e',
@@ -143,10 +144,11 @@ function patternedRoof(batch: MeshBatch, ring: number[], level: number, tile: nu
 }
 
 function buildingLevel(row: Building, height: Height): readonly [number, number] {
-  const [reference, , , , storeys, minHeight, x, z] = row
+  const [reference, , style, , storeys, minHeight, x, z] = row
   const ground = height(reference, x, z)
   const base = (minHeight ? Math.max(ground.ground + minHeight, ground.covered ? ground.rail + 8 : -Infinity) : ground.ground) - 0.28
-  return [base, Math.max(base + 0.45, ground.ground + storeys)]
+  const minimumRoof = style === 'mrt-terminal' ? ground.rail + 9.25 : -Infinity
+  return [base, Math.max(base + 0.45, ground.ground + storeys, minimumRoof)]
 }
 
 function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: Label, track: (s: number) => { x: number; z: number }) {
@@ -189,7 +191,11 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
         const panel = (offset: number, v: number, direction: number): Point => [ax + dx * offset + nx * direction, v, az + dz * offset + nz * direction]
         for (const side of [-1, 1]) batch.quad(panel(from, y, side), panel(to, y, side), panel(to, y + h, side), panel(from, y + h, side), shade)
       }
-      if (glass || style === 'parking') for (let floor = 0; floor < floors; floor++) {
+      if (style === 'mrt-terminal' && ring === outline) {
+        const outside = Math.sign((midX - x) * -dz + (midZ - z) * dx) || 1
+        terminalFacade((...vertices) => batch.quad(...vertices), { ax, az, dx, dz, length, outside, base, top })
+      }
+      if ((glass || style === 'parking') && style !== 'mrt-terminal') for (let floor = 0; floor < floors; floor++) {
         const y = base + 1.03 + floor * bandStep
         for (let bay = 0; bay < panels; bay++) {
           const inset = style === 'parking' ? 0.07 : accent ? 0.1 : 0.18
@@ -227,6 +233,12 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
   if (style === 'sentral') patternedRoof(batch, outline, top, 31, 2.8, new T.Color('#9b9690'), true)
   if (style === 'tbs') patternedRoof(batch, outline, top, 34, 3.5, new T.Color('#d1d5cc'), true)
   if (style === 't2' || style === 'metro') patternedRoof(batch, outline, top, style === 't2' ? 39 : 13, style === 't2' ? 2.7 : 1.25, new T.Color('#b7c2c2'), true)
+  if (style === 'mrt-terminal') {
+    const entrance = terminalEntrance((...vertices) => batch.quad(...vertices), outline, { x, z },
+      (px, pz) => height(reference, px, pz).ground)
+    if (entrance) label('MRT Putrajaya Sentral · PY41', entrance.x, entrance.y, entrance.z, entrance.facing, 7.8)
+    return
+  }
   if (labelEdge) {
     const width = style === 'platform' ? Math.min(11, labelEdge.width) : labelEdge.width
     const elevation = style === 'platform' ? top - 0.2 : Math.max(base + 1.7, top - (accent ? 3.3 : 2))

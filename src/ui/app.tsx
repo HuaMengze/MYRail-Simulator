@@ -300,6 +300,7 @@ export function App() {
         if (!paused) {
           sound?.update(0, 0, 0)
           sound?.setRain(0, true)
+          sound?.setThunder(0, true, false)
         }
         paused = true
         previous = 0
@@ -337,6 +338,8 @@ export function App() {
         const exposed = view?.weatherExposed(cached.position) ?? true
         const nextCovered = !exposed
         sound?.setRain(view?.rainExposed(cached.position) ? frameWeather.rain : 0, view?.insideTrain ?? true)
+        const heardThunder = view && cached.phase !== 'complete' && cached.phase !== 'overrun' ? frameWeather.thunder : 0
+        sound?.setThunder(heardThunder, view?.insideTrain ?? true, nextCovered)
         observeLesson(cached)
         const brakeDemand = cached.emergency || cached.protection === 'intervening' ? brakeNotches : cached.brake
         const nextListening = view?.listeningPosition ?? 'cab'

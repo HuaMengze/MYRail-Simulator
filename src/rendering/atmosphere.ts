@@ -21,6 +21,7 @@ function skyDome() {
     uniforms: {
       horizon: { value: new T.Color() }, zenith: { value: new T.Color() }, sunVector: { value: new T.Vector3() },
       day: { value: 1 }, clouds: { value: 0 }, clock: { value: 0 }, fogAmount: { value: 0 },
+      lightning: { value: 0 }, flashDirection: { value: new T.Vector2(0, 1) },
     },
     vertexShader: `
       varying vec3 direction;
@@ -32,6 +33,8 @@ function skyDome() {
       varying vec3 direction;
       uniform vec3 horizon, zenith, sunVector;
       uniform float day, clouds, clock, fogAmount;
+      uniform float lightning;
+      uniform vec2 flashDirection;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       float noise(vec2 p) {
         vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
@@ -52,6 +55,8 @@ function skyDome() {
         vec2 starCell = d.xz / (.3 + y) * 280.;
         float star = step(.993, hash(floor(starCell))) * (1. - smoothstep(.06,.22,length(fract(starCell)-.5)));
         color += star * (1.-day) * (1.-cover) * (1.-fogAmount) * smoothstep(.04,.25,y) * .6;
+        float cloudGlow = max(0., dot(d.xz, flashDirection));
+        color += vec3(.46,.55,.71) * lightning * (.12 + .78*pow(cloudGlow, 4.)) * (1.-smoothstep(.35,.85,y));
         gl_FragColor = vec4(color, 1.);
         #include <colorspace_fragment>
       }`,
@@ -158,6 +163,7 @@ export class Atmosphere {
   private localWind = new T.Vector3()
   private inverseView = new T.Quaternion()
   private fogScale = 1
+  private reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
 
   constructor(scene: T.Scene, private rig: T.Group, cab: T.Group) {
     scene.fog = this.fog
@@ -192,9 +198,12 @@ export class Atmosphere {
     sky.day.value = daylight
     sky.clock.value = seconds
     sky.fogAmount.value = fog
+    const flash = covered || this.reducedMotion?.matches ? 0 : environment.lightning
+    sky.lightning.value = flash
+    sky.flashDirection.value.set(Math.cos(environment.lightningBearing), Math.sin(environment.lightningBearing))
     this.fog.color.copy(sky.horizon.value)
     this.fog.density = covered ? .0017 : .00118 * this.fogScale + fog*.0062
-    this.fill.intensity = covered ? .40 + daylight*.15 : .16 + daylight*(1.78 - clouds*.53)
+    this.fill.intensity = covered ? .40 + daylight*.15 : .16 + daylight*(1.78 - clouds*.53) + .37 * flash
     this.sun.intensity = covered ? .04 : daylight*Math.max(0, environment.sunY) * (2.48 - clouds*2.25)
     this.sun.color.copy(this.scratchColor.copy(whiteSun).lerp(warmSun, twilight))
     this.headlight.intensity = covered ? 365 : 100 + 390*(1-daylight) + 170*fog

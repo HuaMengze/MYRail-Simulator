@@ -2,6 +2,7 @@ import { checkpointNumber, checkpointObject } from '../engine/checkpoint-data'
 import { secondsPerDay, timeOfDay } from './clock'
 import { climates, WeatherFronts } from './weather-fronts'
 import type { Weather } from './weather-fronts'
+import { stormLightning } from './storm-lightning'
 
 export const weatherModes = ['clear', 'overcast', 'storm', 'fog', 'dynamic'] as const
 export const wiperModes = ['auto', 'on', 'off'] as const
@@ -38,6 +39,9 @@ export interface EnvironmentFrame {
   readonly wet: number
   readonly windX: number
   readonly windZ: number
+  readonly lightning: number
+  readonly lightningBearing: number
+  readonly thunder: number
   readonly daylight: number
   readonly twilight: number
   readonly sunX: number
@@ -65,7 +69,8 @@ export function environmentAt(settings: EnvironmentSettings, seconds: number, cl
     + Math.sin(seconds / 44) * .42
   const wind = (1.4 + climate.rain * 5.4) * (.78 + Math.sin(seconds / 8.9) * .22)
   const windX = wind * Math.cos(windBearing), windZ = wind * Math.sin(windBearing)
-  return { seconds, localTime, ...climate, windX, windZ, daylight, twilight, sunX, sunY, sunZ, wipers: settings.wipers }
+  const storm = stormLightning(seconds, settings.weatherSeed ?? 3842, time => weatherAt(settings, time).rain)
+  return { seconds, localTime, ...climate, ...storm, windX, windZ, daylight, twilight, sunX, sunY, sunZ, wipers: settings.wipers }
 }
 
 function weatherAt(settings: EnvironmentSettings, seconds: number) {

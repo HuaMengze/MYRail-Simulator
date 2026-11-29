@@ -20,6 +20,8 @@ export class TrainAudio {
   private rollingGain?: GainNode
   private rumbleGain?: GainNode
   private rainGain?: GainNode
+  private thunderGain?: GainNode
+  private thunderBand?: BiquadFilterNode
   private brakeBand?: BiquadFilterNode
   private brakeGain?: GainNode
   private vehicleMix?: BiquadFilterNode
@@ -121,9 +123,16 @@ export class TrainAudio {
     const rainGain = context.createGain()
     rainGain.gain.value = 0
     noise.connect(rainBand).connect(rainGain).connect(output)
+    const thunderBand = context.createBiquadFilter()
+    thunderBand.type = 'lowpass'
+    thunderBand.frequency.value = 145
+    thunderBand.Q.value = .2
+    const thunderGain = context.createGain()
+    thunderGain.gain.value = 0
+    noise.connect(thunderBand).connect(thunderGain).connect(output)
     noise.start()
     Object.assign(this, { output, vehicleMix, reflectionGain, paMix, paLevel, motor, motorGain, motorHarmonic,
-      motorHarmonicGain, rolling, rollingGain, rumbleGain, rainGain, brakeBand, brakeGain, noiseBuffer: buffer })
+      motorHarmonicGain, rolling, rollingGain, rumbleGain, rainGain, thunderBand, thunderGain, brakeBand, brakeGain, noiseBuffer: buffer })
   }
 
   update(speed: number, throttle: number, brake: number, listening: ListeningPosition = 'cab', covered = false) {
@@ -153,6 +162,13 @@ export class TrainAudio {
   setRain(amount: number, inCab: boolean) {
     if (!this.context || !this.rainGain) return
     this.rainGain.gain.setTargetAtTime(amount * (inCab ? .16 : .27), this.context.currentTime, .22)
+  }
+
+  setThunder(amount: number, insideTrain: boolean, sheltered: boolean) {
+    if (!this.context || !this.thunderBand || !this.thunderGain) return
+    const now = this.context.currentTime
+    this.thunderBand.frequency.setTargetAtTime(sheltered ? 66 : insideTrain ? 115 : 190, now, .12)
+    this.thunderGain.gain.setTargetAtTime(amount * (sheltered ? .13 : insideTrain ? .48 : .76), now, .09)
   }
 
   horn(listening: ListeningPosition) {

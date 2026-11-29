@@ -69,7 +69,13 @@ try {
     audio.horn('cab')
     assert.equal(oscillators.length, 0, 'Sound is off before the player enables it')
     assert.equal(await audio.toggle(), true)
-    const [master, reflection, announcementGain, tractionGain, tractionHarmonic, rollingGain, rumbleGain, brakeGain] = gainLevels
+    const [master, reflection, announcementGain, tractionGain, tractionHarmonic, rollingGain, rumbleGain, brakeGain, , thunderGain] = gainLevels
+    audio.setThunder(.5, false, false)
+    const openThunder = thunderGain.value
+    audio.setThunder(.5, true, true)
+    assert(thunderGain.value > 0 && thunderGain.value < openThunder)
+    audio.setThunder(0, true, false)
+    assert.equal(thunderGain.value, 0)
     audio.update(18, 3, 5, 'outside')
     const outsideBrake = brakeGain.value
     const outsideAnnouncement = announcementGain.value
@@ -94,6 +100,8 @@ try {
     assert.equal(buffers.length, 2)
     assert(buffers[1].started)
     assert.equal(await audio.toggle(), false)
+    audio.setThunder(.5, false, false)
+    assert.equal(master.value, 0, 'Muting leaves thunder inaudible')
     audio.doors(false, 'outside')
     assert.equal(buffers.length, 2, 'Muted doors add no audio sources')
     audio.update(0, 0, 0, 'outside', true)
@@ -806,6 +814,29 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   const scene = new Scene(), rig = new Group(), cab = new Group()
   const sky = new Atmosphere(scene, rig, cab)
   const rain = environmentAt({ ...defaultEnvironment, weather: 'storm' }, 2.3)
+  const stormSettings = { ...defaultEnvironment, weather: 'storm', weatherSeed: 3842 }
+  const stormFrames = Array.from({ length: 560 }, (_, i) => environmentAt(stormSettings, i / 20))
+  const flash = stormFrames.find(frame => frame.lightning > .1)
+  const thunder = stormFrames.find(frame => frame.thunder > .025)
+  assert(flash && thunder && thunder.seconds - flash.seconds >= .8 && thunder.seconds - flash.seconds <= 5.5)
+  assert(stormFrames.filter(frame => frame.lightning > 0).length <= 9, 'Keep only one brief pulse per storm window')
+  assert(stormFrames.every(frame => environmentAt(defaultEnvironment, frame.seconds).lightning === 0
+    && environmentAt(defaultEnvironment, frame.seconds).thunder === 0))
+  assert.deepEqual(environmentAt({ ...stormSettings }, thunder.seconds), thunder, 'Thunder can be restored by simulation time')
+  sky.update(flash, 0, false, true)
+  assert.equal(sky.sky.material.uniforms.lightning.value, flash.lightning)
+  sky.update(flash, 0, true, true)
+  assert.equal(sky.sky.material.uniforms.lightning.value, 0)
+  const matchMedia = globalThis.matchMedia
+  globalThis.matchMedia = () => ({ matches: true })
+  try {
+    const calm = new Atmosphere(new Scene(), new Group(), new Group())
+    calm.update(flash, 0, false, true)
+    assert.equal(calm.sky.material.uniforms.lightning.value, 0, 'Reduced motion disables storm flashes')
+  } finally {
+    if (matchMedia === undefined) delete globalThis.matchMedia
+    else globalThis.matchMedia = matchMedia
+  }
   assert.equal(sky.update(rain, 0, false, true), dryWiperAngle)
   assert.notEqual(sky.update({ ...rain, seconds: 2.5 }, 0, false, true), dryWiperAngle)
   assert(rig.children[0].visible && cab.children[0].visible)

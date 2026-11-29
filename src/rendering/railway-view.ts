@@ -862,7 +862,9 @@ export class RailwayView {
     dome.position.copy(this.rig.position)
     const heading = this.frame(position)
     const cameraSpeed = this.photo || (this.mode === 'overview' && this.lastInspection) ? 0 : speed
-    this.wiper.rotation.z = this.atmosphere.update(environment, cameraSpeed, covered, !this.photo && this.mode === 'cab',
+    const weather = environment.lightning && (state.phase === 'complete' || state.phase === 'overrun')
+      ? { ...environment, lightning: 0 } : environment
+    this.wiper.rotation.z = this.atmosphere.update(weather, cameraSpeed, covered, !this.photo && this.mode === 'cab',
       { x: heading.nz, z: -heading.nx }, !this.rainExposed(position))
     if (this.cab.visible) this.desk.update(state)
     const beam = this.atmosphere.headlight

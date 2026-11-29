@@ -9,7 +9,7 @@
 | `src/rendering` | Three.js 渲染、相机、分块场景与地图库渲染适配。`station-clearance.ts` 负责站台和洞口净空，`footprint-clearance.ts` 裁切重叠的架空通道，`train-placement.ts` 根据转向架采样计算车体姿态和连接。自由摄影位姿独立于列车运行，导出仅写入渲染画布 |
 | `src/audio` | 声音播放、合成与车内广播 |
 | `src/signalling` | 区间闭塞、信号灯与列车保护曲线 |
-| `src/environment` | `weather-fronts.ts` 生成动态天气和湿度，`weather.ts` 混合天气与昼夜光照。环境时钟单独处理菜单暂停、倍速及 24 小时循环 |
+| `src/environment` | `weather-fronts.ts` 生成动态天气和湿度，`storm-lightning.ts` 计算闪电与雷声时序，`weather.ts` 混合天气与昼夜光照。环境时钟处理菜单暂停、倍速及 24 小时循环 |
 | `src/gameplay` | 时刻表、练习、自动观光、停车评分和驾驶历史 |
 | `src/ui` | 操作入口、HUD、视角和无障碍交互。运行配置草稿由 `run-setup.tsx` 管理，提交后交给现有运行入口 |
 | `src/locales` | 简体中文、繁体中文、英语和马来语 |

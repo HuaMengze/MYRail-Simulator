@@ -58,7 +58,8 @@ export function readCheckpoint(value: unknown): SavedRun {
   const environment = environmentSettings(save.environment)
   const opposing = simulation.scheduledOpposing === true && diagram && simulation.traffic !== null
     ? erlOpposingSchedule(route, diagram) : undefined
-  const grip = simulation.weatherAdhesion === true ? weatherRailGrip(environment) : undefined
+  const grip = simulation.weatherAdhesion === 'localized' ? weatherRailGrip(environment, route)
+    : simulation.weatherAdhesion === true ? weatherRailGrip(environment) : undefined
   const sim = TrainSimulation.fromCheckpoint(route, startIndex, diagram, simulation, vehicle, opposing, grip)
   const state = sim.state
   if (state.phase === 'complete' || state.phase === 'overrun') throw new Error('Run has ended')

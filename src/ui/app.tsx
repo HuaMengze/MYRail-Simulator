@@ -466,7 +466,7 @@ export function App() {
     environmentRef.current = next
     setEnvironment(next)
     if (next.weather !== current.weather || next.weatherSeed !== current.weatherSeed) {
-      simRef.current.setRailGripSource(weatherRailGrip(next))
+      simRef.current.setRailGripSource(weatherRailGrip(next, simRef.current.route))
     }
     const snapshot = simRef.current.state
     setState(snapshot)
@@ -533,7 +533,7 @@ export function App() {
     const nextSettings = restoredClock === undefined && settings.weather === 'dynamic'
       ? { ...settings, weatherSeed: crypto.getRandomValues(new Uint32Array(1))[0] }
       : settings
-    if (restoredClock === undefined) sim.setRailGripSource(weatherRailGrip(nextSettings))
+    if (restoredClock === undefined) sim.setRailGripSource(weatherRailGrip(nextSettings, nextRoute))
     environmentRef.current = nextSettings
     setEnvironment(nextSettings)
     const snapshot = sim.state

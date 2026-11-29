@@ -8,7 +8,7 @@ const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery
 let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, legacyDiagramsFor, publishedDiagrams, findDiagram, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, EnvironmentClock, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
 let erlOpposingSchedule
 let assessRun, erlTractionReference
-let weatherRailGrip, integrateMotion, serviceStoppingDistance, supervisedSpeed
+let weatherRailGrip, tunnelSpans, integrateMotion, serviceStoppingDistance, supervisedSpeed
 try {
   const [physics, announcements, railway, traffic, trainModel, schedule, records, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
@@ -237,6 +237,7 @@ try {
   ;({ loadRun, saveRun } = saves)
   ;({ DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue } = tutorial)
   ;({ defaultEnvironment, environmentAt, weatherRailGrip } = environment)
+  ;({ tunnelSpans } = await vite.ssrLoadModule('/src/routes/rail-cover.ts'))
   ;({ supervisedSpeed } = await vite.ssrLoadModule('/src/signalling/protection.ts'))
   ;({ EnvironmentClock } = await vite.ssrLoadModule('/src/environment/clock.ts'))
   ;({ Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } = atmosphere)
@@ -815,6 +816,20 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
 
   const stormGrip = weatherRailGrip({ ...defaultEnvironment, weather: 'storm' })
   assert.equal(stormGrip(0), .8)
+  for (const directions of Object.values(serviceRoutes)) for (const route of Object.values(directions)) {
+    const localized = weatherRailGrip({ ...defaultEnvironment, weather: 'storm' }, route)
+    const [from, to] = tunnelSpans(route).find(([start, end]) => end - start > 500)
+    const sheltered = to - 170
+    assert(Math.abs(localized(0, sheltered) - .98) < 1e-7)
+    assert(localized(0, to - 50) < localized(0, sheltered))
+    assert.equal(localized(0, sheltered, to + 10), .8, 'Braking forecast looks through a tunnel exit')
+    assert(localized(0, sheltered, to - 25) <= localized(0, sheltered))
+    const salak = route.stations.find(station => station.id === 'salak').position
+    assert.equal(localized(0, salak), .8, 'Open track remains fully exposed')
+  }
+  const hall = routes.airport.stations.find(station => station.id === 'terminal1').position
+  const airportGrip = weatherRailGrip({ ...defaultEnvironment, weather: 'storm' }, routes.airport)
+  assert(Math.abs(airportGrip(0, hall) - .93) < 1e-7, 'Tracks under airport halls are partly sheltered')
   const dynamicGrip = weatherRailGrip(settings)
   assert(dynamicGrip(firstDry) < 1 && dynamicGrip(firstDry + 50) > dynamicGrip(firstDry))
   const motion = { speed: 25, acceleration: 0, brake: 0, throttle: 4, emergency: false, intervention: false, grade: 0 }
@@ -839,7 +854,13 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
     weatherRestored.advance(.083, drivePassengerTrain)
   }
   assert.deepEqual(weatherRestored.checkpoint(), wetSim.checkpoint(), 'Wet-rail checkpoint replay is deterministic')
+  assert.equal(weatherRestored.checkpoint().weatherAdhesion, true, 'Preserve the Alpha 35 uniform model')
   assert.equal(resumed.sim.state.railGrip, 1, 'Legacy visuals-only weather retains dry physics')
+  wetSim.setRailGripSource(weatherRailGrip(settings, wetSim.route))
+  saveRun(storage, wetIdentity, wetSim, new AnnouncementCues(routes.airport.stations, 0, 'transit'), null, null, settings)
+  const restoredLocal = loadRun(storage).run.sim
+  assert.equal(restoredLocal.checkpoint().weatherAdhesion, 'localized')
+  assert.deepEqual(restoredLocal.state, wetSim.state)
 
   const scene = new Scene(), rig = new Group(), cab = new Group()
   const sky = new Atmosphere(scene, rig, cab)
@@ -944,6 +965,17 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert(working.state.position > comparison.state.position)
   const resumed = TrainSimulation.fromCheckpoint(testLine, 0, null, working.checkpoint(), light)
   assert.deepEqual(resumed.state, working.state)
+  const portalLine = { ...testLine, structures: [[-300, 300, 'tunnel']],
+    signals: [{ id: 0, position: 420 }, { id: 1, position: 4052, terminal: true }],
+    speedLimit: () => 100, speedZones: [{ from: 0, limit: 100 }] }
+  const portalRun = new TrainSimulation(portalLine, 0, erlVehicle, false)
+  portalRun.setRailGripSource(weatherRailGrip({ ...defaultEnvironment, weather: 'storm' }, portalLine))
+  portalRun.signalling.setBlockOccupied(0, true)
+  const portalState = portalRun.state
+  assert.equal(portalState.railGrip, .98)
+  assert.equal(portalState.stoppingGrip, .8)
+  assert.equal(portalState.permitted, supervisedSpeed(0, 100, portalLine.speedZones, 420, .8),
+    'Protection uses wet rail ahead of a red signal beyond the tunnel')
   console.log('Independent route and injected vehicle integration passed.')
 }
 
@@ -1023,7 +1055,7 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   }
   for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
     const run = new TrainSimulation(route, 0, erlVehicle)
-    run.setRailGripSource(weatherRailGrip({ ...defaultEnvironment, weather: 'storm' }))
+    run.setRailGripSource(weatherRailGrip({ ...defaultEnvironment, weather: 'storm' }, route))
     for (let tick = 0; tick < 30_000 && run.state.phase !== 'complete'; tick++) {
       run.advance(.12, drivePassengerTrain)
       assert.notEqual(run.state.phase, 'overrun', 'Wet-rail automatic run must stay inside the stop envelope')

@@ -1,18 +1,10 @@
 import * as T from 'three'
 import type { RailRoute, TrackStructure } from '../routes/model'
+import { tunnelSpans } from '../routes/rail-cover'
 import { stationShoulder } from './station-clearance'
 
 export function renderedStructures(route: RailRoute): TrackStructure[] {
-  const tunnels: TrackStructure[] = []
-  for (const [from, to, kind] of route.structures) {
-    if (kind !== 'tunnel') continue
-    const previous = tunnels.at(-1)
-    // Short map gaps inside an otherwise continuous bore leave terrain and bridge
-    // geometry visible through the lining. The route data itself stays intact.
-    if (previous && from - previous[1] <= 24) {
-      tunnels[tunnels.length - 1] = [previous[0], Math.max(previous[1], to), kind]
-    } else tunnels.push([from, to, kind])
-  }
+  const tunnels = tunnelSpans(route)
   const bridges = route.structures.filter(([from, to, kind]) =>
     kind === 'bridge' && !tunnels.some(([start, end]) => start <= from && to <= end))
   return [...tunnels, ...bridges].sort((a, b) => a[0] - b[0])

@@ -3,6 +3,8 @@ import { secondsPerDay, timeOfDay } from './clock'
 import { climates, WeatherFronts } from './weather-fronts'
 import type { Weather } from './weather-fronts'
 import { stormLightning } from './storm-lightning'
+import type { RailRoute } from '../routes/model'
+import { trackRainExposure } from '../routes/rail-cover'
 
 export const weatherModes = ['clear', 'overcast', 'storm', 'fog', 'dynamic'] as const
 export const wiperModes = ['auto', 'on', 'off'] as const
@@ -83,6 +85,16 @@ function weatherAt(settings: EnvironmentSettings, seconds: number) {
   return fronts.at(seconds)
 }
 
-export function weatherRailGrip(settings: EnvironmentSettings) {
-  return (seconds: number) => 1 - .20 * weatherAt(settings, seconds).wet
+export function weatherRailGrip(settings: EnvironmentSettings, route?: RailRoute) {
+  const exposure = route ? trackRainExposure(route) : undefined
+  let sampledTime = Number.NaN
+  let wetness = 0
+  const sample = (seconds: number, from = 0, to = from) => {
+    if (seconds !== sampledTime) {
+      sampledTime = seconds
+      wetness = weatherAt(settings, seconds).wet
+    }
+    return wetness > 0 ? 1 - .20 * wetness * (exposure?.(from, to) ?? 1) : 1
+  }
+  return Object.assign(sample, { model: route ? 'localized' as const : true as const })
 }

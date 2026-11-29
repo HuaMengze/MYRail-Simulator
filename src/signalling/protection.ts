@@ -9,6 +9,10 @@ const speedBuffer = 52
 export const protectionWarning = 1.6
 export const protectionTrip = 5
 
+export function protectionDistance(speedKmh: number) {
+  return speedBuffer + (speedKmh / 3.6) ** 2 / (2 * dryBraking * .8)
+}
+
 function approachSpeed(targetKmh: number, distance: number, braking: number) {
   return 3.6 * Math.sqrt((targetKmh / 3.6) ** 2 + 2 * braking * Math.max(0, distance))
 }

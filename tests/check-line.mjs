@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, legacyDiagramsFor, publishedDiagrams, findDiagram, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, EnvironmentClock, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
+let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, legacyDiagramsFor, publishedDiagrams, findDiagram, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, EnvironmentClock, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, tagTrackWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
 let erlOpposingSchedule
 let assessRun, erlTractionReference
 let weatherRailGrip, tunnelSpans, integrateMotion, serviceStoppingDistance, supervisedSpeed
@@ -240,7 +240,7 @@ try {
   ;({ tunnelSpans } = await vite.ssrLoadModule('/src/routes/rail-cover.ts'))
   ;({ supervisedSpeed } = await vite.ssrLoadModule('/src/signalling/protection.ts'))
   ;({ EnvironmentClock } = await vite.ssrLoadModule('/src/environment/clock.ts'))
-  ;({ Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } = atmosphere)
+  ;({ Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, tagTrackWetSurface } = atmosphere)
 } finally {
   await vite.close()
 }
@@ -936,6 +936,25 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert(pavement.color.equals(dryColor))
   assert.equal(pavement.roughness, .85)
   pavement.dispose()
+  const rail = tagTrackWetSurface(new MeshStandardMaterial({ color: '#8e9996', roughness: .38 }), .16, .14)
+  const railDryColor = rail.color.clone()
+  setWetSurface(rail, .75)
+  const shader = {
+    uniforms: {},
+    vertexShader: '#include <common>\n#include <begin_vertex>',
+    fragmentShader: '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>',
+  }
+  rail.onBeforeCompile(shader)
+  assert.match(shader.vertexShader, /vTrackRainExposure = trackRainExposure/)
+  assert.match(shader.fragmentShader, /localWetness = trackWetness \* vTrackRainExposure/)
+  assert.equal(shader.uniforms.trackWetness.value, .75)
+  assert.equal(shader.uniforms.trackWetRoughness.value, .16)
+  assert.equal(shader.uniforms.trackWetDarkening.value, .14)
+  setWetSurface(rail, .25)
+  assert.equal(shader.uniforms.trackWetness.value, .25)
+  assert(rail.color.equals(railDryColor))
+  assert.equal(rail.roughness, .38)
+  rail.dispose()
   console.log('Weather transitions, timetable daylight, storm occlusion, wiper sweep, wet surfaces and saved environment passed.')
 }
 

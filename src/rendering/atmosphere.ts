@@ -241,9 +241,39 @@ export function tagWetSurface<TMaterial extends T.MeshStandardMaterial>(material
   return material
 }
 
+export function tagTrackWetSurface(material: T.MeshStandardMaterial, minimumRoughness: number, darkening: number) {
+  const wetness = { value: 0 }
+  material.userData.wetSurface = { wetness }
+  material.customProgramCacheKey = () => 'track-wetness'
+  material.onBeforeCompile = shader => {
+    shader.uniforms.trackWetness = wetness
+    shader.uniforms.trackWetRoughness = { value: minimumRoughness }
+    shader.uniforms.trackWetDarkening = { value: darkening }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float trackRainExposure;\nvarying float vTrackRainExposure;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrackRainExposure = trackRainExposure;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying float vTrackRainExposure;
+        uniform float trackWetness;
+        uniform float trackWetRoughness;
+        uniform float trackWetDarkening;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float localWetness = trackWetness * vTrackRainExposure;
+        diffuseColor.rgb *= 1.0 - trackWetDarkening * localWetness;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, trackWetRoughness, localWetness);`)
+  }
+  return material
+}
+
 export function setWetSurface(material: T.MeshStandardMaterial, wetness: number) {
   const wet = material.userData.wetSurface
   if (!wet) return
+  if (wet.wetness) {
+    wet.wetness.value = wetness
+    return
+  }
   material.roughness = T.MathUtils.lerp(wet.dryRoughness, wet.minimumRoughness, wetness)
   material.color.copy(wet.color).multiplyScalar(1 - wet.darkening * wetness)
 }

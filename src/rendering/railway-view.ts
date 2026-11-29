@@ -10,8 +10,8 @@ import type { Siding } from '../engine/traffic'
 import type { ScenerySource, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
 import { StationClearance, stationShoulder } from './station-clearance'
-import { airportHallHalfLength } from '../routes/rail-cover'
-import { Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface } from './atmosphere'
+import { airportHallHalfLength, trackRainExposure } from '../routes/rail-cover'
+import { Atmosphere, dryWiperAngle, setWetSurface, tagTrackWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
 import type { ListeningPosition } from '../audio/sound'
 import { defaultQuality, qualityPresets, renderRatio } from './quality'
@@ -55,6 +55,7 @@ function addBox(parent: T.Object3D, mat: T.Material, x: number, y: number, z: nu
 }
 
 type Placement = { p: T.Vector3; s: T.Vector3; yaw?: number; q?: T.Quaternion; color?: T.Color }
+type TrackPlacement = Placement & { rainExposure: number }
 function placement(x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0): Placement {
   return { p: new T.Vector3(x, y, z), s: new T.Vector3(sx, sy, sz), yaw }
 }
@@ -79,6 +80,13 @@ function batch(scene: T.Object3D, geometry: T.BufferGeometry, mat: T.Material, p
   mesh.computeBoundingSphere()
   scene.add(mesh)
 }
+function batchWetTrack(scene: T.Object3D, geometry: T.BufferGeometry, mat: T.MeshStandardMaterial, placements: TrackPlacement[]) {
+  const wetGeometry = geometry.clone()
+  wetGeometry.setAttribute('trackRainExposure', new T.InstancedBufferAttribute(
+    Float32Array.from(placements, item => item.rainExposure), 1,
+  ))
+  batch(scene, wetGeometry, mat, placements)
+}
 function randomGenerator(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -98,6 +106,7 @@ export class RailwayView {
   private atmosphere: Atmosphere
   private stationClearance: StationClearance
   private structures: readonly TrackStructure[]
+  private trackExposure: ReturnType<typeof trackRainExposure>
   private wiper = new T.Group()
   private wetness = 0
   private chunkSurfaces = new WeakMap<T.Group, T.MeshStandardMaterial[]>()
@@ -133,6 +142,7 @@ export class RailwayView {
     this.atmosphere = new Atmosphere(this.scene, this.rig, this.cab)
     this.applyQuality()
     this.structures = renderedStructures(route)
+    this.trackExposure = trackRainExposure(route)
     this.stationClearance = new StationClearance(route, s => this.track(s), this.structures)
     this.trafficModels.set('preceding', [models.preceding])
     this.trafficModels.set('opposing', [models.opposing])
@@ -243,23 +253,30 @@ export class RailwayView {
   private makeSiding(group: T.Group, start: number, end: number) {
     const siding = this.siding
     if (!siding || siding.end < start || siding.from >= end) return
-    const rails: Placement[] = [], ties: Placement[] = [], contact: Placement[] = [], ballast: Placement[] = []
+    const rails: TrackPlacement[] = [], ties: TrackPlacement[] = [], ballast: TrackPlacement[] = []
+    const contact: Placement[] = []
     const offset = (s: number) => sidingOffsetAt(siding, s)
     const first = Math.max(0, Math.ceil((start - siding.from) / 2.7))
     for (let s = siding.from + first * 2.7; s < Math.min(end, siding.end); s += 2.7) {
       const next = Math.min(s + 2.7, siding.end)
-      if (offset(s) < -2.6) ballast.push(segment(this.track(s, offset(s), -.30), this.track(next, offset(next), -.30), 2.47, .37))
-      for (const g of [-0.75, 0.75]) rails.push(segment(this.track(s, offset(s) + g, 0.055), this.track(next, offset(next) + g, 0.055), 0.069, 0.13))
+      const middle = (s + next) / 2
+      const rainExposure = this.trackExposure(middle, middle)
+      if (offset(s) < -2.6) ballast.push({
+        ...segment(this.track(s, offset(s), -.30), this.track(next, offset(next), -.30), 2.47, .37), rainExposure,
+      })
+      for (const g of [-0.75, 0.75]) rails.push({
+        ...segment(this.track(s, offset(s) + g, 0.055), this.track(next, offset(next) + g, 0.055), 0.069, 0.13), rainExposure,
+      })
       if (s >= siding.from + 74) contact.push(segment(this.track(s, offset(s), 5.73), this.track(next, offset(next), 5.73), 0.021, 0.021))
     }
     const firstTie = Math.max(0, Math.ceil((start - siding.from) / 0.76))
     for (let s = siding.from + firstTie * 0.76; s < Math.min(end, siding.end); s += 0.76) {
       const p = this.track(s, offset(s), -0.066)
-      ties.push(placement(p.x, p.y, p.z, 2.15, 0.15, 0.25, this.signHeading(s)))
+      ties.push({ ...placement(p.x, p.y, p.z, 2.15, 0.15, 0.25, this.signHeading(s)), rainExposure: this.trackExposure(s, s) })
     }
-    batch(group, box, tagWetSurface(material('#8e9996', 0.38), .16, .14), rails)
-    if (ballast.length) batch(group, box, material('#5c564a'), ballast)
-    batch(group, box, material('#777367'), ties)
+    batchWetTrack(group, box, tagTrackWetSurface(material('#8e9996', 0.38), .16, .14), rails)
+    if (ballast.length) batchWetTrack(group, box, tagTrackWetSurface(material('#5c564a'), .63, .32), ballast)
+    batchWetTrack(group, box, tagTrackWetSurface(material('#777367'), .46, .30), ties)
     batch(group, box, material('#404b41'), contact)
     if (siding.from >= start && siding.from < end) {
       const bladeOrigin = new T.Group()
@@ -345,15 +362,20 @@ export class RailwayView {
   }
 
   private makeRailway(group: T.Group, start: number, end: number) {
-    const rails: Placement[] = [], sleepers: Placement[] = [], ballast: Placement[] = []
+    const rails: TrackPlacement[] = [], sleepers: TrackPlacement[] = [], ballast: TrackPlacement[] = [], stones: TrackPlacement[] = []
     const wires: Placement[] = [], posts: Placement[] = [], hangers: Placement[] = [], footings: Placement[] = []
-    const stones: Placement[] = [], markers: Placement[] = []
+    const markers: Placement[] = []
     const random = randomGenerator(213 + start)
     for (let s = start; s < end; s += 3) {
+      const rainExposure = this.trackExposure(s + 1.5, s + 1.5)
       for (const offset of [0, 3.9]) {
-        ballast.push(segment(this.track(s, offset, -0.29), this.track(s + 3, offset, -0.29), 2.65, 0.35))
+        ballast.push({
+          ...segment(this.track(s, offset, -0.29), this.track(s + 3, offset, -0.29), 2.65, 0.35), rainExposure,
+        })
         for (const gauge of [-0.755, 0.755]) {
-          rails.push(segment(this.track(s, offset + gauge, 0.055), this.track(s + 3, offset + gauge, 0.055), 0.069, 0.13))
+          rails.push({
+            ...segment(this.track(s, offset + gauge, 0.055), this.track(s + 3, offset + gauge, 0.055), 0.069, 0.13), rainExposure,
+          })
         }
       }
     }
@@ -361,12 +383,13 @@ export class RailwayView {
       const s = index * 0.76
       const frame = this.frame(s)
       const yaw = Math.atan2(-frame.nz, frame.nx)
+      const rainExposure = this.trackExposure(s, s)
       for (const offset of [0, 3.9]) {
         const point = this.track(s, offset, -0.066)
-        sleepers.push(placement(point.x, point.y, point.z, 2.16, 0.15, 0.25, yaw))
+        sleepers.push({ ...placement(point.x, point.y, point.z, 2.16, 0.15, 0.25, yaw), rainExposure })
         const stone = this.track(s + random() * 0.5, offset + (random() - 0.5) * 2.55, -0.11)
         stones.push({ ...placement(stone.x, stone.y, stone.z, 0.09 + random() * 0.14, 0.06, 0.09 + random() * 0.15, random() * 6),
-          color: new T.Color().setHSL(.08, .15, .23 + random() * .24) })
+          color: new T.Color().setHSL(.08, .15, .23 + random() * .24), rainExposure })
       }
     }
     const salak = this.route.stations.find(station => station.id === 'salak')
@@ -391,10 +414,10 @@ export class RailwayView {
       const point = this.track(s, 2.03)
       markers.push(placement(point.x, point.y - 0.08, point.z, 0.2, 0.64, 0.19))
     }
-    batch(group, box, tagWetSurface(material('#8e9996', 0.38), .16, .14), rails)
-    batch(group, box, tagWetSurface(material('#6f6b5f'), .46, .30), sleepers)
-    batch(group, box, tagWetSurface(material('#57554c'), .63, .32), ballast)
-    batch(group, foliage, material('#ffffff'), stones)
+    batchWetTrack(group, box, tagTrackWetSurface(material('#8e9996', 0.38), .16, .14), rails)
+    batchWetTrack(group, box, tagTrackWetSurface(material('#6f6b5f'), .46, .30), sleepers)
+    batchWetTrack(group, box, tagTrackWetSurface(material('#57554c'), .63, .32), ballast)
+    batchWetTrack(group, foliage, tagTrackWetSurface(material('#ffffff'), .63, .32), stones)
     batch(group, box, material('#565e58'), posts)
     batch(group, box, material('#878376'), footings)
     batch(group, box, material('#343f37'), wires.concat(hangers))

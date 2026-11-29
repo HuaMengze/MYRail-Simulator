@@ -25,7 +25,6 @@ export function CheckpointDialog({ checkpointRef, locale, slot, slotFeedback, en
     <div className="help-content">
       <div className="section-line"><div className="panel-heading"><HardDrive size={20} /><h2 id="checkpoint-title">{checkpoint.title}</h2></div>
         <button className="header-button icon-only" onClick={() => checkpointRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
-      <p>{checkpoint.pause}</p>
       {saved && savedState ? <>
         <div className="checkpoint-card">
           <div><strong>{saved.sim.route.service}</strong><span>{saved.sim.route.stations[saved.identity.startIndex].name} → {saved.sim.route.stations.at(-1)!.name}</span>
@@ -34,7 +33,7 @@ export function CheckpointDialog({ checkpointRef, locale, slot, slotFeedback, en
             <span>{saved.lesson ? training.mode : saved.passenger ? riding.mode : saved.identity.diagramId ? schedule.timetable : schedule.free} · {formatClock(savedState.elapsed)}</span>
             <time dateTime={new Date(saved.savedAt).toISOString()}>{new Date(saved.savedAt).toLocaleString(locale)}</time></div>
         </div>
-        <p>{checkpoint.loadHelp}</p>
+        {!ended && <p>{checkpoint.loadHelp}</p>}
       </> : <p role="status">{checkpoint[slot.status === 'ready' ? 'empty' : slot.status]}</p>}
       {ended && <p>{checkpoint.ended}</p>}
       {slotFeedback && <p role="status">{checkpoint[slotFeedback]}</p>}

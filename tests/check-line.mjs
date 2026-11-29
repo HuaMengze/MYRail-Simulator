@@ -12,8 +12,21 @@ let weatherRailGrip, tunnelSpans, integrateMotion, serviceStoppingDistance, supe
 try {
   const { putrajayaRoutes } = await vite.ssrLoadModule('/src/routes/putrajaya.ts')
   const { networkTransfer } = await vite.ssrLoadModule('/src/routes/network.ts')
+  const { passengerTransfers } = await vite.ssrLoadModule('/src/gameplay/passenger-transfer.ts')
   const { routes: erlRoutes } = await vite.ssrLoadModule('/src/routes/erl.ts')
   const { southbound, northbound } = putrajayaRoutes
+  const arrival = { doors: true, phase: 'complete', stationIndex: southbound.stations.length - 1 }
+  const fromMrt = passengerTransfers(southbound, arrival)
+  assert.deepEqual(fromMrt.map(({ route, startIndex }) => [route.direction, route.stations[startIndex].id]), [
+    ['airport', networkTransfer.erl.id], ['city', networkTransfer.erl.id],
+  ])
+  for (const { route, startIndex } of fromMrt) {
+    const stop = { doors: true, phase: 'dwelling', stationIndex: startIndex }
+    assert.deepEqual(passengerTransfers(route, stop), [{ route: northbound, startIndex: 0 }])
+    assert.deepEqual(passengerTransfers(route, { ...stop, doors: false }), [])
+    assert.deepEqual(passengerTransfers(route, { ...stop, phase: 'approach' }), [])
+  }
+  assert.deepEqual(passengerTransfers(northbound, { ...arrival, stationIndex: 0, phase: 'ready' }), [])
   assert.equal(southbound.calls.length, 36)
   assert.equal(northbound.calls.length, 36)
   assert.deepEqual(northbound.stations.map(stop => stop.id), southbound.stations.map(stop => stop.id).reverse())

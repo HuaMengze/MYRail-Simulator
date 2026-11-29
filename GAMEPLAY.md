@@ -4,6 +4,8 @@
 
 从 **Alpha 38 本地版**起，可在驾驶菜单选择 MRT Putrajaya Line，双向行驶于 Kwasa Damansara 和 Putrajaya Sentral 之间。自由驾驶和乘客观光可从中途站发车，使用各自线路图及 100 km/h 的车辆上限。Putrajaya 的 KLIA Transit 换乘标示和双语字幕已接入。
 
+从 **Alpha 39 本地版**起，乘客观光停在 Putrajaya 并打开车门后可直接换乘。KLIA Transit 可转乘北向 MRT，MRT 南向抵达终点后可选择机场方向或市区方向的 KLIA Transit。换乘会开始新车次并沿用观光倍速。
+
 ## 线路与模式
 
 | 服务 | 站序（机场方向） |

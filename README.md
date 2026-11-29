@@ -1,4 +1,4 @@
-# MYRail Simulator · Alpha 38
+# MYRail Simulator · Alpha 39
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
 
@@ -7,6 +7,8 @@
 [打开 Beta 3 网页版](https://huamengze.github.io/MYRail-Simulator/) · [游戏机制说明](GAMEPLAY.md) · [更新记录](UPDATE.md)
 
 Alpha 38 本地版本的驾驶菜单已加入 MRT Putrajaya Line。可选择双向及中途发车站，使用自由驾驶或乘客观光。MRT 场景使用简化地形、站台和车体，包含独立线路图及马来语和英语报站字幕。
+
+Alpha 39 在乘客观光中加入 Putrajaya 换乘。停站时可转到另一条线路继续观光，换乘会开启新车次。
 
 ## 单文件网页版
 

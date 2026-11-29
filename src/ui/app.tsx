@@ -7,6 +7,7 @@ import { railwayKeys, formatClock } from './format'
 import { routes } from '../routes/erl'
 import { brakeNotches } from '../physics/controls'
 import { erlTractionReference } from '../gameplay/erl-catalog'
+import { passengerTransfers } from '../gameplay/passenger-transfer'
 import { driveVehicle, findDriveRoute, isErlRoute } from '../gameplay/drive-catalog'
 import type { DriveDirection, DriveRoute, DriveService } from '../gameplay/drive-catalog'
 import { TrainSimulation } from '../engine/simulation'
@@ -167,6 +168,7 @@ export function App() {
   const next = route.stations[state.stationIndex]
   const punctuality = state.timetable?.punctuality ?? null
   const ended = state.phase === 'complete' || state.phase === 'overrun'
+  const transferOptions = passenger ? passengerTransfers(route, state) : []
   const vehicle = simRef.current.vehicle
   const assessment = useMemo(() => state.phase === 'complete' && !passenger
     ? assessRun(state.scores, punctuality, state.energyKWh, isErlRoute(route) ? erlTractionReference(route, startIndex, vehicle) : undefined)
@@ -732,6 +734,14 @@ export function App() {
   const announcement = currentAnnouncement && <div className="announcement" aria-live="polite" aria-label={line.announcement}>
     <Megaphone size={17} /><div><p lang="ms">{currentAnnouncement.ms}</p><p lang="en">{currentAnnouncement.en}</p></div>
   </div>
+  const transferActions = transferOptions.map(({ route, startIndex }) => (
+    <button key={route.id + route.direction} className="header-button transfer-action" onClick={() => {
+      const options = passengerTransfers(simRef.current.route, simRef.current.state)
+      if (options.some(option => option.route === route && option.startIndex === startIndex)) {
+        configure(route.direction, startIndex, route.serviceId, null, true)
+      }
+    }}><TrainFront size={16} />{riding.transfer} {route.service} · {route.stations.at(-1)?.name}</button>
+  ))
 
   return <>
     <main className={'layout' + (photo ? ' photo-active' : '')} ref={frameRef}>
@@ -762,6 +772,7 @@ export function App() {
           <div className="drive-dock">
             <div className="scene-bottom">
               {!ended && announcement}
+              {!ended && transferActions}
               {(feedback || state.signalPassed || (!lessonStep && !passenger && (state.phase === 'berth' || state.phase === 'dwelling'))) && <div className="hint" aria-live="polite"><span className="hint-icon">{feedback || state.phase === 'overrun' ? <TriangleAlert size={16} /> : <MapPin size={16} />}</span>{hint}</div>}
               <div className="camera-actions">
                 {passenger && !ended && <select className="ride-speed" aria-label={riding.speed} title={riding.speed} value={rideSpeed} onChange={event => {
@@ -803,6 +814,7 @@ export function App() {
               </>}
               <div className="finish-actions"><button className="primary" onClick={reset}><RotateCcw size={15} />{t.restart}</button>
                 <button className="header-button" ref={photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)}><Camera size={16} />{photography.title}</button></div>
+              {transferActions.length > 0 && <div className="finish-actions">{transferActions}</div>}
             </div>
           </div>}
         </section>

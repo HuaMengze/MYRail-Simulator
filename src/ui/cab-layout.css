@@ -15,6 +15,7 @@ body { overflow: hidden; }
 .weather strong { font-variant-numeric: tabular-nums; color: #cfdbde; }
 .drive-dock { position: absolute; inset: auto 14px 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 315px); align-items: end; column-gap: 14px; pointer-events: none; }
 .scene-bottom { display: grid; justify-items: start; padding: 0; gap: 6px; }
+.scene-bottom .transfer-action { pointer-events: auto; }
 .camera-actions { margin: 0; }
 .ride-speed { min-width: 58px; font-size: 12px; padding: 0 6px; color: #edf2f8; background: #0d1622ed; border: 1px solid #8898a544; border-radius: 6px; }
 .hint { min-height: 0; max-width: 390px; }

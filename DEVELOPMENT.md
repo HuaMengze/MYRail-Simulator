@@ -7,7 +7,8 @@
 - [MRT Corp 线路和走向](https://www.mymrt.com.my/projects/putrajaya-line/)用于核对站数、地下区间和线路范围。[官方车站目录与参考照片](https://www.mymrt.com.my/projects/putrajaya-line/stations/)用于逐站建模。Putrajaya Sentral 优先对照 MRT 侧的高架引入、玻璃和金属站房、带棚人行道，以及 ERL 侧的站台棚、巴士及停车设施。[MRT 外观照片](https://commons.wikimedia.org/wiki/File:PY41_Putrajaya_Sentral_MRT_Exterior_20260216_145501.jpg) · [ERL 与换乘中心航拍](https://www.klia2.info/rail/klia-transit/putrajaya-cyberjaya-station/)
 - MRT 双向线路按 OSM 高架、地下标签使用估算纵断面，合并同类连续区段，洞口和高架过渡连续。高程为相对名义地面的模拟值，实测轨面标高及 DEM 地面尚未接入。试用站台长度和限速仍需核对。
 - Hyundai Rotem 车型参数通过 `VehicleSpec` 接入固定步长引擎。四节编组和 100 km/h 上限来自 [MRT Corp 技术资料](https://www.mymrt.com.my/projects/putrajaya-line/technical-information/)，尺寸、质量、功率及制动参数为模拟估值。
-- Alpha 38 从现有驾驶菜单进入双向自由驾驶和观光，沿用存档与历史；地图按所运行的线路独立绘制。MRT 使用第三轨、简化车体和程序化站台，报站先提供马来语与英语字幕。逐站照片建模、DEM 地形与建筑、可操作换乘、真实车流和录音待完成。
+- Alpha 38 从现有驾驶菜单进入双向自由驾驶和观光，沿用存档与历史。地图按所运行的线路独立绘制。MRT 使用第三轨、简化车体和程序化站台，报站先提供马来语与英语字幕。逐站照片建模、DEM 地形与建筑、可步行换乘、真实车流和录音待完成。
+- Alpha 39 的观光模式在 Putrajaya 停站开门后提供换乘操作，使用各线路的现有发车流程开始新车次。
 
 ## 上一公开里程碑 · Beta 3
 
@@ -143,7 +144,7 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 | 11 | 扩展线路与车型的数据契约 | 整理线路、停站、信号、车组、地景、音频和本地化格式，提供最小示例及数据校验。用独立内容验证接入，继续复用核心物理、调度和界面。 |
 | 12 | 以真实资料制作第二条线路 | ERL 稳定后，根据开放数据和可用素材选择一小段 KTM、MRT 或 LRT 验证导入流程，再扩展线路和 MOD 安装能力。 |
 
-每个完成的稳定阶段提交 Git 并更新 [更新记录](UPDATE.md)。本地开发从 Alpha 39 续号，下一次公开发布使用 Beta 4。玩家可见规则变更同步到 [游戏机制说明](GAMEPLAY.md)。
+每个完成的稳定阶段提交 Git 并更新 [更新记录](UPDATE.md)。本地开发从 Alpha 40 续号，下一次公开发布使用 Beta 4。玩家可见规则变更同步到 [游戏机制说明](GAMEPLAY.md)。
 
 ## 已验证与待测
 

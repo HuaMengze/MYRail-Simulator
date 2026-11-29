@@ -31,7 +31,21 @@ const { StationClearance, stationShoulder } = clearance
 const { renderedStructures, makeTunnelShell } = tunnel
 const { overviewPlatformAt, platformLens } = overview
 {
-  assert.equal(mrtFleet.createPutrajayaFleet().player.root.getObjectsByProperty('name', 'pantograph arm').length, 0)
+  const train = mrtFleet.createPutrajayaFleet().player
+  assert.equal(train.root.getObjectsByProperty('name', 'pantograph arm').length, 0)
+  assert.equal(train.root.getObjectsByProperty('name', 'Putrajaya streamlined cab end').length, 2)
+  for (const car of train.cars) {
+    const leaves = car.getObjectsByProperty('name', 'passenger-door-leaf')
+    assert.equal(leaves.length, 16)
+    assert.equal(leaves.filter(leaf => leaf.position.x < 0).length, 8)
+    assert(car.getObjectByName('longitudinal-seats'))
+  }
+  const leaves = train.cars[0].getObjectsByProperty('name', 'passenger-door-leaf')
+  const closed = leaves.map(leaf => leaf.position.z)
+  train.animateDoors(1)
+  leaves.forEach((leaf, index) => assert.equal(Math.abs(leaf.position.z - closed[index]) > .6, leaf.position.x < 0))
+  train.animateDoors(0)
+  assert.deepEqual(leaves.map(leaf => leaf.position.z), closed)
   assert.equal(erlFleet.createErlFleet('transit').player.root.getObjectsByProperty('name', 'pantograph arm').length, 2)
   const terrain = JSON.parse(readFileSync(new URL('../public/geography/putrajaya-terrain.json', import.meta.url)))
   const geometry = JSON.parse(readFileSync(new URL('../public/geography/putrajaya-corridor.json', import.meta.url)))

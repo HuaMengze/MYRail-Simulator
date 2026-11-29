@@ -10,6 +10,13 @@ export const seatCameras: SeatCameras = {
 
 export const windowCenters = [-8.7, -7.05, -3.7, -2.05, -.4, 1.25, 2.9, 7.1, 8.75]
 export const doorCenters = [-5.6, 5.6]
+export interface CoachLayout {
+  readonly doors: readonly number[]
+  readonly windows: readonly number[]
+  readonly longitudinalSeats?: boolean
+  readonly seatCameras?: SeatCameras
+}
+const defaultCoachLayout: CoachLayout = { doors: doorCenters, windows: windowCenters }
 const halfWindow = .635
 const halfDoor = .71
 const windowBottom = 1.55, windowTop = 2.115
@@ -18,6 +25,7 @@ const doorBottom = 1.12, doorTop = 2.40
 type Size = [x: number, y: number, z: number, width: number, height: number, depth: number]
 
 function boxBatch(parent: T.Group, geometry: T.BoxGeometry, material: T.Material, boxes: Size[], name: string) {
+  if (!boxes.length) return
   const batch = new T.InstancedMesh(geometry, material, boxes.length)
   const matrix = new T.Matrix4(), position = new T.Vector3(), scale = new T.Vector3(), orientation = new T.Quaternion()
   for (const [index, [x, y, z, w, h, d]] of boxes.entries()) {
@@ -33,7 +41,7 @@ function finish(color: string, glow = .13) {
   return new T.MeshStandardMaterial({ color, roughness: .82, emissive: color, emissiveIntensity: glow })
 }
 
-export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStandardMaterial, express: boolean) {
+export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStandardMaterial, express: boolean, layout = defaultCoachLayout) {
   const cabin = new T.Group()
   cabin.name = 'passenger-interior'
   const lining = finish('#d1d3c5', .23)
@@ -45,8 +53,8 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
   const lamp = new T.MeshBasicMaterial({ color: '#fff1d9' })
   const pane = new T.MeshStandardMaterial({ color: '#91c4ca', transparent: true, opacity: .115, roughness: .28, depthWrite: false })
   const cuts = [
-    ...windowCenters.map(z => ({ z, half: halfWindow, low: windowBottom, high: windowTop, window: true })),
-    ...doorCenters.map(z => ({ z, half: halfDoor, low: doorBottom, high: doorTop, window: false })),
+    ...layout.windows.map(z => ({ z, half: halfWindow, low: windowBottom, high: windowTop, window: true })),
+    ...layout.doors.map(z => ({ z, half: halfDoor, low: doorBottom, high: doorTop, window: false })),
   ].sort((a, b) => a.z - b.z)
   const walls: Size[] = [], strip: Size[] = [], darkPanels: Size[] = [], frames: Size[] = [], panes: Size[] = [], chassis: Size[] = []
   const furniture: Size[] = [], cushions: Size[] = [], pools: Size[] = []
@@ -55,9 +63,9 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
       if (to <= from || top <= bottom) return
       walls.push([side*1.371, (bottom+top)/2, (from+to)/2, .073, top-bottom, to-from])
       const stripeBottom = Math.max(bottom, 1.371), stripeTop = Math.min(top, 1.457)
-      if (stripeBottom < stripeTop) strip.push([side*1.407, (stripeBottom+stripeTop)/2, (from+to)/2, .016, stripeTop-stripeBottom, to-from])
+      if (!layout.longitudinalSeats && stripeBottom < stripeTop) strip.push([side*1.407, (stripeBottom+stripeTop)/2, (from+to)/2, .016, stripeTop-stripeBottom, to-from])
       const beltBottom = Math.max(bottom, 1.503), beltTop = Math.min(top, 2.145)
-      if (beltBottom < beltTop) darkPanels.push([side*1.407, (beltBottom+beltTop)/2, (from+to)/2, .014, beltTop-beltBottom, to-from])
+      if (!layout.longitudinalSeats && beltBottom < beltTop) darkPanels.push([side*1.407, (beltBottom+beltTop)/2, (from+to)/2, .014, beltTop-beltBottom, to-from])
     }
     let cursor = -9.6
     for (const cut of cuts) {
@@ -71,12 +79,23 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
       cursor = to
     }
     section(cursor, 9.6, 1.16, 2.4)
+    for (const z of layout.doors) frames.push([side*.44, 1.79, z + .86, .043, 1.33, .043])
+    pools.push([side*.69,2.512,0,.11,.033,17.4])
+    if (layout.longitudinalSeats) {
+      for (const z of layout.windows) {
+        furniture.push([side*1.08, 1.28, z, .45, .21, 2.45])
+        for (const offset of [-.88, -.29, .29, .88]) {
+          cushions.push([side*1.045, 1.43, z+offset, .44, .12, .55],
+            [side*1.24, 1.63, z+offset, .11, .44, .55])
+        }
+      }
+      continue
+    }
     furniture.push([side*.99, 2.25, 0, .49, .047, 8.65])
     for (const z of [-7.65, 7.65]) {
       for (const y of [1.22, 1.61, 2]) furniture.push([side*.99, y, z, .62, .05, 1.09])
       for (const end of [-.53, .53]) frames.push([side*.70, 1.61, z + end, .043, .83, .043])
     }
-    for (const z of doorCenters) frames.push([side*.44, 1.79, z + .86, .043, 1.33, .043])
     for (const z of [-3.70, -2.05, -.4, 1.25, 2.9]) {
       for (const x of [.56, 1.01]) {
         furniture.push([side*x, 1.31, z, .13, .28, .19], [side*x, 1.66, z+.36, .43, .68, .085])
@@ -84,7 +103,6 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
       }
       furniture.push([side*1.235, 1.46, z, .063,.046,.34])
     }
-    pools.push([side*.69,2.512,0,.11,.033,17.4])
   }
   chassis.push([0,1.08,0,2.69,.09,19.5], [0,2.60,0,2.01,.13,19.20])
   for (const z of [-9.55, 9.55]) {
@@ -101,13 +119,13 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
   boxBatch(cabin, box, lining, chassis.slice(1), 'ceiling-and-bulkheads')
   boxBatch(cabin, box, gasket, frames, 'frames')
   boxBatch(cabin, box, backing, furniture, 'seat-frames-and-racks')
-  boxBatch(cabin, box, seats, cushions, 'twenty-seat-saloon')
+  boxBatch(cabin, box, seats, cushions, layout.longitudinalSeats ? 'longitudinal-seats' : 'twenty-seat-saloon')
   boxBatch(cabin, box, pane, panes, 'clear-glazing')
   boxBatch(cabin, box, lamp, pools, 'ceiling-lights')
   return cabin
 }
 
-export function observationDoor(leaf: T.Group, box: T.BoxGeometry, paint: T.Material, stripe: T.Material, glass: T.Material, side: number) {
+export function observationDoor(leaf: T.Group, box: T.BoxGeometry, paint: T.Material, stripe: T.Material, glass: T.Material, side: number, showStripe = true) {
   const add = (material: T.Material, y: number, z: number, h: number, length: number) => {
     const panel = new T.Mesh(box, material)
     panel.position.set(0,y,z)
@@ -118,8 +136,10 @@ export function observationDoor(leaf: T.Group, box: T.BoxGeometry, paint: T.Mate
   add(paint, 2.28, 0, .25, .70)
   for (const z of [-.29,.29]) add(paint,1.91,z,.52,.12)
   add(glass, 1.91, 0, .52, .46)
-  const accent = new T.Mesh(box, stripe)
-  accent.position.set(side * .034, 1.414, 0)
-  accent.scale.set(.009, .086, .70)
-  leaf.add(accent)
+  if (showStripe) {
+    const accent = new T.Mesh(box, stripe)
+    accent.position.set(side * .034, 1.414, 0)
+    accent.scale.set(.009, .086, .70)
+    leaf.add(accent)
+  }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Layers3, Menu, Camera, CircleHelp, History, HardDrive, MapPin, Megaphone, Armchair,
   Maximize, Minimize, RotateCcw, Route as RouteIcon, ScanEye, TrainFront, TriangleAlert, Trophy, X,
@@ -6,7 +6,7 @@ import {
 import { railwayKeys, formatClock } from './format'
 import { routes, serviceRoutes } from '../routes/erl'
 import { brakeNotches } from '../physics/controls'
-import { vehicleForService } from '../gameplay/erl-catalog'
+import { erlTractionReference, vehicleForService } from '../gameplay/erl-catalog'
 import type { Direction, Route } from '../routes/erl'
 import type { ServiceId } from '../routes/services'
 import { TrainSimulation } from '../engine/simulation'
@@ -21,6 +21,8 @@ import { findDiagram, publishedDiagrams } from '../gameplay/erl-timetable'
 import { erlOpposingSchedule } from '../gameplay/erl-traffic'
 import { timetableText } from '../locales/timetable'
 import { readRuns, storeRun } from '../gameplay/run-history'
+import { assessRun } from '../gameplay/run-assessment'
+import { RunBreakdownRows } from './run-breakdown'
 import { loadRun, saveRun } from '../engine/run-save'
 import type { RunSlot } from '../engine/run-save'
 import { checkpointText } from '../locales/checkpoint'
@@ -163,10 +165,12 @@ export function App() {
   const origin = route.stations[startIndex]
   const destination = route.stations.at(-1)!
   const next = route.stations[state.stationIndex]
-  const drivingScore = state.scores.length ? state.scores.reduce((sum, score) => sum + score.total, 0) / state.scores.length : null
   const punctuality = state.timetable?.punctuality ?? null
-  const runScore = drivingScore === null ? null : Math.round(punctuality === null ? drivingScore : drivingScore * 0.75 + punctuality * 0.25)
   const ended = state.phase === 'complete' || state.phase === 'overrun'
+  const vehicle = simRef.current.vehicle
+  const assessment = useMemo(() => state.phase === 'complete' && !passenger
+    ? assessRun(state.scores, punctuality, state.energyKWh, erlTractionReference(route, startIndex, vehicle))
+    : null, [state.phase, state.scores, state.energyKWh, punctuality, passenger, route, startIndex, vehicle])
   const underground = viewRef.current?.inTunnel(state.position)
     ?? route.structures.some(([from, to, kind]) => kind === 'tunnel' && state.position >= from && state.position < to)
   const hint = state.signalPassed ? signal.signalFailed
@@ -192,12 +196,13 @@ export function App() {
     const record: RunRecord = {
       id: runId, endMs: Date.now(), service, direction, origin: origin.name,
       diagram: diagram?.id ?? null, departure: diagram?.times[0] ?? null,
-      outcome, score: outcome === 'complete' ? runScore : null, punctuality, energyKWh: state.energyKWh,
+      outcome, score: assessment?.total ?? null, punctuality, energyKWh: state.energyKWh,
+      ...(assessment ? { breakdown: assessment.breakdown } : {}),
       ...(lessonOutcome ? { lesson: lessonOutcome } : {}),
     }
     try { setHistory(storeRun(localStorage, record, history)) }
     catch { setHistory(history => [record, ...history].slice(0, 24)) }
-  }, [ended, runId, service, direction, origin.name, diagram, runScore, punctuality, state.phase, state.signalPassed, state.energyKWh, history, lessonOutcome, passenger])
+  }, [ended, runId, service, direction, origin.name, diagram, assessment, punctuality, state.phase, state.signalPassed, state.energyKWh, history, lessonOutcome, passenger])
 
   useEffect(() => {
     const sound = new TrainAudio()
@@ -765,9 +770,10 @@ export function App() {
               <span className="finish-icon">{state.phase === 'complete' && lessonOutcome !== 'incomplete' ? <Trophy size={24} /> : <TriangleAlert size={24} />}</span>
               <h2>{passenger ? riding[state.phase === 'complete' ? 'complete' : 'failed'] : lessonOutcome ? training[lessonOutcome] : state.phase === 'complete' ? line.runScore : state.signalPassed ? signal.signalPassed : t.overrun}</h2>
               {lessonOutcome === 'incomplete' && <p className="tutorial-result">{state.phase === 'overrun' ? state.signalPassed ? signal.signalPassed : t.overrun : training.missing}</p>}
-              {!passenger && state.phase === 'complete' && runScore !== null && <>
-                <div className="total" data-testid="score">{runScore}<span> / 100</span></div>
+              {assessment && <>
+                <div className="total" data-testid="score">{assessment.total}<span> / 100</span></div>
                 <dl>
+                  <RunBreakdownRows breakdown={assessment.breakdown} locale={locale} />
                   {punctuality !== null && <div><dt>{schedule.punctuality}</dt><dd>{punctuality} / 100</dd></div>}
                   <div><dt>{schedule.energy}</dt><dd>{state.energyKWh.toFixed(1)} kWh</dd></div>
                   {state.scores.map(score => <div key={score.stationIndex}><dt>{route.stations[score.stationIndex].name}</dt><dd>{score.total} / 100 · {score.error.toFixed(1)} m</dd></div>)}

@@ -11,6 +11,7 @@ import { timetableText } from '../locales/timetable'
 import { tutorialText } from '../locales/tutorial'
 import { services } from '../routes/services'
 import { formatClock, formatDistance } from './format'
+import { RunBreakdownRows } from './run-breakdown'
 
 export function CheckpointDialog({ checkpointRef, locale, slot, slotFeedback, ended, saveCheckpoint, resumeCheckpoint }: {
   checkpointRef: RefObject<HTMLDialogElement | null>; locale: Locale; slot: RunSlot
@@ -54,7 +55,11 @@ export function HistoryDialog({ historyRef, locale, history }: {
       <div className="section-line"><div className="panel-heading"><History size={20} /><h2>{schedule.history}</h2></div><button className="header-button icon-only" onClick={() => historyRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
       {history.length === 0 ? <p>{schedule.empty}</p> : <ol className="history-runs">
         {history.map(entry => <li key={entry.id}>
-          <div><strong>{services[entry.service].name}</strong><small>{entry.origin} → {entry.direction === 'airport' ? 'KLIA T2' : 'KL Sentral'}</small><small>{entry.lesson ? training.mode + ' · ' + training[entry.lesson] : entry.departure ?? schedule.free} · {new Date(entry.endMs).toLocaleDateString(locale)}</small></div>
+          <div><strong>{services[entry.service].name}</strong><small>{entry.origin} → {entry.direction === 'airport' ? 'KLIA T2' : 'KL Sentral'}</small><small>{entry.lesson ? training.mode + ' · ' + training[entry.lesson] : entry.departure ?? schedule.free} · {new Date(entry.endMs).toLocaleDateString(locale)}</small>
+            {entry.breakdown && <details className="history-breakdown"><summary>{schedule.breakdown}</summary>
+              <dl><RunBreakdownRows breakdown={entry.breakdown} locale={locale} /></dl>
+            </details>}
+          </div>
           <div><strong>{entry.score === null ? schedule[entry.outcome === 'complete' ? 'completed' : entry.outcome] : entry.score + ' / 100'}</strong>
             <small>{entry.energyKWh.toFixed(1)} kWh</small>{entry.punctuality !== null && <small>{schedule.punctuality} {entry.punctuality} / 100</small>}</div>
         </li>)}

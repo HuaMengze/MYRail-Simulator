@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
 let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, legacyDiagramsFor, publishedDiagrams, findDiagram, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, EnvironmentClock, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
 let erlOpposingSchedule
+let assessRun, erlTractionReference
 try {
   const [physics, announcements, railway, traffic, trainModel, schedule, records, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
@@ -212,6 +213,17 @@ try {
   ;({ timetableCalls, formatServiceClock } = schedule)
   ;({ legacyDiagramsFor, publishedDiagrams, findDiagram } = await vite.ssrLoadModule('/src/gameplay/erl-timetable.ts'))
   ;({ erlOpposingSchedule } = await vite.ssrLoadModule('/src/gameplay/erl-traffic.ts'))
+  ;({ assessRun } = await vite.ssrLoadModule('/src/gameplay/run-assessment.ts'))
+  ;({ erlTractionReference } = await vite.ssrLoadModule('/src/gameplay/erl-catalog.ts'))
+  const { RunBreakdownRows } = await vite.ssrLoadModule('/src/ui/run-breakdown.tsx')
+  const sample = assessRun([{ stationIndex: 1, total: 72, error: 3, precision: 45, compliance: 15, comfort: 12 }], 88, 40, 40)
+  assert.deepEqual(sample, { total: 76, breakdown: { precision: 75, safety: 60, comfort: 80, efficiency: 85 } })
+  assert.equal(assessRun([], null, 0), null)
+  for (const locale of ['en', 'zh-CN', 'zh-TW', 'ms']) {
+    const rows = renderToStaticMarkup(createElement(RunBreakdownRows, { breakdown: sample.breakdown, locale }))
+    assert.equal((rows.match(/<dt>/g) ?? []).length, 4)
+    assert(rows.includes('85 / 100'))
+  }
   ;({ readRuns, storeRun } = records)
   ;({ loadRun, saveRun } = saves)
   ;({ DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue } = tutorial)
@@ -451,6 +463,10 @@ const record = { id: 'test', endMs: 0, service: 'express', direction: 'city', or
 storeRun(store, record)
 storeRun(store, record)
 assert.deepEqual(readRuns(store), [record])
+const detailedRecord = { ...record, id: 'with-breakdown', breakdown: { precision: 95, safety: 100, comfort: 80, efficiency: 85 } }
+storeRun(store, detailedRecord)
+assert.deepEqual(readRuns(store).find(item => item.id === detailedRecord.id), detailedRecord)
+assert.deepEqual(readRuns({ getItem: () => JSON.stringify([{ ...detailedRecord, breakdown: { ...detailedRecord.breakdown, comfort: 110 } }]) }), [])
 for (let i = 0; i < 30; i++) storeRun(store, { ...record, id: String(i), endMs: i + 1 })
 assert.equal(readRuns(store).length, 24)
 assert.equal(readRuns(store)[0].id, '29')
@@ -896,10 +912,19 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
 
       const clearTrain = new TrainSimulation(route, 0, erlVehicle, false)
       const cruiseByLeg = new Map()
+      let legIndex = 0, previousEnergy = 0
       for (let tick = 0; tick < 48_000 && clearTrain.state.phase !== 'complete'; tick++) {
         clearTrain.advance(.12, drivePassengerTrain)
-        recordCruise(cruiseByLeg, clearTrain.state)
-        assert.notEqual(clearTrain.state.phase, 'overrun', 'Passenger driver overran on a clear track')
+        const state = clearTrain.state
+        recordCruise(cruiseByLeg, state)
+        assert.notEqual(state.phase, 'overrun', 'Passenger driver overran on a clear track')
+        if (state.scores.length > legIndex) {
+          const legReference = erlTractionReference(route, route.calls[legIndex], erlVehicle)
+            - erlTractionReference(route, route.calls[legIndex + 1], erlVehicle)
+          assert(Math.abs(state.energyKWh - previousEnergy - legReference) < .06, 'Reproduce the clear-track traction reference')
+          previousEnergy = state.energyKWh
+          legIndex++
+        }
       }
       assert.equal(clearTrain.state.phase, 'complete', 'Clear-track passenger run did not finish')
       verifyCruise(route, cruiseByLeg, 'clear track')

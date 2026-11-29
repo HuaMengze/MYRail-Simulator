@@ -23,6 +23,7 @@ export interface RailRoute<Service extends string = string, Stop extends string 
   stations: readonly [Station<Stop>, Station<Stop>, ...Station<Stop>[]]
   length: number
   designSpeed: number
+  electrification?: 'third-rail'
   signals: readonly Signal[]
   speedZones: readonly SpeedZone[]
   structures: readonly TrackStructure[]

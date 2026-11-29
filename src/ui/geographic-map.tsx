@@ -37,7 +37,7 @@ export function GeographicMap({ route, position, locale, next }: { route: RailRo
     </>}
     <polyline points={map.path} className="map-trace" />
     {map.stations.map(([x, y], i) => <circle key={route.stations[i].id} cx={x} cy={y}
-      r={i === next ? 3.6 : position === undefined ? 1.25 : 2.6} className={'map-stop' + (i === next ? ' next-stop' : compact && !route.calls.includes(i) ? ' pass-stop' : '')}>
+      r={i === next ? 3.6 : route.stations.length > 12 ? 1.25 : 2.6} className={'map-stop' + (i === next ? ' next-stop' : compact && !route.calls.includes(i) ? ' pass-stop' : '')}>
       <title>{route.stations[i].name}</title>
     </circle>)}
     {marker && <circle cx={marker[0]} cy={marker[1]} r="4" className="map-train" data-testid={compact ? 'map-train' : undefined} />}

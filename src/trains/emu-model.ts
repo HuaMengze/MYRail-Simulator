@@ -2,6 +2,7 @@ import * as T from 'three'
 import { services } from '../routes/services'
 import type { ServiceId } from '../routes/services'
 import { erlConsist } from './consist'
+import type { ConsistLayout } from './consist'
 import type { PassengerDisplayState, TrainModel } from './model'
 import { buildPassengerCoach, doorCenters, observationCar, observationDoor, seatCameras, windowCenters } from './passenger-coach'
 import { cabLiveryAccents, erlLivery, erlSideMarking } from './erl-livery'
@@ -37,8 +38,14 @@ function bodyShell(front: boolean, rear: boolean, openSides: boolean) {
   return geometry
 }
 
+export interface EmuAppearance {
+  layout: ConsistLayout
+  serviceName: string
+  bandColor: string
+}
+
 export class EmuModel implements TrainModel {
-  readonly layout = erlConsist
+  readonly layout: ConsistLayout
   readonly observation?: TrainModel['observation']
   readonly root = new T.Group()
   readonly cars: T.Group[] = []
@@ -46,18 +53,23 @@ export class EmuModel implements TrainModel {
   private readonly display?: OnboardDisplay
   private readonly doors: { mesh: T.Object3D; center: number; sign: number; side: number }[] = []
 
-  constructor(service: ServiceId, withInterior = false) {
+  constructor(service: ServiceId | EmuAppearance, withInterior = false) {
+    const erl = typeof service === 'string' ? service : undefined
+    const appearance = typeof service === 'string'
+      ? { layout: erlConsist, serviceName: services[service].name, bandColor: erlLivery[service] }
+      : service
+    this.layout = appearance.layout
     const { carCount } = this.layout
     if (withInterior) this.observation = { car: observationCar, seats: seatCameras, coaches: Array.from({ length: carCount }, (_, index) => index) }
     const box = new T.BoxGeometry()
     const wheel = new T.CylinderGeometry(0.38, 0.38, 0.145, 10)
     wheel.rotateZ(Math.PI / 2)
     const paint = new T.MeshStandardMaterial({ color: '#eeeae8', roughness: 0.49, metalness: 0.12, side: T.DoubleSide })
-    const band = new T.MeshStandardMaterial({ color: erlLivery[service], roughness: 0.56 })
-    const marking = erlSideMarking(service)
+    const band = new T.MeshStandardMaterial({ color: appearance.bandColor, roughness: 0.56 })
+    const marking = erl ? erlSideMarking(erl) : undefined
     const interior = withInterior ? buildPassengerCoach(box, band, service === 'express') : null
     if (interior) {
-      this.display = new OnboardDisplay(box, services[service].name, erlLivery[service])
+      this.display = new OnboardDisplay(box, appearance.serviceName, appearance.bandColor)
       interior.add(this.display.root)
     }
     const trim = new T.MeshStandardMaterial({ color: '#212630', roughness: 0.66 })
@@ -82,7 +94,7 @@ export class EmuModel implements TrainModel {
       this.root.add(car)
       const detailed = withInterior
       car.add(new T.Mesh(bodyShell(front, rear, detailed), paint))
-      if (front || rear) car.add(front ? marking : marking.clone(), cabLiveryAccents(service, front ? -1 : 1))
+      if ((front || rear) && marking && erl) car.add(front ? marking : marking.clone(), cabLiveryAccents(erl, front ? -1 : 1))
       if (interior) car.add(index === 0 ? interior : interior.clone())
       add(car, trim, 0, 0.82, 0, 2.47, 0.29, 19.4)
       add(car, roof, 0, 2.82, 0.3, 1.56, 0.27, 8.4)

@@ -82,6 +82,9 @@ body { overflow: hidden; }
 .mrt-route-preview .geo-map { height: min(250px, 42vh); }
 .mrt-route-preview .map-trace { stroke: #ffcc00; }
 .mrt-route-preview .map-stop { fill: #ffdf56; }
+.mrt-route-preview .station-list { grid-template-columns: minmax(0, 1fr); max-height: 260px; overflow: auto; }
+.mrt-route-preview .station-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; min-height: 27px; text-align: left; gap: 9px; }
+.mrt-route-preview .station-list li:not(:last-child)::before { top: 50%; left: 11px; width: 2px; height: 100%; }
 @media (max-width: 690px) {
   .scene-top { padding: 8px; gap: 4px; }
   .drive-label h1 { font-size: 13px; }

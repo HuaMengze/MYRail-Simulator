@@ -1,13 +1,13 @@
-import type { Direction } from '../routes/erl'
-import type { ServiceId } from '../routes/services'
+import { findDriveRoute } from './drive-catalog'
+import type { DriveDirection, DriveService } from './drive-catalog'
 import type { LessonOutcome } from './tutorial'
 import type { RunBreakdown } from './run-assessment'
 
 export interface RunRecord {
   id: string
   endMs: number
-  service: ServiceId
-  direction: Direction
+  service: DriveService
+  direction: DriveDirection
   origin: string
   diagram: string | null
   departure: string | null
@@ -29,7 +29,7 @@ function isRunRecord(value: unknown): value is RunRecord {
   const part = run.breakdown
   const validPart = (score: unknown) => typeof score === 'number' && Number.isInteger(score) && validScore(score)
   return typeof run.id === 'string' && typeof run.endMs === 'number' && Number.isFinite(run.endMs) && Math.abs(run.endMs) <= 8.64e15
-    && (run.service === 'express' || run.service === 'transit') && (run.direction === 'airport' || run.direction === 'city')
+    && Boolean(findDriveRoute(run.service, run.direction))
     && typeof run.origin === 'string' && (run.diagram === null || typeof run.diagram === 'string') && (run.departure === null || typeof run.departure === 'string' && /^\d{2}:\d{2}$/.test(run.departure))
     && (run.outcome === 'complete' || run.outcome === 'overrun' || run.outcome === 'red')
     && (run.lesson === undefined || run.lesson === 'incomplete' || (run.lesson === 'passed' && run.outcome === 'complete'))

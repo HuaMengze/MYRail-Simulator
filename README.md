@@ -1,10 +1,12 @@
-# MYRail Simulator · Beta 3
+# MYRail Simulator · Alpha 38
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
 
 支持 KLIA Transit 和 KLIA Ekspres 双服务、KL Sentral 至 KLIA T2 全线双向运行、从沿线车站发车练习、马来语和英语车内广播，以及简体中文、繁體中文、English 和 Bahasa Melayu 界面。沿线场景由真实建筑轮廓、道路和开源地形高程驱动。
 
-[打开网页版](https://huamengze.github.io/MYRail-Simulator/) · [游戏机制说明](GAMEPLAY.md) · [更新记录](UPDATE.md)
+[打开 Beta 3 网页版](https://huamengze.github.io/MYRail-Simulator/) · [游戏机制说明](GAMEPLAY.md) · [更新记录](UPDATE.md)
+
+Alpha 38 本地版本的驾驶菜单已加入 MRT Putrajaya Line。可选择双向及中途发车站，使用自由驾驶或乘客观光。MRT 场景使用简化地形、站台和车体，包含独立线路图及马来语和英语报站字幕。
 
 ## 单文件网页版
 

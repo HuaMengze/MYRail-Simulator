@@ -26,9 +26,13 @@ const transfers: Partial<Record<StationId, [string, string]>> = {
   terminal1: ['Sila pastikan terminal yang tertera pada tiket penerbangan anda.', 'Please check the terminal shown on your flight ticket.'],
 }
 
-export function announcement(kind: AnnouncementKind, station: StationId, service: ServiceId = 'transit'): Announcement {
-  const serviceName = services[service].name
-  const [ms, en] = names[station]
+type CueService = ServiceId | 'mrt-putrajaya'
+type CueStation = { id: string; position: number; name?: string }
+
+export function announcement(kind: AnnouncementKind, station: string, service: CueService = 'transit', stationName?: string): Announcement {
+  const mrt = service === 'mrt-putrajaya'
+  const serviceName = mrt ? 'MRT Putrajaya Line' : services[service].name
+  const [ms, en] = mrt ? [stationName, stationName] : names[station as StationId]
   let phrases: [string, string]
   switch (kind) {
     case 'welcome':
@@ -41,7 +45,9 @@ export function announcement(kind: AnnouncementKind, station: StationId, service
       phrases = ['Stesen seterusnya, ' + ms + '.', 'Next station, ' + en + '.']
       break
     case 'approach': {
-      const connection = transfers[station]
+      const connection = mrt
+        ? station === 'mrt-py-35' ? ['Pertukaran ke KLIA Transit.', 'Change here for KLIA Transit.'] : undefined
+        : transfers[station as StationId]
       phrases = ['Kita akan tiba di ' + ms + '.', 'We are approaching ' + en + '.']
       if (connection) phrases = [phrases[0] + ' ' + connection[0], phrases[1] + ' ' + connection[1]]
       break
@@ -63,11 +69,11 @@ export function announcement(kind: AnnouncementKind, station: StationId, service
     duration: Math.max(6500, 2600 + (phrases[0].length + phrases[1].length) * 83) }
 }
 
-export function announcementFromId(id: unknown, service: ServiceId): Announcement {
+export function announcementFromId(id: unknown, service: CueService, stations?: readonly CueStation[]): Announcement {
   if (typeof id === 'string') {
     for (const kind of cueKinds) {
-      for (const station of Object.keys(names) as StationId[]) {
-        const cue = announcement(kind, station, service)
+      for (const station of service === 'mrt-putrajaya' ? stations ?? [] : Object.keys(names).map(id => ({ id, name: undefined }))) {
+        const cue = announcement(kind, station.id, service, station.name)
         if (cue.id === id) return cue
       }
     }
@@ -92,7 +98,7 @@ export class AnnouncementCues {
   private started = false
   private departurePosition: number
 
-  constructor(private stations: readonly { id: StationId; position: number }[], startIndex = 0, private service: ServiceId = 'transit') {
+  constructor(private stations: readonly CueStation[], startIndex = 0, private service: CueService = 'transit') {
     this.departurePosition = stations[startIndex].position
   }
 
@@ -128,21 +134,22 @@ export class AnnouncementCues {
     }
     if (state.doors && !this.doorPlayed) {
       this.doorPlayed = true
-      return announcement(state.phase === 'complete' ? 'terminal' : 'arrival', station.id, this.service)
+      return announcement(state.phase === 'complete' ? 'terminal' : 'arrival', station.id, this.service, station.name)
     }
     if (state.phase === 'overrun' || state.phase === 'complete' || state.doors) return
     if (state.speed > 0.5 && !this.started) {
       this.started = true
-      return announcement('welcome', this.stations.at(-1)!.id, this.service)
+      const terminus = this.stations.at(-1)!
+      return announcement('welcome', terminus.id, this.service, terminus.name)
     }
     if (!this.started) return
     if (!this.nextPlayed && state.position - this.departurePosition > 110) {
       this.nextPlayed = true
-      return announcement('next', station.id)
+      return announcement('next', station.id, this.service, station.name)
     }
     if (!this.approachPlayed && this.nextPlayed && state.remaining <= 900 && state.remaining >= 0) {
       this.approachPlayed = true
-      return announcement('approach', station.id)
+      return announcement('approach', station.id, this.service, station.name)
     }
   }
 }

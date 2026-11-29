@@ -1,6 +1,6 @@
 import { checkpointNumber, checkpointObject } from '../engine/checkpoint-data'
 import type { Snapshot } from '../engine/simulation'
-import type { Route } from '../routes/erl'
+import type { RailRoute } from '../routes/model'
 import { serviceRoutes } from '../routes/erl'
 import { stopTolerance } from './stops'
 
@@ -71,7 +71,7 @@ export class DrivingLesson {
 
   checkpoint() { return { id: tutorialKey, stepIndex: this.stepIndex, coastFrom: this.coastFrom, brakeFrom: this.brakeFrom } }
 
-  static restore(value: unknown, route: Route, startIndex: number, state: Snapshot) {
+  static restore(value: unknown, route: RailRoute, startIndex: number, state: Snapshot) {
     const save = checkpointObject(value)
     if (save.id !== tutorialKey || route !== tutorialRoute || startIndex !== tutorialOrigin || state.traffic || state.timetable) {
       throw new Error('Checkpoint does not match the lesson')

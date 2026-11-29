@@ -118,18 +118,18 @@ export type Message = keyof Dictionary
 export const lineText = {
   en: { dwelling: 'Boarding', dwellingHelp: 'Keep the doors open until boarding time is complete.', dwellDone: 'Boarding complete. Close the doors to depart.',
     waitDwell: 'Wait for boarding to finish before closing the doors.', dwell: 'Boarding time', direction: 'Direction', service: 'Rail service', passThrough: 'Pass through', departFrom: 'Start at',
-    fullLine: 'Full line', stationCount: '6 stations', tunnel: 'TUNNEL', replay: 'Play announcement', announcement: 'Train announcement', stopped: 'At',
+    fullLine: 'Full line', stationCount: (count: number) => count + ' stations', tunnel: 'TUNNEL', replay: 'Play announcement', announcement: 'Train announcement', stopped: 'At',
     stationScore: 'Stop score', runScore: 'Run score', map: 'Geographic route, north up', segment: 'From previous stop' },
   'zh-CN': { dwelling: '停站乘降', dwellingHelp: '请保持车门开启，等待乘降倒计时结束。', dwellDone: '乘降结束，关门后可发车。',
     waitDwell: '乘降倒计时结束后才可关门。', dwell: '停站倒计时', direction: '运行方向', service: '列车服务', passThrough: '通过不停', departFrom: '发车站',
-    fullLine: '全线', stationCount: '6 站', tunnel: '隧道', replay: '播放报站', announcement: '列车广播', stopped: '当前站',
+    fullLine: '全线', stationCount: (count: number) => count + ' 站', tunnel: '隧道', replay: '播放报站', announcement: '列车广播', stopped: '当前站',
     stationScore: '本站评分', runScore: '全程评分', map: '线路走向图，北方朝上', segment: '距上一站' },
   'zh-TW': { dwelling: '停站上下車', dwellingHelp: '請保持車門開啟，等待上下車倒數結束。', dwellDone: '上下車結束，關門後可發車。',
     waitDwell: '上下車倒數結束後才可關門。', dwell: '停站倒數', direction: '行駛方向', service: '列車服務', passThrough: '通過不停', departFrom: '發車站',
-    fullLine: '全線', stationCount: '6 站', tunnel: '隧道', replay: '播放報站', announcement: '列車廣播', stopped: '目前車站',
+    fullLine: '全線', stationCount: (count: number) => count + ' 站', tunnel: '隧道', replay: '播放報站', announcement: '列車廣播', stopped: '目前車站',
     stationScore: '本站評分', runScore: '全程評分', map: '路線走向圖，北方朝上', segment: '距上一站' },
   ms: { dwelling: 'Menaiki tren', dwellingHelp: 'Biarkan pintu terbuka sehingga masa menaiki tren tamat.', dwellDone: 'Masa menaiki tren tamat. Tutup pintu untuk berlepas.',
     waitDwell: 'Tunggu sehingga masa menaiki tren tamat sebelum menutup pintu.', dwell: 'Masa di stesen', direction: 'Arah', service: 'Perkhidmatan rel', passThrough: 'Tidak berhenti', departFrom: 'Mula di',
-    fullLine: 'Laluan penuh', stationCount: '6 stesen', tunnel: 'TEROWONG', replay: 'Mainkan pengumuman', announcement: 'Pengumuman tren', stopped: 'Di',
+    fullLine: 'Laluan penuh', stationCount: (count: number) => count + ' stesen', tunnel: 'TEROWONG', replay: 'Mainkan pengumuman', announcement: 'Pengumuman tren', stopped: 'Di',
     stationScore: 'Skor hentian', runScore: 'Skor perjalanan', map: 'Laluan geografi, utara di atas', segment: 'Dari stesen sebelumnya' },
-} satisfies Record<Locale, Record<string, string>>
+} satisfies Record<Locale, Record<string, string | ((count: number) => string)>>

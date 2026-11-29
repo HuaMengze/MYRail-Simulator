@@ -4,11 +4,11 @@ import {
   Maximize, Minimize, RotateCcw, Route as RouteIcon, ScanEye, TrainFront, TriangleAlert, Trophy, X,
 } from 'lucide-react'
 import { railwayKeys, formatClock } from './format'
-import { routes, serviceRoutes } from '../routes/erl'
+import { routes } from '../routes/erl'
 import { brakeNotches } from '../physics/controls'
-import { erlTractionReference, vehicleForService } from '../gameplay/erl-catalog'
-import type { Direction, Route } from '../routes/erl'
-import type { ServiceId } from '../routes/services'
+import { erlTractionReference } from '../gameplay/erl-catalog'
+import { driveVehicle, findDriveRoute, isErlRoute } from '../gameplay/drive-catalog'
+import type { DriveDirection, DriveRoute, DriveService } from '../gameplay/drive-catalog'
 import { TrainSimulation } from '../engine/simulation'
 import type { Action, Notice, Snapshot } from '../engine/simulation'
 import type { CameraMode, RailwayView } from '../rendering/railway-view'
@@ -87,10 +87,10 @@ export function App() {
   const [benchmarkReport, setBenchmarkReport] = useState<string | null>(null)
   const [quality, setQuality] = useState(savedQuality)
   const qualityRef = useRef(quality)
-  const [direction, setDirection] = useState<Direction>('airport')
+  const [direction, setDirection] = useState<DriveDirection>('airport')
   const [startIndex, setStartIndex] = useState(0)
-  const [service, setService] = useState<ServiceId>('transit')
-  const route = serviceRoutes[service][direction]
+  const [service, setService] = useState<DriveService>('transit')
+  const route = findDriveRoute(service, direction)!
   const [diagramId, setDiagramId] = useState<string | null>(null)
   const [lessonStep, setLessonStep] = useState<LessonStep | null>(null)
   const [environment, setEnvironment] = useState(defaultEnvironment)
@@ -98,10 +98,10 @@ export function App() {
   const environmentRef = useRef(environment)
   const [weatherStatus, setWeatherStatus] = useState(() => environmentAt(defaultEnvironment, 0))
   const weatherStatusRef = useRef(weatherStatus)
-  const diagram = findDiagram(service, direction, diagramId)
+  const diagram = isErlRoute(route) ? findDiagram(route.serviceId, route.direction, diagramId) : undefined
   const [runId, setRunId] = useState(createRunId)
   const [history, setHistory] = useState(() => { try { return readRuns(localStorage) } catch { return [] } })
-  const [simRef] = useState(() => ({ current: new TrainSimulation(routes.airport, 0, vehicleForService(routes.airport.serviceId)) }))
+  const [simRef] = useState(() => ({ current: new TrainSimulation<DriveRoute>(routes.airport, 0, driveVehicle(routes.airport)) }))
   const [state, setState] = useState(() => simRef.current.state)
   const [slot, setSlot] = useState<RunSlot>({ status: 'empty' })
   const [slotFeedback, setSlotFeedback] = useState<'saved' | 'writeError' | null>(null)
@@ -169,7 +169,7 @@ export function App() {
   const ended = state.phase === 'complete' || state.phase === 'overrun'
   const vehicle = simRef.current.vehicle
   const assessment = useMemo(() => state.phase === 'complete' && !passenger
-    ? assessRun(state.scores, punctuality, state.energyKWh, erlTractionReference(route, startIndex, vehicle))
+    ? assessRun(state.scores, punctuality, state.energyKWh, isErlRoute(route) ? erlTractionReference(route, startIndex, vehicle) : undefined)
     : null, [state.phase, state.scores, state.energyKWh, punctuality, passenger, route, startIndex, vehicle])
   const underground = viewRef.current?.inTunnel(state.position)
     ?? route.structures.some(([from, to, kind]) => kind === 'tunnel' && state.position >= from && state.position < to)
@@ -264,11 +264,13 @@ export function App() {
     async function prepareScene() {
       let stage: NonNullable<typeof sceneError> = 'sceneLoadError'
       try {
-        const [{ RailwayView }, { createErlFleet }, map] = await Promise.all([
+        const [{ RailwayView }, fleet, map] = await Promise.all([
           import('../rendering/railway-view'),
-          import('../trains/erl-fleet'),
-          import('../rendering/corridor').then(({ loadCorridor }) =>
-            loadCorridor().then(corridor => ({ corridor }), error => ({ error } as const))),
+          isErlRoute(route) ? import('../trains/erl-fleet').then(({ createErlFleet }) => createErlFleet(route.serviceId))
+            : import('../trains/putrajaya-fleet').then(({ createPutrajayaFleet }) => createPutrajayaFleet()),
+          (isErlRoute(route) ? import('../rendering/corridor').then(({ loadCorridor }) => loadCorridor())
+            : import('../rendering/putrajaya-scenery').then(({ putrajayaScenery }) => putrajayaScenery))
+            .then(corridor => ({ corridor }), error => ({ error } as const)),
         ])
         if (cancelled) return
         if ('error' in map) {
@@ -277,7 +279,7 @@ export function App() {
         }
         stage = 'webgl'
         const { corridor } = map
-        const view = new RailwayView(host, route, corridor, createErlFleet(route.serviceId), qualityRef.current, unitRef.current)
+        const view = new RailwayView(host, route, corridor, fleet, qualityRef.current, unitRef.current)
         if (passengerRef.current) view.setView('passenger')
         viewRef.current = view
         setCoach(view.currentCoach)
@@ -433,7 +435,7 @@ export function App() {
     setLastAnnouncement(cue)
     lastCue.current = cue
     subtitleTimer.current = window.setTimeout(() => setCurrentAnnouncement(null), cue.duration)
-    void audioRef.current?.announce(cue.id)
+    if (isErlRoute(route)) void audioRef.current?.announce(cue.id)
   }
   function environmentFor(now = performance.now()) {
     return environmentAt(environmentRef.current, simRef.current.simulatedSeconds, worldClock.read(now))
@@ -502,21 +504,23 @@ export function App() {
     setState(snapshot)
     notify(result ?? null)
   }
-  function configure(nextDirection: Direction, index: number, nextService = service, selection = diagramId, ride = passengerRef.current) {
-    const nextRoute = serviceRoutes[nextService][nextDirection]
-    const nextDiagram = selection === null ? null
-      : findDiagram(nextService, nextDirection, selection) ?? publishedDiagrams(nextService, nextDirection)[0]
+  function configure(nextDirection: DriveDirection, index: number, nextService = service, selection = diagramId, ride = passengerRef.current) {
+    const nextRoute = findDriveRoute(nextService, nextDirection)
+    if (!nextRoute) return
+    const erl = isErlRoute(nextRoute)
+    const nextDiagram = selection !== null && erl
+      ? findDiagram(nextRoute.serviceId, nextRoute.direction, selection) ?? publishedDiagrams(nextRoute.serviceId, nextRoute.direction)[0] : null
     const start = nextDiagram ? (nextDiagram.startIndex ?? nextRoute.calls[0]) : index
-    installRun(new TrainSimulation(nextRoute, start, vehicleForService(nextRoute.serviceId), true, nextDiagram,
-      nextDiagram ? erlOpposingSchedule(nextRoute, nextDiagram) : undefined),
+    installRun(new TrainSimulation(nextRoute, start, driveVehicle(nextRoute), erl, nextDiagram,
+      nextDiagram && erl ? erlOpposingSchedule(nextRoute, nextDiagram) : undefined),
       new AnnouncementCues(nextRoute.stations, start, nextService), createRunId(), start, nextDiagram?.id ?? null, null, null, environmentRef.current, ride)
   }
   function startLesson() {
-    const sim = new TrainSimulation(tutorialRoute, tutorialOrigin, vehicleForService(tutorialRoute.serviceId), false)
+    const sim = new TrainSimulation(tutorialRoute, tutorialOrigin, driveVehicle(tutorialRoute), false)
     const cues = new AnnouncementCues(tutorialRoute.stations, tutorialOrigin, tutorialRoute.serviceId)
     installRun(sim, cues, createRunId(), tutorialOrigin, null, null, new DrivingLesson())
   }
-  function installRun(sim: TrainSimulation<Route>, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null, settings = environmentRef.current, ride = false, restoredClock?: number) {
+  function installRun(sim: TrainSimulation<DriveRoute>, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null, settings = environmentRef.current, ride = false, restoredClock?: number) {
     const nextRoute = sim.route
     simRef.current = sim
     cuesRef.current = cues

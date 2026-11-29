@@ -274,6 +274,26 @@ try {
   }
   ;({ readRuns, storeRun } = records)
   ;({ loadRun, saveRun } = saves)
+  for (const route of [southbound, northbound]) {
+    const startIndex = 10
+    const sim = new TrainSimulation(route, startIndex, putrajayaVehicle, false)
+    const cues = new AnnouncementCues(route.stations, startIndex, route.serviceId)
+    let lastCue
+    for (let i = 0; i < 500 && !lastCue; i++) {
+      sim.advance(.12, drivePassengerTrain)
+      lastCue = cues.cue(sim.state)
+    }
+    assert(lastCue?.en.includes(route.stations.at(-1).name))
+    let payload
+    const storage = { setItem: (_key, value) => { payload = value }, getItem: () => payload }
+    saveRun(storage, { id: 'mrt-checkpoint', service: route.serviceId, direction: route.direction,
+      startIndex, diagramId: null }, sim, cues, lastCue.id)
+    const loaded = loadRun(storage)
+    assert.equal(loaded.status, 'ready')
+    assert.equal(loaded.run.sim.route, route)
+    assert.deepEqual(loaded.run.announcement, lastCue)
+    assert.deepEqual(loaded.run.sim.checkpoint(), sim.checkpoint())
+  }
   ;({ DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue } = tutorial)
   ;({ defaultEnvironment, environmentAt, weatherRailGrip } = environment)
   ;({ tunnelSpans } = await vite.ssrLoadModule('/src/routes/rail-cover.ts'))

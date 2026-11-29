@@ -6,10 +6,10 @@
 
 - [MRT Corp 线路和走向](https://www.mymrt.com.my/projects/putrajaya-line/)用于核对站数、地下区间和线路范围。[官方车站目录与参考照片](https://www.mymrt.com.my/projects/putrajaya-line/stations/)用于逐站建模。Putrajaya Sentral 优先对照 MRT 侧的高架引入、玻璃和金属站房、带棚人行道，以及 ERL 侧的站台棚、巴士及停车设施。[MRT 外观照片](https://commons.wikimedia.org/wiki/File:PY41_Putrajaya_Sentral_MRT_Exterior_20260216_145501.jpg) · [ERL 与换乘中心航拍](https://www.klia2.info/rail/klia-transit/putrajaya-cyberjaya-station/)
 - MRT 双向线路按 OSM 高架、地下标签使用估算纵断面，合并同类连续区段，洞口和高架过渡连续。高程为相对名义地面的模拟值，实测轨面标高及 DEM 地面尚未接入。试用站台长度和限速仍需核对。
-- Hyundai Rotem 车型参数通过 `VehicleSpec` 接入固定步长引擎。四节编组和 100 km/h 上限来自 [MRT Corp 技术资料](https://www.mymrt.com.my/projects/putrajaya-line/technical-information/)，尺寸、质量、功率及制动参数为模拟估值。浏览器线路选择仍待接入 MRT 驾驶场景。
-- 后续在 `trains`、`rendering` 和应用组装层接入 MRT 车型、地形、地景及可运行会话。全站照片核对、卫星影像参考、沿线建筑三维模型和可操作换乘待完成。
+- Hyundai Rotem 车型参数通过 `VehicleSpec` 接入固定步长引擎。四节编组和 100 km/h 上限来自 [MRT Corp 技术资料](https://www.mymrt.com.my/projects/putrajaya-line/technical-information/)，尺寸、质量、功率及制动参数为模拟估值。
+- Alpha 38 从现有驾驶菜单进入双向自由驾驶和观光，沿用存档与历史；地图按所运行的线路独立绘制。MRT 使用第三轨、简化车体和程序化站台，报站先提供马来语与英语字幕。逐站照片建模、DEM 地形与建筑、可操作换乘、真实车流和录音待完成。
 
-## 当前里程碑 · Beta 3
+## 上一公开里程碑 · Beta 3
 
 Beta 3 收录 Alpha 30–37，通过现有 GitHub Pages 地址发布。玩家说明见 [游戏机制说明](GAMEPLAY.md)，历次 Alpha 和 Beta 按时间排列在 [更新记录](UPDATE.md)。
 
@@ -115,7 +115,7 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 
 | 顺序 | 待办 | 验收依据 |
 | --- | --- | --- |
-| 1 | 动态天气全线回归 | 固定种子复现阵雨、雨后干燥、站厅与洞口过渡。覆盖 Transit 和 Ekspres 双向运行、8×、站停、读档和旧存档，核对雨刮、雷声、轨面材质、湿轨制动及监控速度。首个 Alpha 38 候选是补齐这一轮验证并修复出现的问题。 |
+| 1 | 动态天气全线回归 | 固定种子复现阵雨、雨后干燥、站厅与洞口过渡。覆盖 Transit 和 Ekspres 双向运行、8×、站停、读档和旧存档，核对雨刮、雷声、轨面材质、湿轨制动及监控速度。 |
 | 2 | 全线净空与车厢姿态巡检 | 先查 Putrajaya 双向出站、KLIA T1–T2 隧道、KL Sentral 至 Bandar Tasik Selatan 跨线桥，再巡检其余车站。用驾驶室和车外视角确认轨道净空、坡段车厢连接和站台镜头，复现的问题加入针对性回归。 |
 | 3 | 网页性能与长时间运行基线 | 完成 RTX 3050 级设备的 1080p 中画质实测。记录晴天、暴雨夜景、繁忙车站和双向全线的帧时间、长帧及内存变化。覆盖反复换线、重新发车和读档，报告注明实际硬件、浏览器及画质。 |
 
@@ -143,7 +143,7 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 | 11 | 扩展线路与车型的数据契约 | 整理线路、停站、信号、车组、地景、音频和本地化格式，提供最小示例及数据校验。用独立内容验证接入，继续复用核心物理、调度和界面。 |
 | 12 | 以真实资料制作第二条线路 | ERL 稳定后，根据开放数据和可用素材选择一小段 KTM、MRT 或 LRT 验证导入流程，再扩展线路和 MOD 安装能力。 |
 
-每个完成的稳定阶段提交 Git 并更新 [更新记录](UPDATE.md)。本地开发从 Alpha 38 续号，下一次公开发布使用 Beta 4。玩家可见规则变更同步到 [游戏机制说明](GAMEPLAY.md)。
+每个完成的稳定阶段提交 Git 并更新 [更新记录](UPDATE.md)。本地开发从 Alpha 39 续号，下一次公开发布使用 Beta 4。玩家可见规则变更同步到 [游戏机制说明](GAMEPLAY.md)。
 
 ## 已验证与待测
 

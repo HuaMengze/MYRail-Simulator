@@ -393,7 +393,7 @@ export class RailwayView {
       }
     }
     const salak = this.route.stations.find(station => station.id === 'salak')
-    for (let s = start; s < end; s += 39) {
+    for (let s = start; this.route.electrification !== 'third-rail' && s < end; s += 39) {
       const mast = salak && Math.abs(s - salak.position) < salak.platformLength / 2 ? 5.66 : 6.6
       const base = this.track(s, mast)
       posts.push(placement(base.x, base.y + 3.35, base.z, 0.22, 7.45, 0.24))
@@ -408,6 +408,11 @@ export class RailwayView {
           wires.push(segment(this.track(s + i, offset, 6.51 - a), this.track(s + i + 6.5, offset, 6.51 - b), 0.018, 0.018))
           hangers.push(segment(this.track(s + i, offset, 5.73), this.track(s + i, offset, 6.51 - a), 0.018, 0.018))
         }
+      }
+    }
+    if (this.route.electrification === 'third-rail') {
+      for (let s = start; s < end; s += 3) {
+        for (const offset of [-1.25, 5.15]) wires.push(segment(this.track(s, offset, .13), this.track(s + 3, offset, .13), .09, .13))
       }
     }
     for (let s = Math.ceil(start / 64) * 64; s < end; s += 64) {

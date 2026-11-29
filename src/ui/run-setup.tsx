@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import { Play } from 'lucide-react'
-import { serviceRoutes } from '../routes/erl'
-import type { Direction } from '../routes/erl'
-import { services } from '../routes/services'
-import type { ServiceId } from '../routes/services'
+import { driveRoutesFor, driveServices, findDriveRoute, isErlRoute } from '../gameplay/drive-catalog'
+import type { DriveDirection, DriveService } from '../gameplay/drive-catalog'
 import { findDiagram, publishedDiagrams } from '../gameplay/erl-timetable'
 import type { ServiceDay } from '../gameplay/erl-timetable'
 import { lineText } from '../locales/messages'
@@ -14,8 +12,8 @@ import { timetableText } from '../locales/timetable'
 import { sessionText } from '../locales/session'
 
 export type RunSetupValues = {
-  service: ServiceId
-  direction: Direction
+  service: DriveService
+  direction: DriveDirection
   startIndex: number
   mode: 'free' | 'scheduled' | 'tutorial' | 'passenger'
   diagramId: string | null
@@ -23,29 +21,41 @@ export type RunSetupValues = {
 
 export function RunSetup({ initial, locale, launch }: { initial: RunSetupValues; locale: Locale; launch(values: RunSetupValues): void }) {
   const [draft, setDraft] = useState(initial)
-  const [day, setDay] = useState<ServiceDay>(() => findDiagram(initial.service, initial.direction, initial.diagramId)?.day ?? 'weekday')
+  const [day, setDay] = useState<ServiceDay>(() => {
+    const route = findDriveRoute(initial.service, initial.direction)
+    return route && isErlRoute(route) ? findDiagram(route.serviceId, route.direction, initial.diagramId)?.day ?? 'weekday' : 'weekday'
+  })
   const schedule = timetableText[locale], line = lineText[locale]
-  const route = serviceRoutes[draft.service][draft.direction]
-  const diagrams = publishedDiagrams(draft.service, draft.direction, day)
-  const savedDiagram = findDiagram(draft.service, draft.direction, draft.diagramId)
+  const directions = driveRoutesFor(draft.service)
+  const route = findDriveRoute(draft.service, draft.direction) ?? directions[0]
+  const erl = isErlRoute(route)
+  const diagrams = erl ? publishedDiagrams(route.serviceId, route.direction, day) : []
+  const savedDiagram = erl ? findDiagram(route.serviceId, route.direction, draft.diagramId) : undefined
   const legacy = savedDiagram && !diagrams.includes(savedDiagram) ? savedDiagram : undefined
   const diagram = savedDiagram ?? diagrams.find(item => item.startIndex === 0) ?? diagrams[0]
   return <form className="run-setup" onSubmit={event => {
     event.preventDefault()
-    launch({ ...draft, startIndex: draft.mode === 'scheduled' ? diagram.startIndex ?? route.calls[0] : draft.startIndex,
-      diagramId: draft.mode === 'scheduled' ? diagram.id : null })
+    const selected = draft.mode === 'scheduled' ? diagram : undefined
+    launch({ ...draft, direction: route.direction, startIndex: selected ? selected.startIndex ?? route.calls[0] : draft.startIndex,
+      diagramId: selected?.id ?? null })
   }}>
     <label><span>{schedule.mode}</span><select value={draft.mode} onChange={event => setDraft({ ...draft, mode: event.target.value as RunSetupValues['mode'] })}>
-      <option value="free">{schedule.free}</option><option value="scheduled">{schedule.timetable}</option><option value="tutorial">{tutorialText[locale].mode}</option><option value="passenger">{passengerText[locale].mode}</option>
+      <option value="free">{schedule.free}</option><option value="scheduled" disabled={!erl}>{schedule.timetable}</option><option value="tutorial">{tutorialText[locale].mode}</option><option value="passenger">{passengerText[locale].mode}</option>
     </select></label>
     {draft.mode !== 'tutorial' && <>
-      <label><span>{line.service}</span><select value={draft.service} onChange={event => setDraft({ ...draft, service: event.target.value as ServiceId, startIndex: 0, diagramId: null })}>
-        {Object.entries(services).map(([key, value]) => <option value={key} key={key}>{value.name}</option>)}
+      <label><span>{line.service}</span><select value={draft.service} onChange={event => {
+        const service = event.target.value as DriveService
+        const options = driveRoutesFor(service)
+        const direction = options.find(option => option.direction === draft.direction)?.direction ?? options[0].direction
+        const mode = service === 'mrt-putrajaya' && draft.mode === 'scheduled' ? 'free' : draft.mode
+        setDraft({ ...draft, mode, service, direction, startIndex: 0, diagramId: null })
+      }}>
+        {Object.entries(driveServices).map(([key, name]) => <option value={key} key={key}>{name}</option>)}
       </select></label>
-      <label><span>{line.direction}</span><select value={draft.direction} onChange={event => setDraft({ ...draft, direction: event.target.value as Direction, startIndex: 0, diagramId: null })}>
-        <option value="airport">KL Sentral → KLIA T2</option><option value="city">KLIA T2 → KL Sentral</option>
+      <label><span>{line.direction}</span><select value={route.direction} onChange={event => setDraft({ ...draft, direction: event.target.value as DriveDirection, startIndex: 0, diagramId: null })}>
+        {directions.map(option => <option key={option.direction} value={option.direction}>{option.stations[0].name} → {option.stations.at(-1)?.name}</option>)}
       </select></label>
-      {draft.mode === 'scheduled' ? <>
+      {draft.mode === 'scheduled' && diagram ? <>
         {draft.service === 'transit' && <label><span>{schedule.serviceDay}</span><select value={day} onChange={event => {
           setDay(event.target.value as ServiceDay)
           setDraft({ ...draft, diagramId: null })

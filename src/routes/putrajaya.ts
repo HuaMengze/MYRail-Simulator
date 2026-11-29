@@ -4,7 +4,7 @@ import trackData from './putrajaya-track.json'
 import { putrajayaElevation } from './putrajaya-profile'
 
 type Direction = 'southbound' | 'northbound'
-type PutrajayaRoute = RailRoute<'mrt-putrajaya', string, Direction>
+export type PutrajayaRoute = RailRoute<'mrt-putrajaya', string, Direction>
 
 function makeRoute(data: typeof trackData[number], direction: Direction): PutrajayaRoute {
   // Match the ERL local axes: metres east and south of KL Sentral.
@@ -37,7 +37,7 @@ function makeRoute(data: typeof trackData[number], direction: Direction): Putraj
   return defineRoute({
     id: `mrt-putrajaya-${direction}`, direction, serviceId: 'mrt-putrajaya', service: 'MRT Putrajaya Line',
     stations, calls: stations.map((_, i) => i), length: distance, trace, structures,
-    designSpeed: 100, speedZones,
+    designSpeed: 100, speedZones, electrification: 'third-rail',
     elevation: putrajayaElevation(structures), landscape: () => 'city',
   })
 }

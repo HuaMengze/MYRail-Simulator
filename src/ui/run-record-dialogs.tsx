@@ -9,7 +9,7 @@ import type { Locale } from '../locales/messages'
 import { passengerText } from '../locales/passenger'
 import { timetableText } from '../locales/timetable'
 import { tutorialText } from '../locales/tutorial'
-import { services } from '../routes/services'
+import { driveServices, findDriveRoute } from '../gameplay/drive-catalog'
 import { formatClock, formatDistance } from './format'
 import { RunBreakdownRows } from './run-breakdown'
 
@@ -55,7 +55,7 @@ export function HistoryDialog({ historyRef, locale, history }: {
       <div className="section-line"><div className="panel-heading"><History size={20} /><h2>{schedule.history}</h2></div><button className="header-button icon-only" onClick={() => historyRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
       {history.length === 0 ? <p>{schedule.empty}</p> : <ol className="history-runs">
         {history.map(entry => <li key={entry.id}>
-          <div><strong>{services[entry.service].name}</strong><small>{entry.origin} → {entry.direction === 'airport' ? 'KLIA T2' : 'KL Sentral'}</small><small>{entry.lesson ? training.mode + ' · ' + training[entry.lesson] : entry.departure ?? schedule.free} · {new Date(entry.endMs).toLocaleDateString(locale)}</small>
+          <div><strong>{driveServices[entry.service]}</strong><small>{entry.origin} → {findDriveRoute(entry.service, entry.direction)?.stations.at(-1)?.name}</small><small>{entry.lesson ? training.mode + ' · ' + training[entry.lesson] : entry.departure ?? schedule.free} · {new Date(entry.endMs).toLocaleDateString(locale)}</small>
             {entry.breakdown && <details className="history-breakdown"><summary>{schedule.breakdown}</summary>
               <dl><RunBreakdownRows breakdown={entry.breakdown} locale={locale} /></dl>
             </details>}

@@ -1,10 +1,8 @@
 import { AnnouncementCues, announcementFromId } from '../audio/announcements'
 import { checkpointNumber, checkpointObject } from './checkpoint-data'
 import { TrainSimulation } from './simulation'
-import { findErlRoute, vehicleForService } from '../gameplay/erl-catalog'
-import type { Route } from '../routes/erl'
-import type { Direction } from '../routes/erl'
-import type { ServiceId } from '../routes/services'
+import { driveVehicle, findDriveRoute, isErlRoute } from '../gameplay/drive-catalog'
+import type { DriveDirection, DriveRoute, DriveService } from '../gameplay/drive-catalog'
 import { findDiagram } from '../gameplay/erl-timetable'
 import { erlOpposingSchedule } from '../gameplay/erl-traffic'
 import { DrivingLesson } from '../gameplay/tutorial'
@@ -19,8 +17,8 @@ const sizeLimit = 32_768
 
 interface RunIdentity {
   readonly id: string
-  readonly service: ServiceId
-  readonly direction: Direction
+  readonly service: DriveService
+  readonly direction: DriveDirection
   readonly startIndex: number
   readonly diagramId: string | null
 }
@@ -28,7 +26,7 @@ interface RunIdentity {
 export interface SavedRun {
   readonly identity: RunIdentity
   readonly savedAt: number
-  readonly sim: TrainSimulation<Route>
+  readonly sim: TrainSimulation<DriveRoute>
   readonly cues: AnnouncementCues
   readonly announcement: ReturnType<typeof announcementFromId> | null
   readonly lesson: DrivingLesson | null
@@ -45,18 +43,18 @@ export function readCheckpoint(value: unknown): SavedRun {
   const save = checkpointObject(value)
   if (save.version !== version || typeof save.vehicle !== 'string') throw new Error('Unsupported checkpoint')
   const id = save.id
-  const route = findErlRoute(save.service, save.direction)
+  const route = findDriveRoute(save.service, save.direction)
   if (typeof id !== 'string' || !/^[a-z0-9-]{1,80}$/i.test(id) || !route) throw new Error('Invalid saved service')
   const { serviceId: service, direction } = route
-  const vehicle = vehicleForService(service, save.vehicle)
-  if (!vehicle) throw new Error('Saved vehicle is unavailable')
+  const vehicle = driveVehicle(route)
+  if (vehicle.id !== save.vehicle) throw new Error('Saved vehicle is unavailable')
   const startIndex = checkpointNumber(save.startIndex, [0, route.stations.length - 2, true])
-  const diagram = save.diagramId === null ? null : findDiagram(service, direction, save.diagramId)
+  const diagram = save.diagramId === null ? null : isErlRoute(route) ? findDiagram(route.serviceId, route.direction, save.diagramId) : undefined
   if (diagram === undefined || save.route !== route.id || save.length !== route.length) throw new Error('Saved track or timetable is unavailable')
   const savedAt = checkpointNumber(save.savedAt, [0, 8.64e15, true])
   const simulation = checkpointObject(save.simulation)
   const environment = environmentSettings(save.environment)
-  const opposing = simulation.scheduledOpposing === true && diagram && simulation.traffic !== null
+  const opposing = simulation.scheduledOpposing === true && diagram && isErlRoute(route) && simulation.traffic !== null
     ? erlOpposingSchedule(route, diagram) : undefined
   const grip = simulation.weatherAdhesion === 'localized' ? weatherRailGrip(environment, route)
     : simulation.weatherAdhesion === true ? weatherRailGrip(environment) : undefined
@@ -65,7 +63,7 @@ export function readCheckpoint(value: unknown): SavedRun {
   if (state.phase === 'complete' || state.phase === 'overrun') throw new Error('Run has ended')
   const cues = new AnnouncementCues(route.stations, startIndex, service)
   cues.restore(save.cues, route.calls.slice(route.calls.indexOf(startIndex)), state.stationIndex)
-  const announcement = save.announcementId === null ? null : announcementFromId(save.announcementId, service)
+  const announcement = save.announcementId === null ? null : announcementFromId(save.announcementId, service, route.stations)
   const lesson = save.lesson == null ? null : DrivingLesson.restore(save.lesson, route, startIndex, state)
   const passenger = save.passenger === undefined ? false : save.passenger
   if (typeof passenger !== 'boolean' || (passenger && (diagram || lesson))) throw new Error('Invalid passenger working')
@@ -85,7 +83,7 @@ export function loadRun(storage: Reader): RunSlot {
   catch { return { status: 'invalid' } }
 }
 
-export function saveRun(storage: Writer, identity: RunIdentity, sim: TrainSimulation<Route>, cues: AnnouncementCues, announcementId: string | null, lesson?: DrivingLesson | null, environment?: EnvironmentSettings, passenger = false, environmentClock?: number) {
+export function saveRun(storage: Writer, identity: RunIdentity, sim: TrainSimulation<DriveRoute>, cues: AnnouncementCues, announcementId: string | null, lesson?: DrivingLesson | null, environment?: EnvironmentSettings, passenger = false, environmentClock?: number) {
   const checkpoint = {
     ...identity, version, savedAt: Date.now(), vehicle: sim.vehicle.id, route: sim.route.id, length: sim.route.length,
     simulation: sim.checkpoint(), cues: cues.checkpoint(), announcementId, lesson: lesson?.checkpoint() ?? null, environment, passenger, environmentClock,

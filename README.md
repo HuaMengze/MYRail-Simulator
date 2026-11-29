@@ -154,7 +154,7 @@ npm run preview
 
 ## 实现与验证
 
-持续开发中的验收路线图与当前进度见 [开发记录](DEVELOPMENT.md)。
+后续任务、优先级和验收条件见 [开发路线图](DEVELOPMENT.md#后续开发优先级)。
 
 项目目录、依赖边界及新增线路和车型的方法见 [架构文档](ARCHITECTURE.md)。
 

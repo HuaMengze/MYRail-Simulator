@@ -454,8 +454,11 @@ export function App() {
 
   function changeEnvironment(settings: EnvironmentSettings) {
     if (settings.startMinute !== environmentRef.current.startMinute) worldClock.setTime(performance.now(), settings.startMinute * 60)
-    environmentRef.current = settings
-    setEnvironment(settings)
+    const next = settings.weather === 'dynamic' && settings.weatherSeed === undefined
+      ? { ...settings, weatherSeed: crypto.getRandomValues(new Uint32Array(1))[0] }
+      : settings
+    environmentRef.current = next
+    setEnvironment(next)
     const snapshot = simRef.current.state
     announceWeather(environmentFor())
     drawScene(snapshot)
@@ -517,8 +520,11 @@ export function App() {
     setDiagramId(selectedDiagram)
     setRunId(id)
     setStartIndex(start)
-    environmentRef.current = settings
-    setEnvironment(settings)
+    const nextSettings = restoredClock === undefined && settings.weather === 'dynamic'
+      ? { ...settings, weatherSeed: crypto.getRandomValues(new Uint32Array(1))[0] }
+      : settings
+    environmentRef.current = nextSettings
+    setEnvironment(nextSettings)
     const snapshot = sim.state
     const now = performance.now()
     const nextTime = restoredClock ?? snapshot.timetable?.time

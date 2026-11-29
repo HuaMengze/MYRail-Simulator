@@ -754,15 +754,24 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
     playback.setRate(0, rate)
     assert.equal(playback.read(120_000), 120 * rate)
   }
-  const settings = { weather: 'dynamic', startMinute: 23 * 60 + 58, wipers: 'off' }
-  const modes = [0, 78, 125, 305, 435].map(seconds => environmentAt(settings, seconds))
-  assert.deepEqual(modes.map(frame => frame.condition), ['clear', 'overcast', 'storm', 'fog', 'clear'])
-  assert.equal(modes[2].localTime, 5)
-  assert.equal(modes[2].daylight, 0)
-  assert.equal(modes[2].rain, 1)
-  const transition = environmentAt(settings, 104)
-  assert(transition.rain > 0 && transition.rain < 1)
-  assert.equal(environmentAt(settings, 540).rain, 0)
+  const settings = { weather: 'dynamic', startMinute: 23 * 60 + 58, wipers: 'off', weatherSeed: 3842 }
+  const frames = Array.from({ length: 2400 }, (_, second) => environmentAt(settings, second))
+  assert.deepEqual(new Set(frames.map(frame => frame.condition)), new Set(['clear', 'overcast', 'storm', 'fog']))
+  assert.equal(frames[125].localTime, 5)
+  assert.equal(frames[125].daylight, 0)
+  const firstStorm = frames.findIndex(frame => frame.rain > .6)
+  assert(firstStorm > 60 && firstStorm < 250)
+  const firstDry = frames.findIndex((frame, at) => at > firstStorm && frame.rain === 0)
+  assert(frames[firstDry].wet > .4, 'Rain leaves wet rails and roads')
+  assert(frames[firstDry + 50].wet < frames[firstDry].wet, 'Damp roads dry after the showers')
+  assert(frames.some((frame, at) => at > 540 && Math.abs(frame.rain - frames[at - 540].rain) > .2), 'Fronts do not loop every nine minutes')
+  assert(frames.some(frame => Math.abs(environmentAt({ ...settings, weatherSeed: 927 }, frame.seconds).rain - frame.rain) > .2))
+  for (const [index, frame] of frames.slice(1).entries()) {
+    for (const key of ['clouds', 'rain', 'fog', 'wet']) {
+      assert(frame[key] >= 0 && frame[key] <= 1)
+      assert(Math.abs(frame[key] - frames[index][key]) < .085, 'Weather flows across phase boundaries without jumps')
+    }
+  }
   assert(environmentAt(settings, 125, 13 * 3600).daylight > .98)
   assert(environmentAt(settings, 125, 18.5 * 3600).twilight > .55)
   assert.equal(environmentAt(settings, 125, 0).localTime, 0)
@@ -784,6 +793,11 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert.deepEqual(loadRun({ getItem: () => JSON.stringify(raw) }).run.environment, defaultEnvironment)
   raw.environment = { ...settings, startMinute: 1440 }
   assert.equal(loadRun({ getItem: () => JSON.stringify(raw) }).status, 'invalid')
+  raw.environment = { ...settings, weatherSeed: 0x100000000 }
+  assert.equal(loadRun({ getItem: () => JSON.stringify(raw) }).status, 'invalid')
+  const { weatherSeed, ...oldWeather } = settings
+  raw.environment = oldWeather
+  assert.deepEqual(loadRun({ getItem: () => JSON.stringify(raw) }).run.environment, oldWeather)
   saveRun(storage, identity, sim, cues, null, null, settings, false, 71_000.25)
   assert.equal(loadRun(storage).run.environmentClock, 71_000.25)
   const invalidClock = { ...JSON.parse(storage.encoded), environmentClock: 86_400 }

@@ -2,7 +2,8 @@ import { defineRoute, sampleTrackPoint } from './model'
 import type { RailRoute, TrackPoint, TrackStructure } from './model'
 import trackData from './putrajaya-track.json'
 import { putrajayaElevation } from './putrajaya-profile'
-import { elevatedIslandStations } from './putrajaya-island-stations'
+import { elevatedIslandStations, elevatedSideStations } from './putrajaya-platforms'
+import type { Station } from './model'
 
 type Direction = 'southbound' | 'northbound'
 export type PutrajayaRoute = RailRoute<'mrt-putrajaya', string, Direction>
@@ -22,20 +23,22 @@ function buildTrace(data: typeof trackData[number]): TrackPoint[] {
 
 const traces = trackData.map(buildTrace)
 
-function islandSpacing(index: number, station: number, position: number, name: string) {
-  if (!elevatedIslandStations.has(name)) return undefined
+function stationPlatform(index: number, station: number, position: number, name: string): Station['platformLayout'] {
+  const kind = elevatedIslandStations.has(name) ? 'island' : elevatedSideStations.has(name) ? 'side' : undefined
+  if (!kind) return undefined
   const trace = traces[index]
   const peerStops = trackData[1 - index].stops
   const [peerNode, peerName] = peerStops[peerStops.length - 1 - station]
-  if (peerName !== name) throw new Error('Mismatched MRT island stop: ' + name)
+  if (peerName !== name) throw new Error('Mismatched MRT stop: ' + name)
   const [, x, z] = traces[1 - index][Number(peerNode)]
   const anchor = sampleTrackPoint(trace, position)
   const before = sampleTrackPoint(trace, position - 10)
   const after = sampleTrackPoint(trace, position + 10)
   const dx = after.x - before.x, dz = after.z - before.z
   const offset = ((z - anchor.z) * dx - (x - anchor.x) * dz) / Math.hypot(dx, dz)
-  if (offset < 10 || offset > 23) throw new Error('MRT island track layout is outside the supported width: ' + name)
-  return Math.round(offset * 10) / 10
+  const [min, max] = kind === 'island' ? [10, 23] : [4, 8]
+  if (offset < min || offset > max) throw new Error('MRT track layout is outside the supported width: ' + name)
+  return { kind, trackSpacing: Math.round(offset * 10) / 10 }
 }
 
 function makeRoute(index: number, direction: Direction): PutrajayaRoute {
@@ -47,9 +50,9 @@ function makeRoute(index: number, direction: Direction): PutrajayaRoute {
     // Chan Sow Lin are the nine enclosed underground stations.
     const structure = ordinal === 13 ? 'trench' : ordinal >= 14 && ordinal <= 22 ? 'underground' : 'elevated'
     const position = trace[Number(node)][0], name = String(label)
-    const spacing = islandSpacing(index, i, position, name)
+    const platformLayout = stationPlatform(index, i, position, name)
     return { id: `mrt-py-${ordinal}`, name, position, platformLength: 112, dwellSeconds: 30, structure,
-      ...(spacing === undefined ? {} : { islandTrackSpacing: spacing }) }
+      ...(platformLayout ? { platformLayout } : {}) }
   }) as unknown as PutrajayaRoute['stations']
   const structures: TrackStructure[] = data.sections.map(([start, end, kind]) =>
     [trace[Number(start)][0], trace[Number(end)][0], kind === 'tunnel' ? 'tunnel' : 'bridge'])

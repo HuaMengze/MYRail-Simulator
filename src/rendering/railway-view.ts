@@ -13,7 +13,7 @@ import { StationClearance, stationShoulder } from './station-clearance'
 import { corridorFrame, groundOffset, mappedHeight } from './corridor-ground'
 import { corridorTerrainGeometry } from './corridor-terrain'
 import { airportHallHalfLength, trackRainExposure } from '../routes/rail-cover'
-import { boardingEdge, islandStations, opposingTrackOffset, parallelTrackSpacing } from '../routes/platform-layout'
+import { boardingEdge, laidOutStations, opposingTrackOffset, parallelTrackSpacing, sidePlatformShoulder, sidePlatformWidth } from '../routes/platform-layout'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagTrackWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
 import type { ListeningPosition } from '../audio/sound'
@@ -37,7 +37,7 @@ const dummy = new T.Object3D()
 const up = new T.Vector3(0, 1, 0)
 const zAxis = new T.Vector3(0, 0, 1)
 const chunkSize = 546
-const islandPlatformTop = 1.48
+const mrtBoardingHeight = 1.48
 const box = new T.BoxGeometry(1, 1, 1)
 const trunk = new T.CylinderGeometry(0.24, 0.43, 1, 7)
 const foliage = new T.IcosahedronGeometry(1, 1)
@@ -493,14 +493,14 @@ export class RailwayView {
           walkways.push(segment(this.track(s, 9.51, -0.02), this.track(next, 9.51, -0.02), 0.99, 0.29))
         } else {
           const oppositeFrom = opposingTrackOffset(this.route, s), oppositeTo = opposingTrackOffset(this.route, next)
-          const island = Math.max(oppositeFrom, oppositeTo) > parallelTrackSpacing
-          const widened = island ? 0 : average
-          const leftFrom = -2.9 - (island ? 0 : 5.85 * fromShoulder)
-          const leftTo = -2.9 - (island ? 0 : 5.85 * toShoulder)
-          bridgeDeck.push(segment(this.track(s, oppositeFrom / 2 - (island ? 0 : 2.925 * fromShoulder), -0.79),
-            this.track(next, oppositeTo / 2 - (island ? 0 : 2.925 * toShoulder), -0.79), 6.6 + (oppositeFrom + oppositeTo) / 2 + 5.85 * widened, 0.88))
+          const leftFrom = -2.9 - 5.85 * fromShoulder, leftTo = -2.9 - 5.85 * toShoulder
+          const rightFrom = oppositeFrom + 2.9 + 5.85 * sidePlatformShoulder(this.route, s)
+          const rightTo = oppositeTo + 2.9 + 5.85 * sidePlatformShoulder(this.route, next)
+          const width = .8 + (rightFrom - leftFrom + rightTo - leftTo) / 2
+          bridgeDeck.push(segment(this.track(s, (leftFrom + rightFrom) / 2, -0.79),
+            this.track(next, (leftTo + rightTo) / 2, -0.79), width, 0.88))
           bridgeDeck.push(segment(this.track(s, leftFrom, 0.18), this.track(next, leftTo, 0.18), 0.26, 0.64))
-          bridgeDeck.push(segment(this.track(s, oppositeFrom + 2.9, 0.18), this.track(next, oppositeTo + 2.9, 0.18), 0.26, 0.64))
+          bridgeDeck.push(segment(this.track(s, rightFrom, .18), this.track(next, rightTo, .18), .26, .64))
         }
       }
       for (let s = Math.ceil(Math.max(start, a) / 26) * 26; s < Math.min(end, b); s += 26) {
@@ -577,28 +577,35 @@ export class RailwayView {
     const stationBox = structure === 'elevated' && id !== 'mrt-py-35'
     const stationShell = stationBox ? material('#99a5aa') : null
     const stationGlass = stationBox ? new T.MeshStandardMaterial({ color: '#526e78', opacity: .33, transparent: true, depthWrite: false }) : null
-    const island = station.islandTrackSpacing
-    const platformCenter = island ? island / 2 : -5.05
-    const platformWidth = island ? island - 2 * boardingEdge : 6.15
-    const platformTop = island ? islandPlatformTop : .28
-    const platformBottom = island ? -.4 : -.2
-    const shellEdges = island ? [-3.05, island + 3.05] : [-8.23, 8.16]
-    const stripeEdges = island ? [boardingEdge + .18, island - boardingEdge - .18] : [-2.09]
+    const layout = station.platformLayout
+    const gap = layout?.trackSpacing ?? parallelTrackSpacing
+    const island = layout?.kind === 'island'
+    const side = layout?.kind === 'side'
+    const sideCenter = boardingEdge + sidePlatformWidth / 2
+    const platformCenters = island ? [gap / 2] : side ? [-sideCenter, gap + sideCenter] : [-5.05]
+    const platformWidth = island ? gap - 2 * boardingEdge : side ? sidePlatformWidth : 6.15
+    const platformTop = layout ? mrtBoardingHeight : .28
+    const platformBottom = layout ? -.4 : -.2
+    const shellEdges = island ? [-3.05, gap + 3.05] : side ? [-8.23, gap + 8.23] : [-8.23, 8.16]
+    const stripe = boardingEdge + .18
+    const stripeEdges = island ? [stripe, gap - stripe] : side ? [-stripe, gap + stripe] : [-2.09]
     for (let offset = -length / 2; offset < length / 2; offset += 5) {
       const from = s + offset
       const to = Math.min(s + length / 2, from + 5)
-      const parts: { geometry: Placement; mat: T.Material }[] = [
-        { geometry: segment(this.track(from, platformCenter, (platformTop + platformBottom) / 2),
-          this.track(to, platformCenter, (platformTop + platformBottom) / 2), platformWidth, platformTop - platformBottom), mat: platform },
-      ]
+      const deckHeight = (platformTop + platformBottom) / 2
+      const parts = platformCenters.map(center => ({
+        geometry: segment(this.track(from, center, deckHeight),
+          this.track(to, center, deckHeight), platformWidth, platformTop - platformBottom), mat: platform as T.Material,
+      }))
       for (const edge of stripeEdges) parts.push({
         geometry: segment(this.track(from, edge, platformTop + .014), this.track(to, edge, platformTop + .014), .18, .026), mat: line,
       })
       if (!structure) parts.push({ geometry: segment(this.track(from, -5.2, 4.4), this.track(to, -5.2, 4.4), 6.6, 0.29), mat: canopy })
       if (stationShell && stationGlass) {
-        const roofCenter = island ? platformCenter : 0
+        const roofCenter = layout ? gap / 2 : 0
+        const roofWidth = layout ? shellEdges[1] - shellEdges[0] + .6 : 17.6
         parts.push({ geometry: segment(this.track(from, roofCenter, 7.75),
-          this.track(to, roofCenter, 7.75), island ? island + 6.7 : 17.6, .33), mat: stationShell })
+          this.track(to, roofCenter, 7.75), roofWidth, .33), mat: stationShell })
         for (const edge of shellEdges) {
           parts.push(
             { geometry: segment(this.track(from, edge, 1.28), this.track(to, edge, 1.28), .23, 2.06), mat: stationShell },
@@ -608,7 +615,7 @@ export class RailwayView {
         }
       }
       if (structure) {
-        const lights = island ? [platformCenter - 2.3, platformCenter + 2.3] : [-3.6]
+        const lights = island ? [gap / 2 - 2.3, gap / 2 + 2.3] : side ? platformCenters : [-3.6]
         for (const x of lights) parts.push({ geometry: segment(this.track(from, x, 5.6), this.track(to, x, 5.6), .12, .08), mat: stationLights })
       }
       const insideTunnel = this.inTunnel(from)
@@ -638,23 +645,23 @@ export class RailwayView {
         }
       }
     }
-    for (const offset of [-length * 0.35, 21]) {
+    for (const offset of [-length * 0.35, 21]) for (const center of layout ? platformCenters : [-3.35]) {
       const label = new T.Group()
-      label.position.copy(this.track(s + offset, island ? platformCenter : -3.35, island ? 3.8 : 3.12))
+      label.position.copy(this.track(s + offset, center, layout ? 3.8 : 3.12))
       this.sign(label, name, 0, 0, 0, 3, 0.9, '#155851', '#fff4ce')
       if (island) {
         this.sign(label, name, 0, 0, -.045, 3, .9, '#155851', '#fff4ce')
         label.children.at(-1)!.rotation.y = Math.PI
       }
       for (const x of [-1.12, 1.12]) addBox(label, pillar, x, 0.8, -0.024, 0.055, 0.72, 0.065)
-      label.rotation.y = this.signHeading(s + offset)
+      label.rotation.y = this.signHeading(s + offset) + (side && center > gap ? Math.PI : 0)
       group.add(label)
     }
-    if (island) {
+    if (layout) {
       const seat = material('#405e65')
-      for (const offset of [-25, 25]) {
+      for (const offset of [-25, 25]) for (const center of platformCenters) {
         const bench = new T.Group()
-        bench.position.copy(this.track(s + offset, platformCenter, platformTop))
+        bench.position.copy(this.track(s + offset, center, platformTop))
         bench.rotation.y = this.signHeading(s + offset)
         for (const x of [-.38, .38]) addBox(bench, seat, x, .48, 0, .69, .10, 3.1)
         addBox(bench, seat, 0, .78, 0, .17, .58, 3.1)
@@ -662,14 +669,15 @@ export class RailwayView {
         group.add(bench)
       }
     }
-    this.makeStopSign(group, s, island ? boardingEdge + .5 : -1.62)
+    this.makeStopSign(group, s, layout ? (island ? 1 : -1) * (boardingEdge + .5) : -1.62,
+      layout ? platformTop : 0)
   }
 
-  private makeStopSign(group: T.Group, position: number, lateral = -1.62) {
+  private makeStopSign(group: T.Group, position: number, lateral = -1.62, height = 0) {
     const front = position + this.playerFrontOffset
     if (front <= 0) return
     const stop = new T.Group()
-    stop.position.copy(this.track(front, lateral, lateral > 0 ? islandPlatformTop : 0))
+    stop.position.copy(this.track(front, lateral, height))
     stop.rotation.y = this.signHeading(front)
     addBox(stop, material('#c0c0a8'), 0, 0.9, 0, 0.09, 1.8, 0.09)
     this.sign(stop, 'STOP', 0, 1.8, 0, 1.04, 0.5, '#8a3e2d', '#fff4da')
@@ -741,8 +749,9 @@ export class RailwayView {
   enterPhoto(state: Snapshot) {
     const front = state.position + this.playerFrontOffset
     const tunnel = this.inTunnel(front)
-    const island = islandStations(this.route).find(station => Math.abs(state.position - station.position) <= station.platformLength / 2)
-    const eye = island ? this.track(Math.min(front + 4, island.position + island.platformLength / 2 - 2), island.islandTrackSpacing * .68, 4.5)
+    const platform = laidOutStations(this.route).find(station => Math.abs(state.position - station.position) <= station.platformLength / 2)
+    const eye = platform ? this.track(Math.min(front + 4, platform.position + platform.platformLength / 2 - 2),
+      platform.platformLayout.kind === 'island' ? platform.platformLayout.trackSpacing * .68 : -6.2, 4.5)
       : this.track(front + (tunnel ? -26 : 10), tunnel ? 2.8 : 14, tunnel ? 4.65 : 7.9)
     const transfer = this.interchange && Math.abs(state.position - this.interchange.playerStop) <= 50
       ? this.interchangeView?.photoView(this.track(this.interchange.playerStop)) : undefined
@@ -902,7 +911,7 @@ export class RailwayView {
       const now = performance.now()
       const rate = this.photo ? 0 : Math.min(0.12, (now - (this.lastDraw || now)) / 850)
       this.doorAmount = T.MathUtils.clamp(this.doorAmount + (state.doors ? rate : -rate), 0, 1)
-      if (state.doors) this.doorSide = this.route.stations[state.stationIndex].islandTrackSpacing ? 'right' : 'left'
+      if (state.doors) this.doorSide = this.route.stations[state.stationIndex].platformLayout?.kind === 'island' ? 'right' : 'left'
       this.playerTrain.animateDoors(this.doorAmount, this.doorSide)
       this.lastDraw = now
     }

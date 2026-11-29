@@ -1,7 +1,7 @@
 import type { Vector3 } from 'three'
 import type { RailRoute, Station, TrackStructure } from '../routes/model'
 import type { Point } from './road-surface'
-import { islandApproach, islandStations, opposingTrackOffset } from '../routes/platform-layout'
+import { boardingEdge, laidOutStations, opposingTrackOffset, platformTrackApproach, sidePlatformWidth } from '../routes/platform-layout'
 
 type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number }
 type Plane = (point: Point) => number
@@ -50,6 +50,7 @@ function signedDistanceToPlatform(station: Station, position: number) {
 export function stationShoulder(route: RailRoute, position: number) {
   let nearest = 20
   for (const station of route.stations) {
+    if (station.platformLayout?.kind === 'island') continue
     const distance = signedDistanceToPlatform(station, position)
     if (distance <= 4) return 1
     nearest = Math.min(nearest, distance)
@@ -136,13 +137,19 @@ export class StationClearance {
     for (const [from, to] of merged) {
       this.addSections(track, from, to, trackEdges, this.surfaceSections, -.18, 7.09)
     }
-    for (const station of islandStations(route)) {
-      const radius = station.platformLength / 2 + islandApproach
+    for (const station of laidOutStations(route)) {
+      const radius = station.platformLength / 2 + platformTrackApproach
       for (let s = station.position - radius; s < station.position + radius; s += step) {
         const right = Math.max(opposingTrackOffset(route, s), opposingTrackOffset(route, s + step)) + 3.3
         const edges = { left: -3.3, right }
         this.addSections(track, s, s + step, edges)
         this.addSections(track, s, s + step, edges, this.surfaceSections, -.35, 7.09)
+      }
+      if (station.platformLayout.kind === 'side') {
+        const half = station.platformLength / 2 + 3
+        const edges = { left: platformEdges.left, right: station.platformLayout.trackSpacing + boardingEdge + sidePlatformWidth + .55 }
+        this.addSections(track, station.position - half, station.position + half, edges)
+        this.addSections(track, station.position - half, station.position + half, edges, this.surfaceSections, -.35, 7.09)
       }
     }
     if (adjacent) {

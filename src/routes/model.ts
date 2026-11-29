@@ -13,7 +13,7 @@ export interface Station<Id extends string = string> {
   platformLength: number
   dwellSeconds: number
   structure?: 'elevated' | 'underground' | 'trench'
-  islandTrackSpacing?: number
+  platformLayout?: { kind: 'island' | 'side'; trackSpacing: number }
 }
 
 export interface RailRoute<Service extends string = string, Stop extends string = string, Direction extends string = string> {

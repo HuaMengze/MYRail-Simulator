@@ -2,7 +2,7 @@ import * as T from 'three'
 import type { RailRoute, TrackStructure } from '../routes/model'
 import { tunnelSpans } from '../routes/rail-cover'
 import { stationShoulder } from './station-clearance'
-import { islandStations } from '../routes/platform-layout'
+import { laidOutStations } from '../routes/platform-layout'
 
 export function renderedStructures(route: RailRoute): TrackStructure[] {
   const station = route.stations.find(stop => stop.id === 'putrajaya')
@@ -10,10 +10,10 @@ export function renderedStructures(route: RailRoute): TrackStructure[] {
     || !(from <= station.position && to >= station.position && to - from < 200))
   const bridges = route.structures.filter(([from, to, kind]) =>
     kind === 'bridge' && !tunnels.some(([start, end]) => start <= from && to <= end))
-  const islands = islandStations(route).filter(station => station.structure === 'elevated')
-  if (!islands.length) return [...tunnels, ...bridges].sort((a, b) => a[0] - b[0])
+  const platforms = laidOutStations(route).filter(station => station.structure === 'elevated')
+  if (!platforms.length) return [...tunnels, ...bridges].sort((a, b) => a[0] - b[0])
   const decks: TrackStructure[] = []
-  for (const station of islands) {
+  for (const station of platforms) {
     const radius = station.platformLength / 2 + 20
     bridges.push([station.position - radius, station.position + radius, 'bridge'])
   }

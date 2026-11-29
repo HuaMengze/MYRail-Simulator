@@ -1,4 +1,4 @@
-// MRT Corp's Putrajaya Line station directory lists these as island platforms.
+// MRT Corp's Putrajaya Line station directory lists these platform layouts.
 // The interchange terminus has its own scene and is handled separately.
 // https://www.mymrt.com.my/projects/putrajaya-line/stations/
 export const elevatedIslandStations = new Set([
@@ -22,4 +22,11 @@ export const elevatedIslandStations = new Set([
   '16 Sierra',
   'Cyberjaya Utara',
   'Cyberjaya City Centre',
+])
+
+export const elevatedSideStations = new Set([
+  'Kampung Selamat',
+  'Sri Damansara Sentral',
+  'Kentonmen',
+  'Sungai Besi',
 ])

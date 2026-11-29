@@ -2,7 +2,6 @@ import type { RailRoute as Route } from '../routes/model'
 import { supervisedSpeed } from '../signalling/protection'
 import { checkpointNumbers, checkpointObject } from './checkpoint-data'
 
-export const oppositeTrack = 3.9
 const sidingOffset = -6.7
 const sidingCurve = 106
 const parkedLength = 268

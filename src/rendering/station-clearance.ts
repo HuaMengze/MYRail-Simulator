@@ -1,6 +1,7 @@
 import type { Vector3 } from 'three'
 import type { RailRoute, Station, TrackStructure } from '../routes/model'
 import type { Point } from './road-surface'
+import { islandApproach, islandStations, opposingTrackOffset } from '../routes/platform-layout'
 
 type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number }
 type Plane = (point: Point) => number
@@ -134,6 +135,15 @@ export class StationClearance {
     }
     for (const [from, to] of merged) {
       this.addSections(track, from, to, trackEdges, this.surfaceSections, -.18, 7.09)
+    }
+    for (const station of islandStations(route)) {
+      const radius = station.platformLength / 2 + islandApproach
+      for (let s = station.position - radius; s < station.position + radius; s += step) {
+        const right = Math.max(opposingTrackOffset(route, s), opposingTrackOffset(route, s + step)) + 3.3
+        const edges = { left: -3.3, right }
+        this.addSections(track, s, s + step, edges)
+        this.addSections(track, s, s + step, edges, this.surfaceSections, -.35, 7.09)
+      }
     }
     if (adjacent) {
       const { track: peer, stop } = adjacent

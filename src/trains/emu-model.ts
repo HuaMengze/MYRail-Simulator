@@ -170,8 +170,9 @@ export class EmuModel implements TrainModel {
     }
   }
 
-  animateDoors(amount: number) {
-    for (const door of this.doors) door.mesh.position.z = door.center + door.sign * amount * (door.side < 0 ? .70 : 0)
+  animateDoors(amount: number, side: 'left' | 'right' = 'left') {
+    const opening = side === 'left' ? -1 : 1
+    for (const door of this.doors) door.mesh.position.z = door.center + door.sign * amount * (door.side === opening ? .70 : 0)
   }
 
   updatePassengerDisplay(display: PassengerDisplayState) { this.display?.update(display) }

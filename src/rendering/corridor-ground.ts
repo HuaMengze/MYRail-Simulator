@@ -3,6 +3,7 @@ import type { RailRoute, TrackStructure } from '../routes/model'
 import type { ScenerySource } from './corridor'
 import { stationShoulder } from './station-clearance'
 import { interchangeRailLift } from './putrajaya-interchange'
+import { opposingTrackOffset, parallelTrackSpacing } from '../routes/platform-layout'
 
 type RailFrame = { x: number; y: number; z: number; nx: number; nz: number }
 
@@ -18,7 +19,9 @@ export function corridorFrame(route: RailRoute, corridor: ScenerySource, s: numb
 
 export function groundOffset(route: RailRoute, corridor: ScenerySource, structures: readonly TrackStructure[],
   center: RailFrame, s: number, x: number, worldX?: number, worldZ?: number) {
-  const outside = Math.min(1, Math.max(0, (Math.abs(x) - 7) / 48))
+  const expansion = opposingTrackOffset(route, s) - parallelTrackSpacing
+  const verge = Math.max(-x, x - expansion)
+  const outside = Math.min(1, Math.max(0, (verge - 7) / 48))
   const ground = corridor.groundElevation(worldX ?? center.x + center.nx * x, worldZ ?? center.z + center.nz * x)
   const world = Math.max(-38, Math.min(60, ground - center.y))
   const roughness = 0.36 * Math.sin(s * 0.038 + x * 0.041) + 0.21 * Math.cos(x * 0.093 - s * 0.028)

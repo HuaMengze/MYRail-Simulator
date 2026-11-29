@@ -3,6 +3,7 @@ import type { ConsistLayout } from './consist'
 
 export const seatViews = ['leftSeat', 'aisleSeat', 'rightSeat'] as const
 export type SeatView = typeof seatViews[number]
+export type DoorSide = 'left' | 'right'
 export type SeatCameras = Record<SeatView, { eye: readonly [number, number, number]; target: readonly [number, number, number] }>
 export interface PassengerDisplayState {
   readonly status: 'destination' | 'next' | 'arrived' | 'terminus' | 'interrupted'
@@ -15,7 +16,7 @@ export interface TrainModel {
   readonly layout: ConsistLayout
   readonly connections?: readonly Object3D[]
   readonly observation?: { readonly car: number; readonly seats: SeatCameras; readonly coaches?: readonly number[] }
-  animateDoors(amount: number): void
+  animateDoors(amount: number, side?: DoorSide): void
   updatePassengerDisplay?(display: PassengerDisplayState): void
 }
 

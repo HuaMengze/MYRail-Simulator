@@ -23,7 +23,7 @@ function makeRoute(data: typeof trackData[number], direction: Direction): Putraj
     // Chan Sow Lin are the nine enclosed underground stations.
     const structure = ordinal === 13 ? 'trench' : ordinal >= 14 && ordinal <= 22 ? 'underground' : 'elevated'
     return { id: `mrt-py-${ordinal}`, name: String(name), position: trace[Number(index)][0],
-      platformLength: 112, dwellSeconds: 30, structure }
+      platformLength: 112, dwellSeconds: 30, structure, ...(ordinal === 32 ? { islandTrackSpacing: 15.4 } : {}) }
   }) as unknown as PutrajayaRoute['stations']
   const structures: TrackStructure[] = data.sections.map(([start, end, kind]) =>
     [trace[Number(start)][0], trace[Number(end)][0], kind === 'tunnel' ? 'tunnel' : 'bridge'])

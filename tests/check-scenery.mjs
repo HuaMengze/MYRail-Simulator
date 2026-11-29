@@ -4,9 +4,9 @@ import { Group, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement
+let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout
 try {
-  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
@@ -22,6 +22,7 @@ try {
     vite.ssrLoadModule('/src/rendering/corridor-ground.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-terrain.ts'),
     vite.ssrLoadModule('/src/rendering/train-placement.ts'),
+    vite.ssrLoadModule('/src/routes/platform-layout.ts'),
   ])
 } finally {
   await vite.close()
@@ -41,7 +42,10 @@ function terrainProbes(route, frame, structures) {
     const covered = structures.some(([a, b, kind]) => kind === 'tunnel' && a <= s && s < b)
     const platform = route.stations.some(stop => Math.abs(s - stop.position) <= stop.platformLength / 2)
     const { x, z, y, nx, nz } = frame(s)
-    const offsets = covered || platform ? [-8, -7, -5, -3, -1.5, 0, 1.5, 2.4, 3.9, 5.4, 7, 9, 10] : [-1.5, 0, 1.5, 2.4, 3.9, 5.4]
+    const other = platformLayout.opposingTrackOffset(route, s)
+    const offsets = covered || platform ? [-8, -7, -5, -3, other + 3.1] : []
+    offsets.push(-1.5, 0, 1.5, other - 1.5, other, other + 1.5)
+    if (covered || platform) offsets.push(7, 9, 10)
     for (const offset of offsets) {
       const px = x + nx * offset, pz = z + nz * offset
       const key = cellKey(Math.floor(px / terrainCell), Math.floor(pz / terrainCell))
@@ -95,6 +99,9 @@ function assertTerrainClear(route, geometry, probes) {
   leaves.forEach((leaf, index) => assert.equal(Math.abs(leaf.position.z - closed[index]) > .6, leaf.position.x < 0))
   train.animateDoors(0)
   assert.deepEqual(leaves.map(leaf => leaf.position.z), closed)
+  train.animateDoors(1, 'right')
+  leaves.forEach((leaf, index) => assert.equal(Math.abs(leaf.position.z - closed[index]) > .6, leaf.position.x > 0))
+  train.animateDoors(0, 'right')
   assert.equal(erlFleet.createErlFleet('transit').player.root.getObjectsByProperty('name', 'pantograph arm').length, 2)
   const terrain = JSON.parse(readFileSync(new URL('../public/geography/putrajaya-terrain.json', import.meta.url)))
   const geometry = JSON.parse(readFileSync(new URL('../public/geography/putrajaya-corridor.json', import.meta.url)))
@@ -129,6 +136,17 @@ function assertTerrainClear(route, geometry, probes) {
     const terminalBuilding = region.buildings.find(building => building[3] === 'PY41 Putrajaya Sentral')
     assert.equal(terminalBuilding?.[2], 'mrt-terminal')
     const sierra = route.stations.find(station => station.name === '16 Sierra')
+    const { platformLength, position: stop, islandTrackSpacing: gap } = sierra
+    const reverse = Object.values(mrt.putrajayaRoutes).find(other => other !== route)
+    const reverseStop = reverse.stations.find(station => station.id === sierra.id)
+    const own = route.point(stop), peer = reverse.point(reverseStop.position)
+    assert(Math.abs(Math.hypot(peer.x - own.x, peer.z - own.z) - gap) < .25)
+    for (const orientation of [-1, 1]) {
+      const edge = stop + orientation * platformLength / 2
+      assert.equal(platformLayout.opposingTrackOffset(route, edge), gap)
+      assert(platformLayout.opposingTrackOffset(route, edge + orientation * 80) < gap)
+      assert.equal(platformLayout.opposingTrackOffset(route, edge + orientation * 161), platformLayout.parallelTrackSpacing)
+    }
     const sierraRegion = scenery.region(route, sierra.position - 160, sierra.position + 160)
     assert(sierraRegion.nearbyBuildings.some(row => row[3] === 'PY38 16 Sierra'), 'Keep the real footprint for scenery placement')
     assert(!sierraRegion.buildings.some(row => row[3] === 'PY38 16 Sierra'), 'Do not render a second station shell')
@@ -141,6 +159,9 @@ function assertTerrainClear(route, geometry, probes) {
       const { x, z } = route.point(s)
       return new Vector3(x, heightAt(s), z)
     }, structures)
+    assert(structures.some(([from, to, kind]) => kind === 'bridge' && from < stop - platformLength / 2 && to > stop + platformLength / 2))
+    const { x, y, z, nx, nz } = ground.corridorFrame(route, scenery, stop)
+    assert(envelope.contains([x + nx * gap, y + 2, z + nz * gap]), 'Clearance follows the widening adjacent track')
     assert.equal(route.stations.filter(station => station.structure === 'underground').length, 9)
     assert.deepEqual(route.stations.filter(station => station.structure === 'trench').map(station => station.name), ['Jalan Ipoh'])
     assert.equal(route.stations.filter(station => station.structure === 'elevated').length, 26)

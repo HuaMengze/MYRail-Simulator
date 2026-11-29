@@ -191,6 +191,12 @@ try {
   const cityTransit = serviceRoutes.transit.city
   assert.deepEqual(passengerDisplayFor(cityTransit, { phase: 'approach', stationIndex: 3 }), { status: 'next', station: 'Putrajaya & Cyberjaya' })
   const { GeographicMap } = await vite.ssrLoadModule('/src/ui/geographic-map.tsx')
+  for (const [route, count] of [[routes.airport, 6], [southbound, 36]]) {
+    const map = renderToStaticMarkup(createElement(GeographicMap, { route, locale: 'en' }))
+    assert.equal((map.match(/<polyline\b/g) ?? []).length, 1)
+    assert.equal((map.match(/class="map-stop/g) ?? []).length, count)
+    assert(!map.includes('class="map-train"'), 'A static map must not show a moving train')
+  }
   for (const route of [routes.airport, routes.city, serviceRoutes.express.airport, serviceRoutes.express.city]) {
     const mini = position => renderToStaticMarkup(createElement(GeographicMap, { route, position, locale: 'en', next: route.calls[1] }))
     const markerX = markup => Number(markup.match(/cx="([\d.]+)"[^>]*data-testid="map-train"/)[1])
@@ -206,6 +212,20 @@ try {
   erlVehicle = rollingStock.erlVehicle
   defineRoute = routeModel.defineRoute
   drivePassengerTrain = passenger.drivePassengerTrain
+  const { putrajayaVehicle } = await vite.ssrLoadModule('/src/trains/putrajaya-stock.ts')
+  for (const mrtRoute of [southbound, northbound]) {
+    const train = new TrainSimulation(mrtRoute, 0, putrajayaVehicle, false)
+    let peak = 0
+    for (let frame = 0; frame < 12_000 && train.state.phase !== 'complete'; frame++) {
+      train.advance(.12, drivePassengerTrain, 8)
+      const state = train.state
+      assert.notEqual(state.phase, 'overrun', mrtRoute.direction + ' automatic run missed a station')
+      peak = Math.max(peak, state.speed * 3.6)
+    }
+    assert.equal(train.state.phase, 'complete')
+    assert.equal(train.state.scores.length, 35)
+    assert(peak >= 99 && peak <= 100.01, mrtRoute.direction + ' vehicle governor')
+  }
   const { TrainPlacement } = await vite.ssrLoadModule('/src/rendering/train-placement.ts')
   const { exposedWalkway } = await vite.ssrLoadModule('/src/rendering/footprint-clearance.ts')
   const portal = [10, 1, 'station', 'Test terminal', 14, 0, 0, 0, [-5, -4, 5, -4, 5, 4, -5, 4], []]

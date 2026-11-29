@@ -11,6 +11,7 @@ import type { Route } from '../routes/erl'
 import { formatClock, formatDistance } from './format'
 import { GeographicMap } from './geographic-map'
 import { putrajayaRoutes } from '../routes/putrajaya'
+import { networkTransfer } from '../routes/network'
 
 export function RouteDialog({ routeRef, route, state, locale, startIndex, diagram, canReplay, replay }: {
   routeRef: RefObject<HTMLDialogElement | null>; route: Route; state: Snapshot; locale: Locale; startIndex: number
@@ -41,9 +42,10 @@ export function RouteDialog({ routeRef, route, state, locale, startIndex, diagra
         </div>
       </section>
 
-      <details className="route-panel">
+      <details className="route-panel mrt-route-preview">
         <summary>12 · MRT Putrajaya Line · 36 {locale === 'zh-CN' ? '站 · 地图预览' : locale === 'zh-TW' ? '站 · 地圖預覽' : locale === 'ms' ? 'stesen · Pratonton peta' : 'stations · Map preview'}</summary>
-        <p>Putrajaya Sentral ↔ Putrajaya &amp; Cyberjaya · KLIA Transit</p>
+        <p>{networkTransfer.mrt.name} ↔ {networkTransfer.erl.name} · KLIA Transit</p>
+        <GeographicMap route={putrajayaRoutes.southbound} locale={locale} />
         <ol>
           {putrajayaRoutes.southbound.stations.map(station => <li key={station.id}>{station.name}</li>)}
         </ol>

@@ -79,6 +79,9 @@ body { overflow: hidden; }
 .route-dialog .route-panel { margin-top: 10px; padding: 8px 0; border: 0; background: transparent; }
 .route-dialog .full-route { display: block; }
 .route-dialog .geo-map { display: block; width: 100%; height: 115px; margin-bottom: 8px; }
+.mrt-route-preview .geo-map { height: min(250px, 42vh); }
+.mrt-route-preview .map-trace { stroke: #ffcc00; }
+.mrt-route-preview .map-stop { fill: #ffdf56; }
 @media (max-width: 690px) {
   .scene-top { padding: 8px; gap: 4px; }
   .drive-label h1 { font-size: 13px; }

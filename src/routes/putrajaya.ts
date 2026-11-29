@@ -23,10 +23,21 @@ function makeRoute(data: typeof trackData[number], direction: Direction): Putraj
   })) as unknown as PutrajayaRoute['stations']
   const structures: TrackStructure[] = data.sections.map(([start, end, kind]) =>
     [trace[Number(start)][0], trace[Number(end)][0], kind === 'tunnel' ? 'tunnel' : 'bridge'])
+  // Gameplay limits for station approaches, pending surveyed speed profiles.
+  const speedZones = [{ from: 0, limit: 45 }]
+  for (const [index, station] of stations.slice(1).entries()) {
+    const previous = stations[index].position
+    const gap = station.position - previous
+    speedZones.push(
+      { from: previous + Math.min(110, gap * .2), limit: 100 },
+      { from: station.position - Math.min(300, gap * .45), limit: 65 },
+      { from: station.position - Math.min(110, gap * .18), limit: 45 },
+    )
+  }
   return defineRoute({
     id: `mrt-putrajaya-${direction}`, direction, serviceId: 'mrt-putrajaya', service: 'MRT Putrajaya Line',
     stations, calls: stations.map((_, i) => i), length: distance, trace, structures,
-    designSpeed: 100, speedZones: [{ from: 0, limit: 100 }],
+    designSpeed: 100, speedZones,
     elevation: putrajayaElevation(structures), landscape: () => 'city',
   })
 }

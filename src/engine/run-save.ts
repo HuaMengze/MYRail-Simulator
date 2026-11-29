@@ -8,7 +8,7 @@ import type { ServiceId } from '../routes/services'
 import { findDiagram } from '../gameplay/erl-timetable'
 import { erlOpposingSchedule } from '../gameplay/erl-traffic'
 import { DrivingLesson } from '../gameplay/tutorial'
-import { environmentSettings } from '../environment/weather'
+import { environmentSettings, weatherRailGrip } from '../environment/weather'
 import type { EnvironmentSettings } from '../environment/weather'
 import { secondsPerDay, timeOfDay } from '../environment/clock'
 
@@ -55,9 +55,11 @@ export function readCheckpoint(value: unknown): SavedRun {
   if (diagram === undefined || save.route !== route.id || save.length !== route.length) throw new Error('Saved track or timetable is unavailable')
   const savedAt = checkpointNumber(save.savedAt, [0, 8.64e15, true])
   const simulation = checkpointObject(save.simulation)
+  const environment = environmentSettings(save.environment)
   const opposing = simulation.scheduledOpposing === true && diagram && simulation.traffic !== null
     ? erlOpposingSchedule(route, diagram) : undefined
-  const sim = TrainSimulation.fromCheckpoint(route, startIndex, diagram, simulation, vehicle, opposing)
+  const grip = simulation.weatherAdhesion === true ? weatherRailGrip(environment) : undefined
+  const sim = TrainSimulation.fromCheckpoint(route, startIndex, diagram, simulation, vehicle, opposing, grip)
   const state = sim.state
   if (state.phase === 'complete' || state.phase === 'overrun') throw new Error('Run has ended')
   const cues = new AnnouncementCues(route.stations, startIndex, service)
@@ -66,7 +68,6 @@ export function readCheckpoint(value: unknown): SavedRun {
   const lesson = save.lesson == null ? null : DrivingLesson.restore(save.lesson, route, startIndex, state)
   const passenger = save.passenger === undefined ? false : save.passenger
   if (typeof passenger !== 'boolean' || (passenger && (diagram || lesson))) throw new Error('Invalid passenger working')
-  const environment = environmentSettings(save.environment)
   const environmentClock = save.environmentClock === undefined
     ? timeOfDay(state.timetable?.time ?? environment.startMinute * 60 + sim.simulatedSeconds)
     : checkpointNumber(save.environmentClock, [0, secondsPerDay])

@@ -5,6 +5,7 @@ import { awaitingPassengerClearance } from '../gameplay/passenger'
 import { GeographicMap } from './geographic-map'
 import type { Locale } from '../locales/messages'
 import { lineText, messages } from '../locales/messages'
+import { environmentText } from '../locales/environment'
 import { sessionText } from '../locales/session'
 import { signalText } from '../locales/signals'
 import { brakeNotches } from '../physics/controls'
@@ -56,6 +57,7 @@ export function DriverHud({ state, route, locale, passenger, controls, routeDeta
         </span>
         <span title={signal.supervised}>{Math.floor(state.permitted)} {t.speedUnit}</span>
         {state.nextLimit !== null && !state.doors && <span title={t.upcoming}>↘ {state.nextLimit} · {formatDistance(state.limitDistance, locale)}</span>}
+        {state.railGrip < .97 && <span data-testid="rail-grip">{environmentText[locale].wetRail} {Math.round(state.railGrip * 100)}%</span>}
       </div>
       {(occupied || state.signals.releaseIn !== null || state.protection !== 'normal') && <div className="hud-status" aria-live="polite">
         {state.protection === 'warning' ? signal.warning : restricted ? signal.intervention : occupied ? signal.occupied : signal.dispatch}

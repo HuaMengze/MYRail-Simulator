@@ -61,7 +61,7 @@ export function drivePassengerTrain(train: TrainSimulation) {
   // Service brake stopping estimate with the same grade, resistance and jerk
   // parameters as the physics engine. Leave margin for the control interval.
   const grade = train.route.elevation(position + .5) - train.route.elevation(position - .5)
-  const stopDistance = serviceStoppingDistance(train.vehicle, speed, acceleration, grade, .15)
+  const stopDistance = serviceStoppingDistance(train.vehicle, speed, acceleration, grade, .15, state.railGrip)
   if ((speed > 0 && remaining < stopDistance + 3) || (speed > 0 && state.brake === 5 && remaining < 75)) {
     setNotches(train, 0, 5)
     return

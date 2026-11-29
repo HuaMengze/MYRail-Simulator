@@ -24,6 +24,7 @@
 | 改动 | 从这里读起 | 单独验证 |
 | --- | --- | --- |
 | 牵引、制动、坡度 | `physics/motion.ts`、`trains/rolling-stock.ts` | `pnpm test:line` |
+| 湿轨与天气 | `environment/weather.ts` 提供湿轨系数，`engine/simulation.ts` 在固定步长中传给物理和列车保护，`gameplay/passenger.ts` 复用该系数预测制动 | `pnpm test:line` |
 | 信号、AI、停车或观光 | `signalling/blocks.ts`、`engine/traffic.ts`、`engine/opposing-schedule.ts`、`gameplay/erl-traffic.ts`、`gameplay/stops.ts`、`gameplay/passenger.ts` | `pnpm test:line` |
 | 新车站、线路或时刻表 | `routes/erl.ts`、`routes/erl-schedule-data.ts`、`gameplay/erl-timetable.ts` 及通用时刻计算 `gameplay/timetable.ts` | `pnpm test:line` |
 | 站台穿模、桥面或建筑 | `rendering/station-clearance.ts`、`rendering/corridor-mesh.ts`、`rendering/road-surface.ts` | `pnpm test:scenery` |

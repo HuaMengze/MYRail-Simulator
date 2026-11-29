@@ -9,6 +9,7 @@ interface MotionInput {
   emergency: boolean
   intervention: boolean
   grade: number
+  grip?: number
 }
 
 function runningResistance(vehicle: VehicleSpec, speed: number) {
@@ -26,21 +27,21 @@ function governedAcceleration(gap: number, jerk: number, dt: number) {
   return gap / (steps * dt) + tickChange * (steps - 1) / 2
 }
 
-export function serviceStoppingDistance(vehicle: VehicleSpec, speed: number, acceleration: number, grade: number, controlDelay: number) {
-  const deceleration = Math.max(.55, vehicle.serviceDeceleration + runningResistance(vehicle, speed) / vehicle.massKg + 9.81 * grade)
+export function serviceStoppingDistance(vehicle: VehicleSpec, speed: number, acceleration: number, grade: number, controlDelay: number, grip = 1) {
+  const deceleration = Math.max(.55, vehicle.serviceDeceleration * grip + runningResistance(vehicle, speed) / vehicle.massKg + 9.81 * grade)
   const buildUp = Math.max(0, (acceleration + deceleration) / (2 * vehicle.comfortJerk))
   return speed ** 2 / (2 * deceleration) + speed * (buildUp + controlDelay)
 }
 
 export function integrateMotion(vehicle: VehicleSpec, input: MotionInput, dt: number) {
-  const { speed, acceleration, throttle, brake, emergency, intervention, grade } = input
+  const { speed, acceleration, throttle, brake, emergency, intervention, grade, grip = 1 } = input
   const { massKg, tractionN, powerW, serviceDeceleration, emergencyDeceleration, comfortJerk, emergencyJerk } = vehicle
   const resistanceAndSlope = runningResistance(vehicle, speed) / massKg + 9.81 * grade
   const speedGap = vehicle.maximumSpeedKmh === undefined ? Infinity : vehicle.maximumSpeedKmh / 3.6 - speed
   const speedGovernor = governedAcceleration(speedGap, comfortJerk, dt)
-  const requestedTraction = Math.min(tractionN, powerW / Math.max(1, speed)) * throttle / powerNotches
+  const requestedTraction = Math.min(tractionN, powerW / Math.max(1, speed)) * throttle / powerNotches * grip
   const traction = Math.min(requestedTraction, Math.max(0, (speedGovernor + resistanceAndSlope) * massKg))
-  const braking = emergency ? emergencyDeceleration : serviceDeceleration * (intervention ? 1 : brake / brakeNotches)
+  const braking = grip * (emergency ? emergencyDeceleration : serviceDeceleration * (intervention ? 1 : brake / brakeNotches))
   const target = Math.min(traction / massKg - resistanceAndSlope - braking, speedGovernor)
   const maxChange = (emergency ? emergencyJerk : comfortJerk) * dt
   const change = Math.max(-maxChange, Math.min(maxChange, target - acceleration))

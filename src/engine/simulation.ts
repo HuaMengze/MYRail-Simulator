@@ -19,6 +19,7 @@ import type { TimetableDiagram, TimetableStatus } from '../gameplay/timetable'
 export type Notice = 'doorsLocked' | 'holdBrake' | 'waitDwell' | 'emergencyOn' | 'emergencyOff' | 'signalHold' | 'protectionReset' | 'protectionWait' | 'waitSchedule'
 export type Phase = 'ready' | 'running' | 'approach' | 'berth' | 'dwelling' | 'overrun' | 'complete'
 export type Action = 'powerUp' | 'powerDown' | 'brakeUp' | 'brakeDown' | 'doors' | 'emergency' | 'acknowledge'
+export type RailGripSource = (simulatedSeconds: number) => number
 export interface Snapshot {
   position: number
   speed: number
@@ -29,6 +30,7 @@ export interface Snapshot {
   emergency: boolean
   signals: SignalStatus
   permitted: number
+  railGrip: number
   protection: 'normal' | 'warning' | 'intervening'
   signalPassed: boolean
   traffic: TrafficSnapshot | null
@@ -75,6 +77,7 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
   private readonly timetableStart: number
   private pendingDeparture: number | null = null
   private energyKWh = 0
+  private railGripSource?: RailGripSource
 
   constructor(readonly route: Route, startIndex: number, readonly vehicle: VehicleSpec, trafficEnabled = true,
     diagram: TimetableDiagram | null = null, private readonly opposingSchedule?: OpposingSchedule) {
@@ -102,14 +105,17 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
       clock, intervention, legInterventions, signalPassed, pendingDeparture, energyKWh,
       signalling: this.signalling.checkpoint(), traffic: this.traffic?.checkpoint() ?? null,
       timetable: this.timetable?.checkpoint() ?? null, scheduledOpposing: this.opposingSchedule ? true : undefined,
+      weatherAdhesion: this.railGripSource ? true : undefined,
     }
   }
 
   static fromCheckpoint<Route extends RailRoute>(route: Route, startIndex: number, diagram: TimetableDiagram | null,
-    value: unknown, vehicle: VehicleSpec, opposingSchedule?: OpposingSchedule) {
+    value: unknown, vehicle: VehicleSpec, opposingSchedule?: OpposingSchedule, railGripSource?: RailGripSource) {
     const save = checkpointObject(value)
     if (save.scheduledOpposing !== (opposingSchedule ? true : undefined)) throw new Error('Invalid saved traffic schedule')
+    if (save.weatherAdhesion !== (railGripSource ? true : undefined)) throw new Error('Invalid saved rail conditions')
     const sim = new TrainSimulation(route, startIndex, vehicle, save.traffic !== null, diagram, opposingSchedule)
+    if (railGripSource) sim.setRailGripSource(railGripSource)
     const originCall = route.calls.indexOf(startIndex)
     const clock = checkpointNumber(save.clock, [0, 31_536_000])
     const numbers = checkpointNumbers(save, {
@@ -161,19 +167,24 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
 
   get simulatedSeconds() { return this.clock }
 
+  setRailGripSource(source: RailGripSource) { this.railGripSource = source }
+
+  private get railGrip() { return this.railGripSource?.(this.clock) ?? 1 }
+
   get state(): Snapshot {
     const { position, speed, acceleration, throttle, brake, doors, emergency, elapsed, stationIndex, scores, dwellRemaining } = this
     const remaining = this.route.stations[stationIndex].position - position
     const limit = this.route.speedLimit(position)
     const signals = this.signalling.read(position, this.clock)
-    const permitted = this.permittedSpeed(limit, signals)
+    const railGrip = this.railGrip
+    const permitted = this.permittedSpeed(limit, signals, railGrip)
     const protection = this.intervention ? 'intervening' : speed * 3.6 > permitted + protectionWarning ? 'warning' : 'normal'
     const upcoming = this.route.speedZones.find(zone => zone.from > position && zone.from - position <= lookahead && zone.limit < limit)
     const phase: Phase = this.completed ? 'complete' : this.missed ? 'overrun' : doors ? 'dwelling'
       : Math.abs(remaining) <= stopTolerance && speed <= stopSpeed ? 'berth'
       : remaining < 1050 ? 'approach' : this.started ? 'running' : 'ready'
     const traffic = this.traffic?.snapshot(position, this.opposingSchedule?.(this.timetableStart + this.clock)) ?? null
-    return { position, speed, acceleration, throttle, brake, doors, emergency, signals, permitted, protection, signalPassed: this.signalPassed, traffic, elapsed, remaining, limit, phase,
+    return { position, speed, acceleration, throttle, brake, doors, emergency, signals, permitted, railGrip, protection, signalPassed: this.signalPassed, traffic, elapsed, remaining, limit, phase,
       timetable: this.timetable?.read(this.clock, doors && !this.completed ? stationIndex : this.pendingDeparture) ?? null, energyKWh: this.energyKWh,
       nextLimit: upcoming?.limit ?? null, limitDistance: upcoming ? upcoming.from - position : 0, stationIndex, scores, dwellRemaining }
   }
@@ -256,8 +267,8 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     }
   }
 
-  private permittedSpeed(limit: number, signals: SignalStatus) {
-    return supervisedSpeed(this.position, limit, this.route.speedZones, this.signalling.dangerPosition(signals))
+  private permittedSpeed(limit: number, signals: SignalStatus, grip = this.railGrip) {
+    return supervisedSpeed(this.position, limit, this.route.speedZones, this.signalling.dangerPosition(signals), grip)
   }
 
   private departureWait() {
@@ -279,7 +290,8 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     if (!this.started && this.throttle === 0) return
     const v = this.speed
     const signals = this.signalling.read(this.position, this.clock)
-    const permitted = this.permittedSpeed(this.route.speedLimit(this.position), signals)
+    const grip = this.railGrip
+    const permitted = this.permittedSpeed(this.route.speedLimit(this.position), signals, grip)
     if (!this.intervention && mustIntervene(v * 3.6, permitted)) {
       this.intervention = true
       this.legInterventions++
@@ -288,7 +300,7 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     const grade = this.route.elevation(this.position + 0.5) - this.route.elevation(this.position - 0.5)
     const { nextSpeed, acceleration, change, distance, energyKWh } = integrateMotion(this.vehicle, {
       speed: v, grade, acceleration: this.acceleration, throttle: this.throttle,
-      brake: this.brake, emergency: this.emergency, intervention: this.intervention,
+      brake: this.brake, emergency: this.emergency, intervention: this.intervention, grip,
     }, dt)
     this.speed = nextSpeed
     this.acceleration = nextSpeed === 0 ? 0 : acceleration

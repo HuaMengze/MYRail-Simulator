@@ -30,7 +30,7 @@ import { DrivingLesson, tutorialOrigin, tutorialRoute } from '../gameplay/tutori
 import type { LessonStep } from '../gameplay/tutorial'
 import { TutorialPanel } from './tutorial-panel'
 import { tutorialText } from '../locales/tutorial'
-import { defaultEnvironment, environmentAt, wiperModes } from '../environment/weather'
+import { defaultEnvironment, environmentAt, weatherRailGrip, wiperModes } from '../environment/weather'
 import { EnvironmentClock } from '../environment/clock'
 import type { EnvironmentFrame, EnvironmentSettings } from '../environment/weather'
 import { environmentText } from '../locales/environment'
@@ -354,6 +354,7 @@ export function App() {
         const trafficChanged = cached.traffic?.trains.map(train => train.id).join() !== lastPublished.traffic?.trains.map(train => train.id).join()
         if (trafficChanged) needsFrame = true
         if (cached.position !== lastPublished.position || cached.speed !== lastPublished.speed || signalKey !== signalFrame || trafficChanged ||
+          Math.round(cached.railGrip * 100) !== Math.round(lastPublished.railGrip * 100) ||
           cached.elapsed !== lastPublished.elapsed || cached.phase !== lastPublished.phase || cached.doors !== lastPublished.doors ||
           cached.signals.aspect !== lastPublished.signals.aspect || cached.protection !== lastPublished.protection ||
           cached.traffic?.occupyingAhead !== lastPublished.traffic?.occupyingAhead ||
@@ -457,13 +458,18 @@ export function App() {
   }
 
   function changeEnvironment(settings: EnvironmentSettings) {
-    if (settings.startMinute !== environmentRef.current.startMinute) worldClock.setTime(performance.now(), settings.startMinute * 60)
+    const current = environmentRef.current
+    if (settings.startMinute !== current.startMinute) worldClock.setTime(performance.now(), settings.startMinute * 60)
     const next = settings.weather === 'dynamic' && settings.weatherSeed === undefined
       ? { ...settings, weatherSeed: crypto.getRandomValues(new Uint32Array(1))[0] }
       : settings
     environmentRef.current = next
     setEnvironment(next)
+    if (next.weather !== current.weather || next.weatherSeed !== current.weatherSeed) {
+      simRef.current.setRailGripSource(weatherRailGrip(next))
+    }
     const snapshot = simRef.current.state
+    setState(snapshot)
     announceWeather(environmentFor())
     drawScene(snapshot)
   }
@@ -527,6 +533,7 @@ export function App() {
     const nextSettings = restoredClock === undefined && settings.weather === 'dynamic'
       ? { ...settings, weatherSeed: crypto.getRandomValues(new Uint32Array(1))[0] }
       : settings
+    if (restoredClock === undefined) sim.setRailGripSource(weatherRailGrip(nextSettings))
     environmentRef.current = nextSettings
     setEnvironment(nextSettings)
     const snapshot = sim.state

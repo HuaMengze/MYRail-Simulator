@@ -82,3 +82,7 @@ function weatherAt(settings: EnvironmentSettings, seconds: number) {
   }
   return fronts.at(seconds)
 }
+
+export function weatherRailGrip(settings: EnvironmentSettings) {
+  return (seconds: number) => 1 - .20 * weatherAt(settings, seconds).wet
+}

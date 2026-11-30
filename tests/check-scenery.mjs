@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Group, Vector3 } from 'three'
+import { Group, InstancedMesh, Matrix4, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout
+let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange
 try {
-  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
@@ -23,6 +23,7 @@ try {
     vite.ssrLoadModule('/src/rendering/corridor-terrain.ts'),
     vite.ssrLoadModule('/src/rendering/train-placement.ts'),
     vite.ssrLoadModule('/src/routes/platform-layout.ts'),
+    vite.ssrLoadModule('/src/rendering/putrajaya-interchange.ts'),
   ])
 } finally {
   await vite.close()
@@ -314,6 +315,47 @@ assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')
 const model = new Corridor(asset('terrain'), maps)
+for (const [route, stationId, instances, batches] of [
+  [routes.airport, 'putrajaya', 780, 8],
+  [mrt.putrajayaRoutes.northbound, 'mrt-py-35', 501, 6],
+]) {
+  const otherStop = route.stations.find(station => station.id === stationId).position
+  const terrain = { railDatum: () => 0 }
+  const trains = []
+  const view = new interchange.PutrajayaInterchangeView({
+    route, otherStop, playerStop: 2000,
+    trainsAt: time => time === 1 ? [
+      { direction: -1, front: otherStop - 30 }, { direction: 1, front: otherStop + 30 },
+    ] : [],
+    makeTrain: () => {
+      const train = { root: new Group(), cars: [], layout: { carLength: 22, carPitch: 23 } }
+      trains.push(train)
+      return train
+    },
+  }, terrain)
+  assert.equal(view.root.children.length, batches)
+  assert(view.root.children.every(mesh => mesh instanceof InstancedMesh && mesh.boundingSphere.radius < 90))
+  assert.equal(view.root.children.reduce((sum, mesh) => sum + mesh.count, 0), instances)
+  const start = otherStop + Math.max(-290, -otherStop - 110)
+  const transform = new Matrix4()
+  view.root.children[0].getMatrixAt(0, transform)
+  const actual = new Vector3().setFromMatrixPosition(transform)
+  const expected = interchange.interchangeTrack(route, terrain, start, 0, -.36)
+    .lerp(interchange.interchangeTrack(route, terrain, start + 5, 0, -.36), .5)
+  assert(actual.distanceTo(expected) < .002)
+  view.draw(2000, 0)
+  assert.equal(trains.length, 0)
+  view.draw(2000, 1)
+  assert.equal(trains.length, 2)
+  assert(trains.every(train => train.root.visible))
+  view.draw(2000, 1)
+  assert.equal(trains.length, 2)
+  view.draw(2000, 2)
+  assert(trains.every(train => !train.root.visible))
+  view.draw(2421, 1)
+  assert.equal(view.root.visible, false)
+}
+console.log('Putrajaya adjacent tracks preserve instance placement and load neighbouring trains on demand.')
 const styles = ['sentral', 'tbs', 'metro', 'depot', 't1', 't2', 'gateway', 'platform', 'pier', 'hotel', 'tower', 'towerGlass']
 for (const style of styles) assert(maps.buildings.some(entry => entry[2] === style))
 for (const kind of ['road', 'rail', 'metro', 'walk', 'taxi', 'runway', 'river']) assert(maps.paths.some(entry => entry[1] === kind))

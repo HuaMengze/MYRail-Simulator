@@ -30,13 +30,12 @@ import type { InterchangeRenderData } from './putrajaya-interchange'
 import { makeTunnelShell, renderedStructures } from './tunnel-shell'
 import { tunnelRightWall, tunnelStationLight } from './tunnel-profile'
 import { overviewPlatformAt, platformLens } from './overview-camera'
+import { batch, segment } from './scene-batch'
+import type { Placement } from './scene-batch'
 
 const cameraModes = ['cab', 'window', 'overview', 'chase', 'passenger'] as const
 export type CameraMode = typeof cameraModes[number]
 
-const dummy = new T.Object3D()
-const up = new T.Vector3(0, 1, 0)
-const zAxis = new T.Vector3(0, 0, 1)
 const chunkSize = 546
 const mrtBoardingHeight = 1.48
 const box = new T.BoxGeometry(1, 1, 1)
@@ -61,31 +60,9 @@ function addBox(parent: T.Object3D, mat: T.Material, x: number, y: number, z: nu
   return mesh
 }
 
-type Placement = { p: T.Vector3; s: T.Vector3; yaw?: number; q?: T.Quaternion; color?: T.Color }
 type TrackPlacement = Placement & { rainExposure: number }
 function placement(x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0): Placement {
   return { p: new T.Vector3(x, y, z), s: new T.Vector3(sx, sy, sz), yaw }
-}
-function segment(a: T.Vector3, b: T.Vector3, width: number, height: number): Placement {
-  const delta = new T.Vector3().subVectors(b, a)
-  const length = delta.length()
-  if (delta.z < 0) delta.negate()
-  return { p: a.clone().lerp(b, 0.5), s: new T.Vector3(width, height, length + 0.015),
-    q: new T.Quaternion().setFromUnitVectors(zAxis, delta.normalize()) }
-}
-function batch(scene: T.Object3D, geometry: T.BufferGeometry, mat: T.Material, placements: Placement[]) {
-  const mesh = new T.InstancedMesh(geometry, mat, placements.length)
-  for (const [index, item] of placements.entries()) {
-    dummy.position.copy(item.p)
-    dummy.scale.copy(item.s)
-    if (item.q) dummy.quaternion.copy(item.q)
-    else dummy.quaternion.setFromAxisAngle(up, item.yaw ?? 0)
-    dummy.updateMatrix()
-    mesh.setMatrixAt(index, dummy.matrix)
-    if (item.color) mesh.setColorAt(index, item.color)
-  }
-  mesh.computeBoundingSphere()
-  scene.add(mesh)
 }
 function batchWetTrack(scene: T.Object3D, geometry: T.BufferGeometry, mat: T.MeshStandardMaterial, placements: TrackPlacement[]) {
   const wetGeometry = geometry.clone()
@@ -899,8 +876,17 @@ export class RailwayView {
       for (const group of this.chunks.values()) for (const surface of this.chunkSurfaces.get(group) ?? []) setWetSurface(surface, wetness)
     }
     this.updateChunks(position)
-    if (this.interchange && !this.interchangeView && Math.abs(position - this.interchange.playerStop) < 420) {
-      this.interchangeView = new PutrajayaInterchangeView(this.scene, this.interchange, this.corridor)
+    if (this.interchange) {
+      const distance = Math.abs(position - this.interchange.playerStop)
+      if (!this.interchangeView && distance < 420) {
+        this.interchangeView = new PutrajayaInterchangeView(this.interchange, this.corridor)
+        this.scene.add(this.interchangeView.root)
+      } else if (this.interchangeView && distance > 600) {
+        const { root } = this.interchangeView
+        this.scene.remove(root)
+        this.disposeMeshes(root)
+        this.interchangeView = undefined
+      }
     }
     this.interchangeView?.draw(position, environment.localTime)
     if (this.switchBlades && siding) this.switchBlades.position.copy(this.track(siding.from + 2.8, state.traffic?.turnout === 'diverging' ? -0.19 : -0.04, 0.125))

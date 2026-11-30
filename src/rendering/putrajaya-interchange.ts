@@ -5,6 +5,11 @@ import type { TrainModel } from '../trains/model'
 import type { Region, ScenerySource } from './corridor'
 import { trainFrontOffset, TrainPlacement } from './train-placement'
 import { boardingEdge, opposingTrackOffset } from '../routes/platform-layout'
+import { batch, segment } from './scene-batch'
+import type { Placement } from './scene-batch'
+
+const sectionLength = 145
+const beamLength = 5
 
 export interface InterchangeRenderData {
   route: RailRoute
@@ -23,13 +28,22 @@ export function interchangeRailLift(route: RailRoute, position: number) {
   return 13 * t * t * (3 - 2 * t)
 }
 
-export function interchangeTrack(route: RailRoute, terrain: ScenerySource, s: number, lateral = 0, lift = 0) {
+function interchangeFrame(route: RailRoute, terrain: ScenerySource, s: number) {
   const point = route.point(s), before = route.point(s - .8), after = route.point(s + .8)
   const nx = before.z - after.z, nz = after.x - before.x
   const length = Math.hypot(nx, nz) || 1
-  return new T.Vector3(point.x + nx / length * lateral,
-    route.elevation(s) + terrain.railDatum(route, s) + interchangeRailLift(route, s) + lift,
-    point.z + nz / length * lateral)
+  return {
+    x: point.x, z: point.z, nx: nx / length, nz: nz / length,
+    y: route.elevation(s) + terrain.railDatum(route, s) + interchangeRailLift(route, s),
+  }
+}
+
+function offsetPoint(frame: ReturnType<typeof interchangeFrame>, lateral: number, lift: number) {
+  return new T.Vector3(frame.x + frame.nx * lateral, frame.y + lift, frame.z + frame.nz * lateral)
+}
+
+export function interchangeTrack(route: RailRoute, terrain: ScenerySource, s: number, lateral = 0, lift = 0) {
+  return offsetPoint(interchangeFrame(route, terrain, s), lateral, lift)
 }
 
 export function putrajayaInterchangeRegion(region: Region): Region {
@@ -44,60 +58,64 @@ export function putrajayaInterchangeRegion(region: Region): Region {
 }
 
 export class PutrajayaInterchangeView {
-  private readonly group = new T.Group()
+  readonly root = new T.Group()
   private readonly placement = new TrainPlacement()
-  private readonly trains: readonly TrainModel[]
-  private readonly box = new T.BoxGeometry()
-  private readonly steel = new T.MeshStandardMaterial({ color: '#9c9f9f', roughness: .4 })
-  private readonly deck = new T.MeshStandardMaterial({ color: '#858a88', roughness: .88 })
+  private readonly trains = new Map<TrafficTrain['direction'], TrainModel>()
 
-  constructor(scene: T.Scene, private readonly data: InterchangeRenderData, private readonly terrain: ScenerySource) {
-    this.trains = [data.makeTrain(), data.makeTrain()]
-    this.group.name = 'Putrajaya adjacent railway'
-    this.group.add(...this.trains.map(train => train.root))
-    scene.add(this.group)
+  constructor(private readonly data: InterchangeRenderData, private readonly terrain: ScenerySource) {
+    this.root.name = 'Putrajaya adjacent railway'
+    const box = new T.BoxGeometry()
+    const steel = new T.MeshStandardMaterial({ color: '#9c9f9f', roughness: .4 })
+    const deck = new T.MeshStandardMaterial({ color: '#858a88', roughness: .88 })
     const isErl = data.route.electrification !== 'third-rail'
     const island = data.route.stations.find(stop => stop.position === data.otherStop)?.platformLayout
     const start = Math.max(-290, -data.otherStop - 110)
     const end = Math.min(290, data.route.length - data.otherStop + 110)
-    for (let at = start; at < end; at += 5) {
-      const s = data.otherStop + at
-      const offset = opposingTrackOffset(data.route, s), nextOffset = opposingTrackOffset(data.route, s + 5)
-      this.beam(s, 0, -.36, 3.5, .48, this.deck)
-      this.beam(s, offset, -.36, 3.5, .48, this.deck, nextOffset)
-      for (const lateral of [-.75, .75]) {
-        this.beam(s, lateral, .04, .075, .12, this.steel)
-        this.beam(s, offset + lateral, .04, .075, .12, this.steel, nextOffset + lateral)
-      }
-      if (Math.abs(at) < 55) {
-        if (island?.kind === 'island') this.beam(s, offset / 2, .55, offset - 2 * boardingEdge, 1.86, this.deck)
-        if (isErl) for (const platform of [-3.75, offset + 3.75]) {
-          this.beam(s, platform, -.03, 3.5, .48, this.deck)
-          this.beam(s, platform, 4.8, 3.6, .19, this.steel)
+    let from = interchangeFrame(data.route, terrain, data.otherStop + start)
+    let offset = opposingTrackOffset(data.route, data.otherStop + start)
+    for (let section = start; section < end; section += sectionLength) {
+      const decks: Placement[] = [], rails: Placement[] = []
+      for (let at = section; at < Math.min(section + sectionLength, end); at += beamLength) {
+        const s = data.otherStop + at + beamLength
+        const to = interchangeFrame(data.route, terrain, s)
+        const nextOffset = opposingTrackOffset(data.route, s)
+        const beam = (placements: Placement[], lateral: number, lift: number, width: number, depth: number, next = lateral) =>
+          placements.push(segment(offsetPoint(from, lateral, lift), offsetPoint(to, next, lift), width, depth, .02))
+        beam(decks, 0, -.36, 3.5, .48)
+        beam(decks, offset, -.36, 3.5, .48, nextOffset)
+        for (const lateral of [-.75, .75]) {
+          beam(rails, lateral, .04, .075, .12)
+          beam(rails, offset + lateral, .04, .075, .12, nextOffset + lateral)
         }
+        if (Math.abs(at) < 55) {
+          if (island?.kind === 'island') beam(decks, offset / 2, .55, offset - 2 * boardingEdge, 1.86)
+          if (isErl) for (const platform of [-3.75, offset + 3.75]) {
+            beam(decks, platform, -.03, 3.5, .48)
+            beam(rails, platform, 4.8, 3.6, .19)
+          }
+        }
+        from = to
+        offset = nextOffset
       }
+      batch(this.root, box, deck, decks)
+      batch(this.root, box, steel, rails)
     }
   }
 
   private track = (s: number, lateral = 0, lift = 0) =>
     interchangeTrack(this.data.route, this.terrain, s, lateral, lift)
 
-  private beam(s: number, lateral: number, lift: number, width: number, depth: number, material: T.Material, endLateral = lateral) {
-    const from = this.track(s, lateral, lift), to = this.track(s + 5, endLateral, lift)
-    const direction = to.clone().sub(from)
-    const mesh = new T.Mesh(this.box, material)
-    mesh.position.copy(from).lerp(to, .5)
-    mesh.scale.set(width, depth, direction.length() + .02)
-    mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), direction.normalize())
-    this.group.add(mesh)
-  }
-
   draw(position: number, clock: number) {
-    this.group.visible = Math.abs(position - this.data.playerStop) < 420
-    if (!this.group.visible) return
-    for (const train of this.trains) train.root.visible = false
+    this.root.visible = Math.abs(position - this.data.playerStop) < 420
+    if (!this.root.visible) return
+    for (const train of this.trains.values()) train.root.visible = false
     for (const traffic of this.data.trainsAt(clock)) {
-      const train = this.trains[traffic.direction < 0 ? 0 : 1]
+      let train = this.trains.get(traffic.direction)
+      if (!train) {
+        train = this.data.makeTrain()
+        this.trains.set(traffic.direction, train)
+        this.root.add(train.root)
+      }
       train.root.visible = true
       const front = traffic.front + traffic.direction * trainFrontOffset(this.data.route, train.layout)
       this.placement.place(train, front, traffic.direction, s =>

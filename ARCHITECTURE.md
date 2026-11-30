@@ -32,6 +32,7 @@
 | Salak Tinggi 站台与波浪棚 | `rendering/salak-platform.ts`、`rendering/railway-view.ts` 的站台入口 | `pnpm test:scenery` 与车站俯瞰 |
 | 岛式和侧式站台与对向股道 | `routes/putrajaya-platforms.ts`、`routes/platform-layout.ts`、`rendering/railway-view.ts`、`rendering/station-clearance.ts` | `pnpm test:scenery` 与停站开门 |
 | 地下站洞体与照明 | `rendering/tunnel-shell.ts`、`rendering/tunnel-profile.ts`、`rendering/corridor-ground.ts` | `pnpm test:scenery` 与地下站实跑 |
+| 换乘站邻线场景 | `rendering/putrajaya-interchange.ts` 使用 `rendering/scene-batch.ts` 分段合批，由 `rendering/railway-view.ts` 按距车站里程加载和释放 | `pnpm test:scenery` 与两侧摄影机位 |
 | 车体、车厢、连接与停车对位 | `trains/emu-model.ts`、`trains/erl-livery.ts`、`trains/passenger-coach.ts`、`rendering/train-placement.ts` | `pnpm test:line`、`pnpm test:scenery` |
 | 车内信息屏 | `gameplay/passenger-display.ts`、`trains/onboard-display.ts` | `pnpm test:line` 与客厢过道视角 |
 | HUD、线路图、设置 | `ui/driver-hud.tsx`、`ui/geographic-map.tsx`、`ui/route-dialog.tsx`、`ui/drive-preferences.tsx` 按界面选读 | 构建与浏览器 |

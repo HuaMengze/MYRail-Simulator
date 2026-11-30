@@ -37,7 +37,7 @@
 | HUD、线路图、设置 | `ui/driver-hud.tsx`、`ui/geographic-map.tsx`、`ui/route-dialog.tsx`、`ui/drive-preferences.tsx` 按界面选读 | 构建与浏览器 |
 | 存档、记录、操作说明 | `ui/run-record-dialogs.tsx`、`ui/controls-dialog.tsx`。存档格式见 `engine/run-save.ts` | `pnpm test:line` 与浏览器 |
 | 模块依赖 | `tests/module-boundaries.mjs` | `pnpm test:architecture` |
-| 行车帧率与长帧 | `rendering/frame-benchmark.ts`、`ui/benchmark-panel.tsx` | 本地生产预览加 `?benchmark=1`，见 [性能测试](PERFORMANCE.md) |
+| 行车帧率与长帧 | `rendering/frame-benchmark.ts`、`rendering/journey-benchmark.ts`、`ui/benchmark-panel.tsx` | 本地生产预览加 `?benchmark=1` 测巡航，或 `?benchmark=journey` 测行程。见 [性能测试](PERFORMANCE.md) |
 
 入口路径以 `src/` 为基准。界面弹窗接收状态和回调，`ui/app.tsx` 统一持有驾驶会话、输入、音频和场景生命周期。提交前运行完整的 `pnpm test`。
 

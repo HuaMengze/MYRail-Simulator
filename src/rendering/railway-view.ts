@@ -729,6 +729,11 @@ export class RailwayView {
     return String(context.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER))
   }
 
+  get benchmarkResources() {
+    const { geometries, textures } = this.renderer.info.memory
+    return { chunks: this.chunks.size, geometries, textures }
+  }
+
   setQuality(quality: Quality) {
     if (quality === this.quality) return
     this.quality = quality

@@ -1,4 +1,4 @@
-# MYRail Simulator · Alpha 54
+# MYRail Simulator · Alpha 55
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
 
@@ -39,6 +39,8 @@ Alpha 52 补齐 Kampung Selamat、Sri Damansara Sentral、Kentonmen 和 Sungai B
 Alpha 53 为布城线六座地下站及半地下 Jalan Ipoh 加入中央岛式站台、展宽隧道和站台照明过渡。
 
 Alpha 54 接入机场铁路自由驾驶的公开班表，优化 Putrajaya 换乘视野，并为三座布城线地下站补齐分层站台。右下角地图加高，大小地图都只显示当前服务的停靠站。
+
+Alpha 55 加入全行程性能报告。从发车至终点结算采集长帧和渲染资源，支持中途发车、观光倍速及停站。启动参数和实测见 [性能测试](PERFORMANCE.md)。
 
 ## 单文件网页版
 

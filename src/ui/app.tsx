@@ -55,6 +55,7 @@ import { DrivePreferences, weatherIcon } from './drive-preferences'
 import { ControlsDialog } from './controls-dialog'
 import { BenchmarkPanel } from './benchmark-panel'
 import { FrameBenchmark } from '../rendering/frame-benchmark'
+import { JourneyBenchmark } from '../rendering/journey-benchmark'
 import { RunSetup } from './run-setup'
 import type { RunSetupValues } from './run-setup'
 import { sessionText } from '../locales/session'
@@ -78,7 +79,9 @@ function savedLocale(): Locale {
 
 const qualityStorage = 'myrail-graphics-quality'
 const rideSpeedStorage = 'myrail-ride-speed'
-const wantsBenchmark = new URLSearchParams(window.location.search).get('benchmark') === '1'
+const benchmarkMode = new URLSearchParams(window.location.search).get('benchmark')
+const wantsCruiseBenchmark = benchmarkMode === '1'
+const wantsJourneyBenchmark = benchmarkMode === 'journey'
 
 function savedQuality(): Quality {
   try { return parseQuality(localStorage.getItem(qualityStorage)) }
@@ -255,7 +258,11 @@ export function App() {
     let lastWorldPaint = -1
     let frameWeather = environmentFor()
     let paused = false
-    let benchmark = wantsBenchmark ? new FrameBenchmark() : null
+    let benchmark = wantsCruiseBenchmark ? new FrameBenchmark() : null
+    let journeyRun = simRef.current
+    let journey = wantsJourneyBenchmark ? new JourneyBenchmark(cached.position) : null
+    let nextResourceSample = 0
+    const journeyConfigurations = new Set<string>()
     const invalidate = () => { needsFrame = true }
     const resizeObserver = new ResizeObserver(invalidate)
     resizeObserver.observe(hostRef.current)
@@ -267,7 +274,7 @@ export function App() {
     setCoach(null)
     setInspection(null)
     setSceneError(null)
-    if (benchmark) setBenchmarkReport(null)
+    if (benchmark || journey) setBenchmarkReport(null)
     setLoading(true)
     async function prepareScene() {
       let stage: NonNullable<typeof sceneError> = 'sceneLoadError'
@@ -316,6 +323,7 @@ export function App() {
       worldClock.setPaused(now, shouldPause)
       if (shouldPause || simRef.current.route !== route) {
         benchmark?.reset()
+        journey?.pause()
         if (!paused) {
           sound?.update(0, 0, 0)
           sound?.setRain(0, true)
@@ -338,6 +346,14 @@ export function App() {
         return
       }
       const worldSecond = Math.floor(worldClock.read(now))
+      if (wantsJourneyBenchmark && journeyRun !== simRef.current) {
+        journeyRun = simRef.current
+        cached = journeyRun.state
+        journey = new JourneyBenchmark(cached.position)
+        nextResourceSample = 0
+        journeyConfigurations.clear()
+        setBenchmarkReport(null)
+      }
       if (paused) {
         photoPrevious = 0
         sound?.update(speed, throttle, brake, listening, covered)
@@ -396,11 +412,13 @@ export function App() {
       const fastWeather = (view?.rainExposed(cached.position) && frameWeather.rain > .025)
         || view?.glassAnimationActive || (view?.inCab && frameWeather.wipers === 'on')
       const environmentPaint = Math.floor(simRef.current.simulatedSeconds * (fastWeather ? 60 : 5))
+      let rendered = false
       if (needsFrame || cached.speed > 0 || position !== cached.position || movingTraffic || now < animateDoorsUntil ||
         environmentPaint !== lastEnvironmentPaint || worldSecond !== lastWorldPaint) {
         const current = publish ? cached : simRef.current.state
         position = current.position
         drawScene(current, now)
+        rendered = Boolean(view)
         if (benchmark && view) {
           if (document.hidden || current.speed < 20 || (passengerRef.current && rideSpeedRef.current !== 1)) {
             benchmark.reset()
@@ -422,9 +440,31 @@ export function App() {
         if (label !== sceneLabel) { sceneLabel = label; setInspection(label) }
         needsFrame = false
       }
+      if (journey && view && !document.hidden && cached.elapsed > 0) {
+        journey.record(now, rendered)
+        const finished = cached.phase === 'complete' || cached.phase === 'overrun'
+        if (finished || now >= nextResourceSample) {
+          const heapBytes = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize
+          journey.sampleResources({ ...view.benchmarkResources, heapMiB: heapBytes === undefined ? null : Math.round(heapBytes / 1048576) })
+          journeyConfigurations.add(JSON.stringify({
+            ...view.benchmarkConfiguration, rate: passengerRef.current ? rideSpeedRef.current : 1,
+            weather: environmentRef.current.weather,
+          }))
+          nextResourceSample = now + 1000
+        }
+        if (finished) {
+          setBenchmarkReport(JSON.stringify({
+            service: route.service, direction: route.direction, outcome: cached.phase,
+            simulatedSeconds: Number(cached.elapsed.toFixed(2)), renderer: view.benchmarkRenderer,
+            configurations: [...journeyConfigurations].map(entry => JSON.parse(entry)),
+            ...journey.report(cached.position),
+          }, null, 2))
+          journey = null
+        }
+      } else journey?.pause()
       animation = requestAnimationFrame(tick)
     }
-    const onVisibility = () => { previous = 0; photoPrevious = 0; photoHeld.current.clear(); benchmark?.reset() }
+    const onVisibility = () => { previous = 0; photoPrevious = 0; photoHeld.current.clear(); benchmark?.reset(); journey?.pause() }
     const onFull = () => setFull(document.fullscreenElement === frameRef.current)
     document.addEventListener('visibilitychange', onVisibility)
     document.addEventListener('fullscreenchange', onFull)
@@ -776,7 +816,7 @@ export function App() {
             close={togglePhoto} capture={() => void savePhoto()} move={movePhoto} rotate={rotatePhoto} zoom={zoomPhoto} />}
           {loading && <div className="scene-message">{t.loading}</div>}
           {sceneError && <div className="scene-message">{t[sceneError]}</div>}
-          {wantsBenchmark && <BenchmarkPanel locale={locale} report={benchmarkReport} />}
+          {(wantsCruiseBenchmark || wantsJourneyBenchmark) && <BenchmarkPanel locale={locale} report={benchmarkReport} journey={wantsJourneyBenchmark} />}
           <div className="scene-top">
             <div className="drive-label">
               <button className="glass-button" ref={menuEntry} onClick={openDriveMenu} aria-label={session.menu} title={session.menu + ' (Esc)'}><Menu size={20} /></button>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Layers3, Menu, Camera, CircleHelp, History, HardDrive, MapPin, Megaphone, Armchair,
-  Maximize, Minimize, RotateCcw, Route as RouteIcon, ScanEye, TrainFront, TriangleAlert, Trophy, X,
+  Maximize, Minimize, RotateCcw, ScanEye, TrainFront, TriangleAlert, Trophy, X,
 } from 'lucide-react'
 import { railwayKeys, formatClock } from './format'
 import { routes } from '../routes/erl'
@@ -898,7 +898,6 @@ export function App() {
           <button className="header-button" onClick={() => { menuRef.current?.close(); openCheckpoint() }}><HardDrive size={16} />{checkpoint.title}</button>
           <button className="header-button" onClick={() => openMenuDialog(historyRef.current)}><History size={16} />{schedule.history}</button>
           <button className="header-button" onClick={() => openMenuDialog(helpRef.current)}><CircleHelp size={16} />{t.help}</button>
-          <button className="header-button" onClick={() => openMenuDialog(routeRef.current)}><RouteIcon size={16} />{t.route}</button>
           <button className="header-button" onClick={() => { menuRef.current?.close(); reset() }}><RotateCcw size={16} />{t.reset}</button>
         </div>
         <DrivePreferences locale={locale} setLocale={setLocale} audio={audio} toggleAudio={toggleAudio} environment={environment}

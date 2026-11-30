@@ -2,47 +2,95 @@ import { useMemo } from 'react'
 import type { RailRoute } from '../routes/model'
 import { lineText } from '../locales/messages'
 import type { Locale } from '../locales/messages'
+import type { DriveRoute } from '../gameplay/drive-catalog'
+import { driveRoutesFor, driveServices } from '../gameplay/drive-catalog'
+import { networkTransfer } from '../routes/network'
+import { routeMapText } from '../locales/route-map'
+
+type Projection = (point: { x: number; z: number }) => readonly [number, number]
+
+function fitNorthUp(routes: readonly RailRoute[], width: number, height: number, insetX: number, insetY: number): Projection {
+  let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity
+  for (const route of routes) for (const [, x, z] of route.mapTrace) {
+    west = Math.min(west, x)
+    east = Math.max(east, x)
+    north = Math.min(north, z)
+    south = Math.max(south, z)
+  }
+  const scale = Math.min((width - 2 * insetX) / Math.max(1, east - west), (height - 2 * insetY) / Math.max(1, south - north))
+  return ({ x, z }) => [width / 2 + (x - (west + east) / 2) * scale, height / 2 + (z - (north + south) / 2) * scale]
+}
+
+function routePath(route: RailRoute, project: Projection) {
+  return route.mapTrace.map(([, x, z]) => project({ x, z }).map(value => value.toFixed(2)).join(',')).join(' ')
+}
+
+function Compass() {
+  return <g className="map-compass" aria-hidden="true">
+    <text x="15" y="16" textAnchor="middle">N</text>
+    <path d="M15 36 V22 M11 26 L15 22 L19 26" />
+  </g>
+}
 
 export function GeographicMap({ route, position, locale, next }: { route: RailRoute; position?: number; locale: Locale; next?: number }) {
   const compact = next !== undefined
-  const width = compact ? 300 : 122
-  const height = compact ? 106 : 104
+  const width = compact ? 114 : 240
+  const height = compact ? 154 : 360
   const map = useMemo(() => {
-    const start = route.point(0)
-    const end = route.point(route.length)
-    const angle = compact ? Math.atan2(end.z - start.z, end.x - start.x) : 0
-    const cos = Math.cos(angle)
-    const sin = Math.sin(angle)
-    const rotate = (x: number, z: number) => [x * cos + z * sin, z * cos - x * sin]
-    const points = route.mapTrace.map(([, x, z]) => rotate(x, z))
-    const xs = points.map(([x]) => x)
-    const ys = points.map(([, y]) => y)
-    const left = Math.min(...xs)
-    const right = Math.max(...xs)
-    const top = Math.min(...ys)
-    const bottom = Math.max(...ys)
-    const scale = Math.min((width - 22) / Math.max(1, right - left), (height - 16) / Math.max(1, bottom - top))
-    const fit = ([x, y]: number[]) => [width / 2 + (x - (left + right) / 2) * scale, height / 2 + (y - (top + bottom) / 2) * scale]
-    const project = ({ x, z }: { x: number; z: number }) => fit(rotate(x, z))
-    const path = points.map(point => fit(point).map(value => value.toFixed(2)).join(',')).join(' ')
-    return { project, path,
-      stations: route.stations.map(station => project(route.point(station.position))) }
+    const project = fitNorthUp([route], width, height, compact ? 19 : 28, compact ? 11 : 20)
+    return { project, path: routePath(route, project), stations: route.stations.map(station => project(route.point(station.position))) }
   }, [route, compact, width, height])
   const marker = position === undefined ? undefined : map.project(route.point(Math.max(0, Math.min(position, route.length))))
   return <svg className={compact ? 'mini-geo-map' : 'geo-map'} viewBox={`0 0 ${width} ${height}`}
-    role={compact ? undefined : 'img'} aria-hidden={compact || undefined} aria-label={compact ? undefined : lineText[locale].map}>
-    {!compact && <>
-      <path d="M14 22 V12 M11 15 L14 12 L17 15" className="map-north" />
-      <text x="14" y="30" textAnchor="middle">N</text>
-    </>}
+    role={compact ? undefined : 'img'} aria-hidden={compact || undefined} aria-label={compact ? undefined : lineText[locale].map}
+    data-map-service={route.serviceId}>
+    <Compass />
     <polyline points={map.path} className="map-trace" />
     {route.calls.map(i => {
       const [x, y] = map.stations[i]
       return <circle key={route.stations[i].id} cx={x} cy={y}
-        r={i === next ? 3.6 : route.calls.length > 12 ? 1.25 : 2.6} className={i === next ? 'map-stop next-stop' : 'map-stop'}>
+        r={i === next ? 3.6 : route.calls.length > 12 ? (compact ? 1.55 : 2.5) : 3.2} className={i === next ? 'map-stop next-stop' : 'map-stop'}>
         <title>{route.stations[i].name}</title>
       </circle>
     })}
     {marker && <circle cx={marker[0]} cy={marker[1]} r="4" className="map-train" data-testid={compact ? 'map-train' : undefined} />}
+  </svg>
+}
+
+const networkRoutes = (Object.keys(driveServices) as (keyof typeof driveServices)[]).map(service => driveRoutesFor(service)[0])
+const transfer = networkRoutes.flatMap(route => {
+  const station = route.stations.findIndex(stop => stop.id === (route.serviceId === 'transit' ? networkTransfer.erl.id : networkTransfer.mrt.id))
+  return route.calls.includes(station) ? [route.point(route.stations[station].position)] : []
+})
+const networkWidth = 270
+const networkHeight = 360
+const networkProject = fitNorthUp(networkRoutes, networkWidth, networkHeight, 35, 22)
+const networkTraces = networkRoutes.map(route => routePath(route, networkProject))
+const networkLabels = networkRoutes.filter(route => route.serviceId !== 'express').flatMap(route =>
+  [route.stations[0], route.stations.at(-1)!].filter(station => station.id !== networkTransfer.mrt.id).map(station => ({
+    id: station.id, name: station.name, xy: networkProject(route.point(station.position)),
+  })))
+
+export function NetworkMap({ route, position, locale }: { route: DriveRoute; position: number; locale: Locale }) {
+  const t = routeMapText[locale]
+  const marker = networkProject(route.point(Math.max(0, Math.min(position, route.length))))
+  const [erl, mrt] = transfer.map(networkProject)
+  return <svg className="geo-map network-map" viewBox={`0 0 ${networkWidth} ${networkHeight}`} role="img" aria-label={t.network}>
+    <Compass />
+    {networkRoutes.map((line, i) => <polyline key={line.serviceId} points={networkTraces[i]} className="map-trace" data-map-service={line.serviceId} />)}
+    <line className="map-connection" x1={erl[0]} y1={erl[1]} x2={mrt[0]} y2={mrt[1]}><title>{t.connection}</title></line>
+    {networkRoutes.map(line => <g key={line.serviceId} data-map-service={line.serviceId}>
+      {line.calls.map(index => {
+        const station = line.stations[index]
+        const [x, y] = networkProject(line.point(station.position))
+        return <circle key={station.id} cx={x} cy={y} r={line.serviceId === 'express' ? 1.6 : line.serviceId === 'mrt-putrajaya' ? 1.9 : 3} className="map-stop">
+          <title>{station.name}</title>
+        </circle>
+      })}
+    </g>)}
+    {networkLabels.map(({ id, name, xy: [x, y] }) => <text key={id} x={x > networkWidth / 2 ? x - 8 : x + 8} y={y + 3} textAnchor={x > networkWidth / 2 ? 'end' : 'start'}>{name}</text>)}
+    <circle cx={(erl[0] + mrt[0]) / 2} cy={(erl[1] + mrt[1]) / 2} r="5" className="map-interchange" />
+    <text x={Math.max(erl[0], mrt[0]) + 9} y={(erl[1] + mrt[1]) / 2 + 3}>{t.connection}</text>
+    <circle cx={marker[0]} cy={marker[1]} r="3.8" className="map-train" />
   </svg>
 }

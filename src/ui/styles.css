@@ -126,32 +126,35 @@ kbd { background: #0d1420; border: 1px solid #35445c; border-radius: 4px; paddin
 .announcement p + p { margin-top: 4px; color: #b8c4d8; }
 .viewport:has(.finish-overlay) .announcement { inset: auto 14px 10px; margin: 0 auto; }
 .viewport:has(.finish-overlay) .finish-overlay { padding-bottom: 83px; }
-.full-route { display: grid; grid-template-columns: 122px minmax(0, 1fr); padding: 8px 0 0; gap: 14px; align-items: center; }
-.geo-map { width: 122px; height: 104px; border: 1px solid #29374c; border-radius: 7px; background: radial-gradient(ellipse at center, #172639, #0f1825); }
-.geo-map text { fill: #97abc3; font: 7px Consolas, monospace; }
-.map-north { fill: none; stroke: #9fb2c7; stroke-width: 1; }
-.map-trace { fill: none; stroke: #73dbba; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.map-stop { fill: #172639; stroke: #73dbba; stroke-width: 1.2; }
+.geo-map { border: 1px solid #29374c; border-radius: 7px; background: radial-gradient(ellipse at center, #172639, #0f1825); }
+[data-map-service="transit"] { --map-color: #69c9f6; }
+[data-map-service="express"] { --map-color: #c598ff; }
+[data-map-service="mrt-putrajaya"] { --map-color: #f4ce62; }
+.geo-map text, .map-compass text { fill: #becfe1; font-size: 9px; font-weight: 650; }
+.map-compass path { fill: none; stroke: #9fb2c7; stroke-width: 1.2; }
+.map-trace { fill: none; stroke: var(--map-color, #73dbba); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.map-stop { fill: #172639; stroke: var(--map-color, #73dbba); stroke-width: 1.2; }
+.network-map .map-trace[data-map-service="transit"] { stroke-width: 3.8; }
+.network-map .map-trace[data-map-service="express"] { stroke-dasharray: 5 4; }
+.network-map .map-interchange { fill: none; stroke: #e7f3ff; stroke-width: 1.2; }
+.map-connection { stroke: #e7f3ff; stroke-width: 1.5; }
 .map-train { fill: var(--accent); stroke: #51361d; stroke-width: 1.2; }
 .line-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #9facbf; }
 .line-meta strong { color: #ebedf4; }
-.station-list { display: grid; grid-template-columns: repeat(var(--station-count, 6), minmax(0, 1fr)); gap: 0; list-style: none; padding: 0; margin: 6px 0; }
-.station-list li { min-width: 0; position: relative; display: flex; align-items: center; text-align: center; flex-direction: column; gap: 3px; padding: 2px 3px 0; color: #9aaac0; }
-.station-list li:not(:last-child)::before { content: ""; position: absolute; top: 7px; left: 50%; width: 100%; height: 2px; background: #34455b; }
+.station-list { display: grid; list-style: none; padding: 0; margin: 6px 0; }
+.station-list li { min-width: 0; position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; min-height: 32px; gap: 8px; padding: 2px 5px 2px 3px; color: #9aaac0; }
+.station-list li:not(:last-child)::before { content: ""; position: absolute; top: 50%; left: 11px; width: 2px; height: 100%; background: #34455b; }
 .station-list li.served:not(:last-child)::before { background: #3b796e; }
-.station-node { z-index: 1; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #6e8098; background: #151e2a; }
+.station-node { z-index: 1; justify-self: center; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #6e8098; background: #151e2a; }
 .bypassed .station-node { width: 8px; height: 8px; margin: 2px; border-color: #516078; }
 .served .station-node { background: #73dbba; border-color: #73dbba; }
 .target .station-node { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 10px #f3b55565; }
-.station-list strong { font-size: 11px; line-height: 1.25; }
+.station-list strong { font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
 .station-list .target strong, .station-list .served strong { color: #e4ebf4; }
 .station-list small { font: 10px Consolas, monospace; white-space: nowrap; }
 .osm-credit { color: #9aaac0; font-size: 10px; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .osm-credit:hover { color: #dbe5f4; }
 @media (max-width: 650px) {
-  .full-route { grid-template-columns: 1fr; gap: 7px; }
-  .geo-map { display: none; }
-  .station-list strong { font-size: 10px; overflow-wrap: anywhere; }
   .announcement { bottom: 53px; left: 8px; max-width: calc(100% - 16px); font-size: 10px; }
 }
 .finish-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #0a111ac4; padding: 8px; overflow: auto; }

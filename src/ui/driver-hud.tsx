@@ -1,4 +1,4 @@
-import { DoorClosed, DoorOpen, Minus, Plus, Route, SlidersHorizontal, TriangleAlert, AudioLines } from 'lucide-react'
+import { DoorClosed, DoorOpen, Minus, Plus, SlidersHorizontal, TriangleAlert, AudioLines } from 'lucide-react'
 import type { Action, Snapshot } from '../engine/simulation'
 import type { RailRoute } from '../routes/model'
 import { awaitingPassengerClearance } from '../gameplay/passenger'
@@ -16,6 +16,8 @@ export function DriverHud({ state, route, locale, passenger, controls, routeDeta
   routeDetails(): void; toggleControls(): void; apply(action: Action): void; horn(): void
 }) {
   const t = messages[locale], line = lineText[locale], signal = signalText[locale]
+  const first = route.stations[0], last = route.stations.at(-1)!
+  const [north, south] = route.point(first.position).z <= route.point(last.position).z ? [first, last] : [last, first]
   const speed = state.speed * 3.6
   const ended = state.phase === 'complete' || state.phase === 'overrun'
   const stopped = state.phase === 'dwelling'
@@ -73,7 +75,7 @@ export function DriverHud({ state, route, locale, passenger, controls, routeDeta
     </aside>
     <button type="button" className="hud-route" onClick={routeDetails} aria-label={t.route} title={t.route}>
       <GeographicMap route={route} position={state.position} locale={locale} next={state.stationIndex} />
-      <span className="hud-route-labels"><span>{route.stations[0].name}</span><Route size={13} aria-hidden="true" /><span>{route.stations.at(-1)!.name}</span></span>
+      <span className="hud-route-labels"><span>{north.name}</span><span>{south.name}</span></span>
     </button>
   </div>
 }

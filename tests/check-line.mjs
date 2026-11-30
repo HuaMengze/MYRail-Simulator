@@ -287,18 +287,19 @@ try {
   assert.deepEqual(passengerDisplayFor(airportExpress, { phase: 'overrun', stationIndex: 5 }), { status: 'interrupted', station: '' })
   const cityTransit = serviceRoutes.transit.city
   assert.deepEqual(passengerDisplayFor(cityTransit, { phase: 'approach', stationIndex: 3 }), { status: 'next', station: 'Putrajaya & Cyberjaya' })
-  const { GeographicMap } = await vite.ssrLoadModule('/src/ui/geographic-map.tsx')
-  for (const [route, count] of [[routes.airport, 6], [southbound, 36]]) {
+  const { GeographicMap, NetworkMap } = await vite.ssrLoadModule('/src/ui/geographic-map.tsx')
+  for (const [route, count] of [[routes.airport, 6], [serviceRoutes.express.airport, 3], [southbound, 36]]) {
     const map = renderToStaticMarkup(createElement(GeographicMap, { route, locale: 'en' }))
     assert.equal((map.match(/<polyline\b/g) ?? []).length, 1)
     assert.equal((map.match(/class="map-stop/g) ?? []).length, count)
     assert(!map.includes('class="map-train"'), 'A static map must not show a moving train')
   }
-  for (const route of [routes.airport, routes.city, serviceRoutes.express.airport, serviceRoutes.express.city]) {
+  for (const route of [routes.airport, routes.city, serviceRoutes.express.airport, serviceRoutes.express.city, southbound, northbound]) {
     const mini = position => renderToStaticMarkup(createElement(GeographicMap, { route, position, locale: 'en', next: route.calls[1] }))
-    const markerX = markup => Number(markup.match(/cx="([\d.]+)"[^>]*data-testid="map-train"/)[1])
-    assert(markerX(mini(0)) < markerX(mini(route.length)), route.id + ' mini-map must advance left to right')
-    assert.equal(markerX(mini(route.length + 50)), markerX(mini(route.length)))
+    const markerY = markup => Number(markup.match(/cy="([\d.]+)"[^>]*data-testid="map-train"/)[1])
+    assert.equal(Math.sign(markerY(mini(route.length)) - markerY(mini(0))),
+      Math.sign(route.point(route.length).z - route.point(0).z), route.id + ' mini-map must keep north up')
+    assert.equal(markerY(mini(route.length + 50)), markerY(mini(route.length)))
     const map = mini(route.stations[1].position)
     assert.equal((map.match(/class="map-stop/g) ?? []).length, route.calls.length)
     for (const [i, stop] of route.stations.entries()) {
@@ -306,7 +307,13 @@ try {
     }
     assert.equal((map.match(/next-stop/g) ?? []).length, 1)
   }
-  console.log('HUD map position, station markers and orientation passed for both services and directions.')
+  const combined = renderToStaticMarkup(createElement(NetworkMap, { route: northbound, position: 0, locale: 'en' }))
+  assert.equal((combined.match(/<polyline\b/g) ?? []).length, 3)
+  for (const id of ['transit', 'express', 'mrt-putrajaya']) assert(combined.includes('class="map-trace" data-map-service="' + id + '"'))
+  assert.equal((combined.match(/class="map-stop/g) ?? []).length, 45)
+  assert.match(combined, /class="map-connection"[^>]*><title>Putrajaya interchange/)
+  assert.match(combined, /class="map-train"/)
+  console.log('North-up HUD maps, service stops and the combined network passed for ERL and MRT.')
   stopTolerance = stops.stopTolerance
   erlVehicle = rollingStock.erlVehicle
   defineRoute = routeModel.defineRoute

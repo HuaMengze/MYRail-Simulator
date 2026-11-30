@@ -288,8 +288,19 @@ try {
   const cityTransit = serviceRoutes.transit.city
   assert.deepEqual(passengerDisplayFor(cityTransit, { phase: 'approach', stationIndex: 3 }), { status: 'next', station: 'Putrajaya & Cyberjaya' })
   const { GeographicMap, NetworkMap } = await vite.ssrLoadModule('/src/ui/geographic-map.tsx')
+  function assertSquareCentred(markup) {
+    const [, width, height] = markup.match(/viewBox="0 0 (\d+) (\d+)"/)
+    assert.equal(width, height, 'The map drawing area is square')
+    const points = Array.from(markup.matchAll(/<polyline points="([^"]+)"/g), match => match[1].split(' '))
+      .flat().map(pair => pair.split(',').map(Number))
+    for (const axis of [0, 1]) {
+      const range = points.map(point => point[axis])
+      assert(Math.abs(Math.min(...range) + Math.max(...range) - Number(width)) <= .02, 'Track bounds must be centred')
+    }
+  }
   for (const [route, count] of [[routes.airport, 6], [serviceRoutes.express.airport, 3], [southbound, 36]]) {
     const map = renderToStaticMarkup(createElement(GeographicMap, { route, locale: 'en' }))
+    assertSquareCentred(map)
     assert.equal((map.match(/<polyline\b/g) ?? []).length, 1)
     assert.equal((map.match(/class="map-stop/g) ?? []).length, count)
     assert(!map.includes('class="map-train"'), 'A static map must not show a moving train')
@@ -301,6 +312,7 @@ try {
       Math.sign(route.point(route.length).z - route.point(0).z), route.id + ' mini-map must keep north up')
     assert.equal(markerY(mini(route.length + 50)), markerY(mini(route.length)))
     const map = mini(route.stations[1].position)
+    assertSquareCentred(map)
     assert.equal((map.match(/class="map-stop/g) ?? []).length, route.calls.length)
     for (const [i, stop] of route.stations.entries()) {
       if (!route.calls.includes(i)) assert(!map.includes(stop.name))
@@ -308,6 +320,7 @@ try {
     assert.equal((map.match(/next-stop/g) ?? []).length, 1)
   }
   const combined = renderToStaticMarkup(createElement(NetworkMap, { route: northbound, position: 0, locale: 'en' }))
+  assertSquareCentred(combined)
   assert.equal((combined.match(/<polyline\b/g) ?? []).length, 3)
   for (const id of ['transit', 'express', 'mrt-putrajaya']) assert(combined.includes('class="map-trace" data-map-service="' + id + '"'))
   assert.equal((combined.match(/class="map-stop/g) ?? []).length, 45)

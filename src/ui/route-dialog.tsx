@@ -65,7 +65,7 @@ export function RouteDialog({ routeRef, route, state, locale, startIndex, diagra
           <div className="elapsed"><Clock3 size={14} /> <span>{t.elapsed}</span> <strong>{formatClock(state.elapsed)}</strong></div>
         </div>
         <div className="full-route">
-          <div>
+          <div className="route-graphic">
             <GeographicMap route={route} position={state.position} locale={locale} />
             <a className="osm-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
           </div>

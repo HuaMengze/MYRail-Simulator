@@ -4,8 +4,50 @@ export const parallelTrackSpacing = 3.9
 export const platformTrackApproach = 160
 export const boardingEdge = 1.8
 export const sidePlatformWidth = 6.3
+export const stackedTrackDepth = 9
+export const stackedTrackApproach = 340
+const stackedHallMargin = 16
 type LaidOutStation = Station & { platformLayout: NonNullable<Station['platformLayout']> }
 const cache = new WeakMap<RailRoute, readonly LaidOutStation[]>()
+const stackedCache = new WeakMap<RailRoute, { blend: (position: number) => number; spacing: number; depth: number }>()
+
+export function buildStackedProfile(stations: readonly Station[]) {
+  const sections: Array<[number, number]> = []
+  for (const station of stations) {
+    if (station.platformLayout?.kind !== 'stacked') continue
+    const half = station.platformLength / 2 + stackedHallMargin
+    const from = station.position - half, to = station.position + half
+    const previous = sections.at(-1)
+    if (previous && from - previous[1] <= 460) previous[1] = to
+    else sections.push([from, to])
+  }
+  return (position: number) => {
+    for (const [from, to] of sections) {
+      const distance = Math.max(from - position, position - to, 0)
+      if (distance >= stackedTrackApproach) continue
+      const t = 1 - distance / stackedTrackApproach
+      return t * t * (3 - 2 * t)
+    }
+    return 0
+  }
+}
+
+function stackedProfile(route: RailRoute) {
+  let profile = stackedCache.get(route)
+  if (!profile) {
+    const station = laidOutStations(route).find(stop => stop.platformLayout.kind === 'stacked')
+    const layout = station?.platformLayout
+    profile = { blend: buildStackedProfile(route.stations), spacing: layout?.trackSpacing ?? parallelTrackSpacing,
+      depth: layout?.kind === 'stacked' && layout.level === 'upper' ? -stackedTrackDepth : stackedTrackDepth }
+    stackedCache.set(route, profile)
+  }
+  return profile
+}
+
+export function opposingTrackHeight(route: RailRoute, position: number) {
+  const profile = stackedProfile(route)
+  return profile.depth * profile.blend(position)
+}
 
 export function laidOutStations(route: RailRoute) {
   let stations = cache.get(route)
@@ -17,7 +59,11 @@ export function laidOutStations(route: RailRoute) {
 }
 
 export function opposingTrackOffset(route: RailRoute, position: number) {
+  const stack = stackedProfile(route)
+  const blend = stack.blend(position)
+  if (blend > 0) return parallelTrackSpacing + (stack.spacing - parallelTrackSpacing) * blend
   for (const station of laidOutStations(route)) {
+    if (station.platformLayout.kind === 'stacked') continue
     const distance = Math.max(0, Math.abs(position - station.position) - station.platformLength / 2)
     if (distance >= platformTrackApproach) continue
     const t = 1 - distance / platformTrackApproach

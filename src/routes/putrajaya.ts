@@ -2,8 +2,9 @@ import { defineRoute, sampleTrackPoint } from './model'
 import type { RailRoute, TrackPoint, TrackStructure } from './model'
 import trackData from './putrajaya-track.json'
 import { putrajayaElevation } from './putrajaya-profile'
-import { elevatedIslandStations, elevatedSideStations, trenchIslandStations, undergroundIslandStations } from './putrajaya-platforms'
+import { elevatedIslandStations, elevatedSideStations, trenchIslandStations, undergroundIslandStations, undergroundStackedStations } from './putrajaya-platforms'
 import type { Station } from './model'
+import { buildStackedProfile, stackedTrackDepth } from './platform-layout'
 
 type Direction = 'southbound' | 'northbound'
 export type PutrajayaRoute = RailRoute<'mrt-putrajaya', string, Direction>
@@ -26,7 +27,7 @@ const traces = trackData.map(buildTrace)
 function stationPlatform(index: number, station: number, position: number, name: string): Station['platformLayout'] {
   const underground = undergroundIslandStations.has(name)
   const island = underground || trenchIslandStations.has(name) || elevatedIslandStations.has(name)
-  const kind = island ? 'island' : elevatedSideStations.has(name) ? 'side' : undefined
+  const kind = island ? 'island' : elevatedSideStations.has(name) ? 'side' : undergroundStackedStations.has(name) ? 'stacked' : undefined
   if (!kind) return undefined
   const trace = traces[index]
   const peerStops = trackData[1 - index].stops
@@ -38,6 +39,7 @@ function stationPlatform(index: number, station: number, position: number, name:
   const after = sampleTrackPoint(trace, position + 10)
   const dx = after.x - before.x, dz = after.z - before.z
   const offset = ((z - anchor.z) * dx - (x - anchor.x) * dz) / Math.hypot(dx, dz)
+  if (kind === 'stacked') return { kind, trackSpacing: Math.round(offset * 10) / 10, level: index === 0 ? 'upper' : 'lower' }
   const [min, max] = kind === 'island' ? [10, underground ? 32 : 23] : [4, 8]
   if (offset < min || offset > max) throw new Error('MRT track layout is outside the supported width: ' + name)
   return { kind, trackSpacing: Math.round(offset * 10) / 10 }
@@ -69,11 +71,14 @@ function makeRoute(index: number, direction: Direction): PutrajayaRoute {
       { from: station.position - Math.min(110, gap * .18), limit: 45 },
     )
   }
+  const baseline = putrajayaElevation(structures)
+  const profile = buildStackedProfile(stations)
+  const elevation = (position: number) => baseline(position) - (direction === 'northbound' ? stackedTrackDepth * profile(position) : 0)
   return defineRoute({
     id: `mrt-putrajaya-${direction}`, direction, serviceId: 'mrt-putrajaya', service: 'MRT Putrajaya Line',
     stations, calls: stations.map((_, i) => i), length: distance, trace, structures,
     designSpeed: 100, speedZones, electrification: 'third-rail', positionReference: 'center', fullSceneryClearance: true,
-    elevation: putrajayaElevation(structures), landscape: () => 'city',
+    elevation, landscape: () => 'city',
   })
 }
 

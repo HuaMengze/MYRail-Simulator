@@ -3,7 +3,7 @@ import type { RailRoute, TrackStructure } from '../routes/model'
 import type { ScenerySource } from './corridor'
 import { stationShoulder } from './station-clearance'
 import { interchangeRailLift } from './putrajaya-interchange'
-import { opposingTrackOffset, parallelTrackSpacing } from '../routes/platform-layout'
+import { opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing } from '../routes/platform-layout'
 
 type RailFrame = { x: number; y: number; z: number; nx: number; nz: number }
 
@@ -34,7 +34,8 @@ export function groundOffset(route: RailRoute, corridor: ScenerySource, structur
     const [start, end] = tunnel
     const bank = MathUtils.smoothstep(verge, 13, 54)
     const blend = MathUtils.smoothstep(Math.max(start - s, s - end, 0), 0, 30)
-    return MathUtils.lerp(-.65 + bank * (world + roughness), grade, blend)
+    const bottom = Math.min(0, opposingTrackHeight(route, s))
+    return MathUtils.lerp(bottom - .65 + bank * (world + roughness - bottom), grade, blend)
   }
   const across = Math.max(0, Math.min(1, (14 - Math.abs(x)) / 4.5))
   return grade > -.55 && across ? MathUtils.lerp(grade, -.55, across * stationShoulder(route, s)) : grade

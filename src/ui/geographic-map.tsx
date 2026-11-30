@@ -6,7 +6,7 @@ import type { Locale } from '../locales/messages'
 export function GeographicMap({ route, position, locale, next }: { route: RailRoute; position?: number; locale: Locale; next?: number }) {
   const compact = next !== undefined
   const width = compact ? 300 : 122
-  const height = compact ? 86 : 104
+  const height = compact ? 106 : 104
   const map = useMemo(() => {
     const start = route.point(0)
     const end = route.point(route.length)
@@ -36,10 +36,13 @@ export function GeographicMap({ route, position, locale, next }: { route: RailRo
       <text x="14" y="30" textAnchor="middle">N</text>
     </>}
     <polyline points={map.path} className="map-trace" />
-    {map.stations.map(([x, y], i) => <circle key={route.stations[i].id} cx={x} cy={y}
-      r={i === next ? 3.6 : route.stations.length > 12 ? 1.25 : 2.6} className={'map-stop' + (i === next ? ' next-stop' : compact && !route.calls.includes(i) ? ' pass-stop' : '')}>
-      <title>{route.stations[i].name}</title>
-    </circle>)}
+    {route.calls.map(i => {
+      const [x, y] = map.stations[i]
+      return <circle key={route.stations[i].id} cx={x} cy={y}
+        r={i === next ? 3.6 : route.calls.length > 12 ? 1.25 : 2.6} className={i === next ? 'map-stop next-stop' : 'map-stop'}>
+        <title>{route.stations[i].name}</title>
+      </circle>
+    })}
     {marker && <circle cx={marker[0]} cy={marker[1]} r="4" className="map-train" data-testid={compact ? 'map-train' : undefined} />}
   </svg>
 }

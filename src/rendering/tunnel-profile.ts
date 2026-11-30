@@ -1,8 +1,9 @@
 import type { RailRoute } from '../routes/model'
-import { laidOutStations, opposingTrackOffset, parallelTrackSpacing } from '../routes/platform-layout'
+import { laidOutStations, opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing, stackedTrackDepth } from '../routes/platform-layout'
 
 export function tunnelRightWall(route: RailRoute, position: number) {
-  return 10.185 + opposingTrackOffset(route, position) - parallelTrackSpacing
+  const stacked = Math.abs(opposingTrackHeight(route, position)) / stackedTrackDepth
+  return 10.185 + opposingTrackOffset(route, position) - parallelTrackSpacing + 2.3 * stacked
 }
 
 export function tunnelStationLight(route: RailRoute, position: number) {

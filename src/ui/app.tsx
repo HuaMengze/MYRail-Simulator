@@ -19,9 +19,8 @@ import { lineText, locales, messages } from '../locales/messages'
 import { signalText } from '../locales/signals'
 import { formatServiceClock } from '../gameplay/timetable'
 import { findDiagram, publishedDiagrams } from '../gameplay/erl-timetable'
-import { erlOpposingSchedule } from '../gameplay/erl-traffic'
+import { erlFreeOpposingSchedule, erlOpposingSchedule } from '../gameplay/erl-traffic'
 import { putrajayaOpposingSchedule } from '../gameplay/putrajaya-traffic'
-import type { PutrajayaTrafficClock } from '../gameplay/putrajaya-traffic'
 import { timetableText } from '../locales/timetable'
 import { readRuns, storeRun } from '../gameplay/run-history'
 import { assessRun } from '../gameplay/run-assessment'
@@ -35,6 +34,7 @@ import { TutorialPanel } from './tutorial-panel'
 import { tutorialText } from '../locales/tutorial'
 import { defaultEnvironment, environmentAt, weatherRailGrip, wiperModes } from '../environment/weather'
 import { EnvironmentClock } from '../environment/clock'
+import type { ServiceClock } from '../environment/clock'
 import type { EnvironmentFrame, EnvironmentSettings } from '../environment/weather'
 import { environmentText } from '../locales/environment'
 import type { RunRecord } from '../gameplay/run-history'
@@ -98,14 +98,17 @@ export function App() {
   const [lessonStep, setLessonStep] = useState<LessonStep | null>(null)
   const [environment, setEnvironment] = useState(defaultEnvironment)
   const [worldClock] = useState(() => new EnvironmentClock(defaultEnvironment.startMinute * 60, performance.now()))
-  const trafficClock = useRef<PutrajayaTrafficClock | undefined>(undefined)
+  const trafficClock = useRef<ServiceClock | undefined>({
+    second: defaultEnvironment.startMinute * 60, weekday: new Date(Date.now() + 8 * 3600_000).getUTCDay(),
+  })
   const environmentRef = useRef(environment)
   const [weatherStatus, setWeatherStatus] = useState(() => environmentAt(defaultEnvironment, 0))
   const weatherStatusRef = useRef(weatherStatus)
   const diagram = isErlRoute(route) ? findDiagram(route.serviceId, route.direction, diagramId) : undefined
   const [runId, setRunId] = useState(createRunId)
   const [history, setHistory] = useState(() => { try { return readRuns(localStorage) } catch { return [] } })
-  const [simRef] = useState(() => ({ current: new TrainSimulation<DriveRoute>(routes.airport, 0, driveVehicle(routes.airport)) }))
+  const [simRef] = useState(() => ({ current: new TrainSimulation<DriveRoute>(routes.airport, 0, driveVehicle(routes.airport), false,
+    null, erlFreeOpposingSchedule(routes.airport, trafficClock.current!)) }))
   const [state, setState] = useState(() => simRef.current.state)
   const [slot, setSlot] = useState<RunSlot>({ status: 'empty' })
   const [slotFeedback, setSlotFeedback] = useState<'saved' | 'writeError' | null>(null)
@@ -525,13 +528,14 @@ export function App() {
     const nextDiagram = selection !== null && erl
       ? findDiagram(nextRoute.serviceId, nextRoute.direction, selection) ?? publishedDiagrams(nextRoute.serviceId, nextRoute.direction)[0] : null
     const start = nextDiagram ? (nextDiagram.startIndex ?? nextRoute.calls[0]) : index
-    trafficClock.current = erl ? undefined : {
+    const clock = {
       second: Math.floor(worldClock.read(performance.now())),
       weekday: new Date(Date.now() + 8 * 3600_000).getUTCDay(),
     }
-    const opposing = erl ? (nextDiagram ? erlOpposingSchedule(nextRoute, nextDiagram) : undefined)
-      : putrajayaOpposingSchedule(nextRoute, trafficClock.current!)
-    installRun(new TrainSimulation(nextRoute, start, driveVehicle(nextRoute), erl, nextDiagram, opposing),
+    trafficClock.current = nextDiagram ? undefined : clock
+    const opposing = erl ? (nextDiagram ? erlOpposingSchedule(nextRoute, nextDiagram) : erlFreeOpposingSchedule(nextRoute, clock))
+      : putrajayaOpposingSchedule(nextRoute, clock)
+    installRun(new TrainSimulation(nextRoute, start, driveVehicle(nextRoute), Boolean(nextDiagram), nextDiagram, opposing),
       new AnnouncementCues(nextRoute.stations, start, nextService), createRunId(), start, nextDiagram?.id ?? null, null, null, environmentRef.current, ride)
   }
   function startLesson() {
@@ -607,7 +611,8 @@ export function App() {
   }
   function saveCheckpoint() {
     try {
-      const run = saveRun(localStorage, { id: runId, service, direction, startIndex, diagramId, mrtTraffic: trafficClock.current },
+      const schedule = service === 'mrt-putrajaya' ? { mrtTraffic: trafficClock.current } : { erlTraffic: trafficClock.current }
+      const run = saveRun(localStorage, { id: runId, service, direction, startIndex, diagramId, ...schedule },
         simRef.current, cuesRef.current, lastCue.current?.id ?? null, lessonRef.current, environmentRef.current, passengerRef.current, worldClock.read(performance.now()))
       setSlot({ status: 'ready', run })
       setSlotFeedback('saved')
@@ -619,7 +624,7 @@ export function App() {
     setSlotFeedback(null)
     if (latest.status !== 'ready') return
     const { sim, cues, identity, announcement, lesson } = latest.run
-    trafficClock.current = identity.mrtTraffic
+    trafficClock.current = identity.mrtTraffic ?? identity.erlTraffic
     installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement, lesson, latest.run.environment, latest.run.passenger, latest.run.environmentClock)
     checkpointRef.current?.close()
   }

@@ -1,5 +1,4 @@
 // MRT Corp's Putrajaya Line station directory lists these platform layouts.
-// The interchange terminus has its own scene and is handled separately.
 // https://www.mymrt.com.my/projects/putrajaya-line/stations/
 export const elevatedIslandStations = new Set([
   'Sungai Buloh',
@@ -22,6 +21,7 @@ export const elevatedIslandStations = new Set([
   '16 Sierra',
   'Cyberjaya Utara',
   'Cyberjaya City Centre',
+  'Putrajaya Sentral',
 ])
 
 export const elevatedSideStations = new Set([
@@ -44,3 +44,6 @@ export const undergroundIslandStations = new Set([
 
 // MRT Corp lists Jalan Ipoh as an island platform at the half-sunken station.
 export const trenchIslandStations = new Set(['Jalan Ipoh'])
+
+// The reference design and the passenger platform signs identify the two levels.
+export const undergroundStackedStations = new Set(['Ampang Park', 'Persiaran KLCC', 'Tun Razak Exchange'])

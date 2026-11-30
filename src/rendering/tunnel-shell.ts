@@ -2,7 +2,7 @@ import * as T from 'three'
 import type { RailRoute, TrackStructure } from '../routes/model'
 import { tunnelSpans } from '../routes/rail-cover'
 import { stationShoulder } from './station-clearance'
-import { laidOutStations } from '../routes/platform-layout'
+import { laidOutStations, opposingTrackHeight } from '../routes/platform-layout'
 import { tunnelRightWall } from './tunnel-profile'
 
 export function renderedStructures(route: RailRoute): TrackStructure[] {
@@ -29,7 +29,7 @@ export function renderedStructures(route: RailRoute): TrackStructure[] {
 type Track = (position: number, lateral: number, height: number) => T.Vector3
 
 export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, from: number, to: number, portalStart: boolean, portalEnd: boolean) {
-  const positions: number[] = [], indices: number[] = []
+  const positions: number[] = [], indices: number[] = [], divider: number[] = []
   const color: number[] = []
   const topColor = new T.Color('#384149'), wallColor = new T.Color('#424c53')
   const floorColor = new T.Color('#343b40')
@@ -41,12 +41,15 @@ export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, 
     const position = T.MathUtils.lerp(from, to, row / divisions)
     const left = -7.19 - 1.7 * stationShoulder(route, position)
     const right = tunnelRightWall(route, position)
+    const other = opposingTrackHeight(route, position)
+    const ceiling = 7.12 + Math.max(0, other)
+    const bottom = Math.min(0, other)
     const profile = [
-      [left, -.78], [left, 7.12],
-      [left, 7.12], [right, 7.12],
-      [right, 7.12], [right, -.78],
+      [left, bottom - .78], [left, ceiling],
+      [left, ceiling], [right, ceiling],
+      [right, ceiling], [right, bottom - .78],
     ]
-    if (floor) profile.push([right, -.28], [left, -.28])
+    if (floor) profile.push([right, bottom - .28], [left, bottom - .28])
     for (const [i, [x, y]] of profile.entries()) {
       const point = track(position, x, y)
       positions.push(point.x, point.y, point.z)
@@ -57,6 +60,17 @@ export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, 
       const b = 2 * (row * pairCount + side), a = b - pairCount * 2
       indices.push(a, a + 1, b, a + 1, b + 1, b)
     }
+    if (row > 0 && Math.abs(other) >= 7.9) {
+      const previous = T.MathUtils.lerp(from, to, (row - 1) / divisions)
+      const previousOther = opposingTrackHeight(route, previous)
+      if (Math.abs(previousOther) >= 7.9) {
+        const a = track(previous, -7.19 - 1.7 * stationShoulder(route, previous), Math.max(0, previousOther) - .28)
+        const b = track(previous, tunnelRightWall(route, previous), Math.max(0, previousOther) - .28)
+        const c = track(position, right, Math.max(0, other) - .28)
+        const d = track(position, left, Math.max(0, other) - .28)
+        for (const corner of [a, b, c, a, c, d]) divider.push(corner.x, corner.y, corner.z)
+      }
+    }
   }
   const shell = new T.BufferGeometry()
   shell.setIndex(indices)
@@ -65,6 +79,13 @@ export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, 
   const lining = new T.Mesh(shell, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }))
   lining.name = 'tunnel lining'
   group.add(lining)
+  if (divider.length) {
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.Float32BufferAttribute(divider, 3))
+    const slab = new T.Mesh(geometry, new T.MeshBasicMaterial({ color: floorColor, side: T.DoubleSide }))
+    slab.name = 'Stacked platform slab'
+    group.add(slab)
+  }
 
   const portalVertices: number[] = []
   const addPortal = (s: number) => {

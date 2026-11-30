@@ -25,6 +25,9 @@
 - Alpha 52 将站型表迁至 `routes/putrajaya-platforms.ts`，按 MRT Corp 资料为 Kampung Selamat、Sri Damansara Sentral、Kentonmen、Sungai Besi 补齐双侧站台。轨道间距按双向地图轨迹推估，站台宽度及标高采用游戏建模值。桥面向两外侧延伸，地形和地图网格净空测试覆盖对向站台。南向实跑到 Sungai Besi，北向实跑到 Kentonmen，确认车门朝外侧站台开启。 [Kampung Selamat](https://www.mymrt.com.my/projects/putrajaya-line/stations/kampung-selamat/) · [Sri Damansara Sentral](https://www.mymrt.com.my/projects/putrajaya-line/stations/sri-damansara-sentral/) · [Kentonmen](https://www.mymrt.com.my/projects/putrajaya-line/stations/kentonmen/) · [Sungai Besi](https://www.mymrt.com.my/projects/putrajaya-line/stations/sungai-besi/)
 - Alpha 53 按地下线路参考设计为 Sentul Barat、Titiwangsa、Hospital Kuala Lumpur、Raja Uda、Conlay 和 Chan Sow Lin 建模同层岛台，并按 MRT Corp 站务资料建设 Jalan Ipoh 半地下岛台。隧道墙、疏散步道、照明和净空随股道渐变展宽。站台高度、洞室断面及灯光为模拟值。Ampang Park、Persiaran KLCC 和 Tun Razak Exchange 的分层站型仍待建模。 [Arup 与 MRT Corp 地下参考设计图 1](https://ph01.tci-thaijo.org/index.php/SEAGS_AGSSEA_Journal/article/download/259086/173219/984425) · [MRT Corp Jalan Ipoh](https://www.mymrt.com.my/projects/putrajaya-line/stations/jalan-ipoh/)
 
+- Alpha 54 将 ERL 自由驾驶和观光的对向列车接入机场铁路公开班表。MRT 车流根据 Rapid KL 静态 GTFS 的班距及停站模板生成。Putrajaya 站区的邻线模型同时模拟两个方向，使用各自的班表。工作日 08:24 从 ERL 侧和 08:52 从 MRT 侧可在自由摄影中复验邻线车流。大小地图只列当前服务的停靠站，Transit 6 站、Ekspres 3 站、MRT 36 站。 [ERL 公开班表](https://www.kliaekspres.com/media/rojb45mf/kt-train-schedule_effective-21-mar-2026.pdf) · [Rapid KL 静态 GTFS](https://developer.data.gov.my/realtime-api/gtfs-static)
+- Ampang Park、Persiaran KLCC 和 Tun Razak Exchange 采用南向上层、北向下层。布城线模拟高差为 9 米，以估算坡道连接。Tun Razak Exchange 的 Kajang Line 股道及车流待接入。 [Arup 与 MRT Corp 地下参考设计图 1](https://ph01.tci-thaijo.org/index.php/SEAGS_AGSSEA_Journal/article/download/259086/173219/984425) · [TRX 站楼层资料](https://city.trx.my/trx-mrt-station)
+
 在 OpenStreetMap API 的 `/api/0.6/map.json?bbox=` 下载下列范围，另外 31 站按 `src/routes/putrajaya-track.json` 南向停车点的经纬度各加减 0.0036 度获取。把 36 份文件传给 `node scripts/import-putrajaya-corridor.mjs`。范围采用西、南、东、北顺序。
 
 | 站区 | 下载范围 |
@@ -39,7 +42,7 @@
 
 Beta 3 收录 Alpha 30–37，通过现有 GitHub Pages 地址发布。玩家说明见 [游戏机制说明](GAMEPLAY.md)，历次 Alpha 和 Beta 按时间排列在 [更新记录](UPDATE.md)。
 
-KLIA Transit 与常规 KLIA Ekspres 均有机场方向和市区方向。两条服务有独立的 OpenStreetMap 线路关系、发车站与停站表，沿线场景共用同一地理坐标系。Ekspres 的三座通过站保留在轨道与线路图中，开门、广播、停站倒计时和成绩沿实际停站表推进。
+KLIA Transit 与常规 KLIA Ekspres 均有机场方向和市区方向。两条服务有独立的 OpenStreetMap 线路关系、发车站与停站表，沿线场景共用同一地理坐标系。Ekspres 驶经三座中途站，线路地图、开门、广播、停站倒计时和成绩均使用实际停站表。
 
 物理引擎使用独立的列车参数对象。当前两项服务共用同一组 ERL 模拟参数，在 120 Hz 固定步长中限制加速度变化率，停车后才解锁车门。参数、游戏限速与轨道纵断面属于模拟设定。
 

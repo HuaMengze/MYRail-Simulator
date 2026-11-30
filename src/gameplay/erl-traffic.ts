@@ -6,12 +6,26 @@ import { publishedDiagrams } from './erl-timetable'
 import type { ServiceDay } from './erl-timetable'
 import { timetableCalls } from './timetable'
 import type { TimetableDiagram } from './timetable'
+import { serviceWeekday } from '../environment/clock'
+import type { ServiceClock } from '../environment/clock'
 
 const schedules = new WeakMap<Route, Partial<Record<ServiceDay, OpposingSchedule>>>()
 
 export function erlOpposingSchedule(route: Route, diagram: TimetableDiagram): OpposingSchedule {
   // Ekspres uses the same published table every day. Its player runs use weekday background traffic.
   const day = diagram.id.startsWith('weekend-') ? 'weekend' : 'weekday'
+  return erlOpposingForDay(route, day)
+}
+
+export function erlFreeOpposingSchedule(route: Route, start: ServiceClock): OpposingSchedule {
+  return elapsed => {
+    const time = start.second + elapsed
+    const weekday = serviceWeekday(start.weekday, time)
+    return erlOpposingForDay(route, weekday === 0 || weekday === 6 ? 'weekend' : 'weekday')(time)
+  }
+}
+
+function erlOpposingForDay(route: Route, day: ServiceDay): OpposingSchedule {
   const existing = schedules.get(route) ?? {}
   if (existing[day]) return existing[day]
   const direction = route.direction === 'airport' ? 'city' : 'airport'

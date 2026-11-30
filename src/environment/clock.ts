@@ -1,5 +1,15 @@
 export const secondsPerDay = 86_400
 
+export interface ServiceClock {
+  readonly second: number
+  readonly weekday: number
+}
+
+export function serviceWeekday(weekday: number, time: number) {
+  const day = weekday + Math.floor((time - 3 * 3600) / secondsPerDay)
+  return ((day % 7) + 7) % 7
+}
+
 export function timeOfDay(seconds: number) {
   return ((seconds % secondsPerDay) + secondsPerDay) % secondsPerDay
 }

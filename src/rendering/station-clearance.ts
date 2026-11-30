@@ -1,7 +1,7 @@
 import type { Vector3 } from 'three'
 import type { RailRoute, Station, TrackStructure } from '../routes/model'
 import type { Point } from './road-surface'
-import { boardingEdge, laidOutStations, opposingTrackOffset, platformTrackApproach, sidePlatformWidth } from '../routes/platform-layout'
+import { boardingEdge, laidOutStations, opposingTrackHeight, opposingTrackOffset, platformTrackApproach, sidePlatformWidth, stackedTrackApproach } from '../routes/platform-layout'
 import { tunnelRightWall } from './tunnel-profile'
 
 type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number }
@@ -99,7 +99,7 @@ export class StationClearance {
   private surfaceIndex: Map<string, Section[]>
 
   constructor(route: RailRoute, track: (s: number) => Vector3, structures: readonly TrackStructure[] = route.structures,
-    adjacent?: { track: (s: number) => Vector3; stop: number }) {
+    adjacent?: { track: (s: number) => Vector3; stop: number; route?: RailRoute }) {
     const protectedSpans: Array<[number, number]> = []
     if (route.fullSceneryClearance) {
       this.addSections(track, -100, route.length + 100, trackEdges)
@@ -139,15 +139,19 @@ export class StationClearance {
       this.addSections(track, from, to, trackEdges, this.surfaceSections, -.18, 7.09)
     }
     for (const station of laidOutStations(route)) {
-      const radius = station.platformLength / 2 + platformTrackApproach
+      const stacked = station.platformLayout.kind === 'stacked'
+      const radius = station.platformLength / 2 + (stacked ? stackedTrackApproach + 16 : platformTrackApproach)
       const coveredStation = station.structure === 'underground' || station.structure === 'trench'
       for (let s = station.position - radius; s < station.position + radius; s += step) {
         const right = coveredStation
           ? Math.max(tunnelRightWall(route, s), tunnelRightWall(route, s + step)) + .27
           : Math.max(opposingTrackOffset(route, s), opposingTrackOffset(route, s + step)) + 3.3
         const edges = { left: coveredStation ? tunnelInterior.left : -3.3, right }
-        this.addSections(track, s, s + step, edges)
-        this.addSections(track, s, s + step, edges, this.surfaceSections, -.35, 7.09)
+        const lift = stacked ? opposingTrackHeight(route, s) : 0
+        const endLift = stacked ? opposingTrackHeight(route, s + step) : 0
+        const lower = Math.min(0, lift, endLift), upper = Math.max(0, lift, endLift)
+        this.addSections(track, s, s + step, edges, this.sections, -.75, roofClearance, lower, upper)
+        this.addSections(track, s, s + step, edges, this.surfaceSections, -.35, 7.09, lower, upper)
       }
       if (station.platformLayout.kind === 'side') {
         const half = station.platformLength / 2 + 3
@@ -157,25 +161,31 @@ export class StationClearance {
       }
     }
     if (adjacent) {
-      const { track: peer, stop } = adjacent
+      const { track: peer, stop, route: other } = adjacent
       this.addSections(peer, stop - 290, stop + 290, trackEdges)
       this.addSections(peer, stop - 62, stop + 62, platformEdges)
       this.addSections(peer, stop - 290, stop + 290, trackEdges, this.surfaceSections, -.18, 7.09)
+      if (other) for (let s = stop - 225; s < stop + 225; s += step) {
+        const right = Math.max(opposingTrackOffset(other, s), opposingTrackOffset(other, s + step)) + 3.3
+        const edges = { left: -3.3, right }
+        this.addSections(peer, s, s + step, edges)
+        this.addSections(peer, s, s + step, edges, this.surfaceSections, -.35, 7.09)
+      }
     }
     this.buildingIndex = indexSections(this.sections)
     this.surfaceIndex = indexSections(this.surfaceSections)
   }
 
   private addSections(track: (s: number) => Vector3, from: number, to: number, { left, right }: typeof platformEdges,
-    sections = this.sections, bottomOffset = -.75, topOffset = roofClearance) {
+    sections = this.sections, bottomOffset = -.75, topOffset = roofClearance, lower = 0, upper = 0) {
     for (let s = from; s < to; s += step) {
       const a = track(s), b = track(Math.min(s + step, to))
       const dx = b.x - a.x, dz = b.z - a.z
       const len = Math.hypot(dx, dz)
       if (len < epsilon) continue
       const ux = dx / len, uz = dz / len
-      const bottom = Math.min(a.y, b.y) + bottomOffset
-      const top = Math.max(a.y, b.y) + topOffset
+      const bottom = Math.min(a.y, b.y) + bottomOffset + lower
+      const top = Math.max(a.y, b.y) + topOffset + upper
       const forward = (p: Point) => (p[0] - a.x) * ux + (p[2] - a.z) * uz
       const lateral = (p: Point) => (p[2] - a.z) * ux - (p[0] - a.x) * uz
       const sides: Plane[] = [
@@ -184,7 +194,8 @@ export class StationClearance {
       ]
       const railHeight = (p: Point) => a.y + (b.y - a.y) * forward(p) / len
       const planes: Plane[] = [...sides, p => p[1] - bottom, p => top - p[1]]
-      const terrainPlanes: Plane[] = [...sides, p => p[1] - railHeight(p) + .34, p => roofClearance + .3 + railHeight(p) - p[1]]
+      const terrainPlanes: Plane[] = [...sides, p => p[1] - railHeight(p) + .34 - lower,
+        p => roofClearance + .3 + railHeight(p) + upper - p[1]]
       const corners: Point[] = []
       for (const x of [left, right]) {
         for (const z of [-seam, len + seam]) corners.push([a.x + z * ux - x * uz, 0, a.z + z * uz + x * ux])

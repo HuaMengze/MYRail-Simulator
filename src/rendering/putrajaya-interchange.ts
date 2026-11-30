@@ -4,12 +4,13 @@ import type { TrafficTrain } from '../engine/traffic'
 import type { TrainModel } from '../trains/model'
 import type { Region, ScenerySource } from './corridor'
 import { trainFrontOffset, TrainPlacement } from './train-placement'
+import { boardingEdge, opposingTrackOffset } from '../routes/platform-layout'
 
 export interface InterchangeRenderData {
   route: RailRoute
   playerStop: number
   otherStop: number
-  trainAt(clock: number): TrafficTrain | undefined
+  trainsAt(clock: number): readonly TrafficTrain[]
   makeTrain(): TrainModel
 }
 
@@ -45,35 +46,44 @@ export function putrajayaInterchangeRegion(region: Region): Region {
 export class PutrajayaInterchangeView {
   private readonly group = new T.Group()
   private readonly placement = new TrainPlacement()
-  private readonly train: TrainModel
+  private readonly trains: readonly TrainModel[]
   private readonly box = new T.BoxGeometry()
   private readonly steel = new T.MeshStandardMaterial({ color: '#9c9f9f', roughness: .4 })
   private readonly deck = new T.MeshStandardMaterial({ color: '#858a88', roughness: .88 })
 
   constructor(scene: T.Scene, private readonly data: InterchangeRenderData, private readonly terrain: ScenerySource) {
-    this.train = data.makeTrain()
+    this.trains = [data.makeTrain(), data.makeTrain()]
     this.group.name = 'Putrajaya adjacent railway'
-    this.group.add(this.train.root)
+    this.group.add(...this.trains.map(train => train.root))
     scene.add(this.group)
     const isErl = data.route.electrification !== 'third-rail'
+    const island = data.route.stations.find(stop => stop.position === data.otherStop)?.platformLayout
     const start = Math.max(-290, -data.otherStop - 110)
     const end = Math.min(290, data.route.length - data.otherStop + 110)
     for (let at = start; at < end; at += 5) {
       const s = data.otherStop + at
-      this.beam(s, 3.9, -.36, 3.5, .48, this.deck)
-      for (const lateral of [3.15, 4.65]) this.beam(s, lateral, .04, .075, .12, this.steel)
-      if (Math.abs(at) < 58) {
-        this.beam(s, 7.8, -.03, 3.5, .48, this.deck)
-        if (isErl) this.beam(s, 7.7, 4.8, 3.6, .19, this.steel)
+      const offset = opposingTrackOffset(data.route, s), nextOffset = opposingTrackOffset(data.route, s + 5)
+      this.beam(s, 0, -.36, 3.5, .48, this.deck)
+      this.beam(s, offset, -.36, 3.5, .48, this.deck, nextOffset)
+      for (const lateral of [-.75, .75]) {
+        this.beam(s, lateral, .04, .075, .12, this.steel)
+        this.beam(s, offset + lateral, .04, .075, .12, this.steel, nextOffset + lateral)
+      }
+      if (Math.abs(at) < 55) {
+        if (island?.kind === 'island') this.beam(s, offset / 2, .55, offset - 2 * boardingEdge, 1.86, this.deck)
+        if (isErl) for (const platform of [-3.75, offset + 3.75]) {
+          this.beam(s, platform, -.03, 3.5, .48, this.deck)
+          this.beam(s, platform, 4.8, 3.6, .19, this.steel)
+        }
       }
     }
   }
 
-  private track = (s: number, lateral = 3.9, lift = 0) =>
+  private track = (s: number, lateral = 0, lift = 0) =>
     interchangeTrack(this.data.route, this.terrain, s, lateral, lift)
 
-  private beam(s: number, lateral: number, lift: number, width: number, depth: number, material: T.Material) {
-    const from = this.track(s, lateral, lift), to = this.track(s + 5, lateral, lift)
+  private beam(s: number, lateral: number, lift: number, width: number, depth: number, material: T.Material, endLateral = lateral) {
+    const from = this.track(s, lateral, lift), to = this.track(s + 5, endLateral, lift)
     const direction = to.clone().sub(from)
     const mesh = new T.Mesh(this.box, material)
     mesh.position.copy(from).lerp(to, .5)
@@ -85,16 +95,18 @@ export class PutrajayaInterchangeView {
   draw(position: number, clock: number) {
     this.group.visible = Math.abs(position - this.data.playerStop) < 420
     if (!this.group.visible) return
-    const traffic = this.data.trainAt(clock)
-    this.train.root.visible = Boolean(traffic)
-    if (traffic) {
-      const front = traffic.front + traffic.direction * trainFrontOffset(this.data.route, this.train.layout)
-      this.placement.place(this.train, front, traffic.direction, this.track)
+    for (const train of this.trains) train.root.visible = false
+    for (const traffic of this.data.trainsAt(clock)) {
+      const train = this.trains[traffic.direction < 0 ? 0 : 1]
+      train.root.visible = true
+      const front = traffic.front + traffic.direction * trainFrontOffset(this.data.route, train.layout)
+      this.placement.place(train, front, traffic.direction, s =>
+        this.track(s, traffic.direction < 0 ? opposingTrackOffset(this.data.route, s) : 0, .13))
     }
   }
 
   photoView(player: T.Vector3) {
-    const peer = this.track(this.data.otherStop)
+    const peer = this.track(this.data.otherStop, opposingTrackOffset(this.data.route, this.data.otherStop) / 2)
     const towardPeer = peer.clone().sub(player).setY(0).normalize()
     const target = player.clone().lerp(peer, .5)
     const along = new T.Vector3(-towardPeer.z, 0, towardPeer.x)

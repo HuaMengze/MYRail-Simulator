@@ -2,15 +2,10 @@ import { buildOpposingSchedule } from '../engine/opposing-schedule'
 import type { OpposingSchedule, OpposingWorking } from '../engine/opposing-schedule'
 import type { PutrajayaRoute } from '../routes/putrajaya'
 import gtfs from '../routes/putrajaya-gtfs.json'
-import { secondsPerDay } from '../environment/clock'
-
-export interface PutrajayaTrafficClock {
-  readonly second: number
-  readonly weekday: number
-}
+import { serviceWeekday } from '../environment/clock'
+import type { ServiceClock } from '../environment/clock'
 
 const schedules = new WeakMap<PutrajayaRoute, Map<string, OpposingSchedule>>()
-const serviceBoundary = 3 * 3600
 
 function scheduleFor(route: PutrajayaRoute, day: string) {
   const byDay = schedules.get(route) ?? new Map<string, OpposingSchedule>()
@@ -39,10 +34,10 @@ function scheduleFor(route: PutrajayaRoute, day: string) {
   return schedule
 }
 
-export function putrajayaOpposingSchedule(route: PutrajayaRoute, start: PutrajayaTrafficClock): OpposingSchedule {
+export function putrajayaOpposingSchedule(route: PutrajayaRoute, start: ServiceClock): OpposingSchedule {
   return elapsed => {
     const time = start.second + elapsed
-    const weekday = (start.weekday + Math.floor((time - serviceBoundary) / secondsPerDay) + 7) % 7
+    const weekday = serviceWeekday(start.weekday, time)
     return scheduleFor(route, weekday === 0 ? 'Sun' : weekday === 6 ? 'Sat' : 'MonFri')(time)
   }
 }

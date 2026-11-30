@@ -1,4 +1,4 @@
-# MYRail Simulator · Alpha 53
+# MYRail Simulator · Alpha 54
 
 在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
 
@@ -38,6 +38,8 @@ Alpha 52 补齐 Kampung Selamat、Sri Damansara Sentral、Kentonmen 和 Sungai B
 
 Alpha 53 为布城线六座地下站及半地下 Jalan Ipoh 加入中央岛式站台、展宽隧道和站台照明过渡。
 
+Alpha 54 接入机场铁路自由驾驶的公开班表，优化 Putrajaya 换乘视野，并为三座布城线地下站补齐分层站台。右下角地图加高，大小地图都只显示当前服务的停靠站。
+
 ## 单文件网页版
 
 下载 `MYRail-Simulator.html` 后，用支持 WebGL 2 的 Edge 或 Chrome 打开即可游玩。该文件内置游戏、地图与报站音频，可离线运行。源代码中运行 `pnpm build:portable` 可生成 `portable/MYRail-Simulator.html`。浏览器对本地文件的存档支持可能不同。
@@ -65,7 +67,7 @@ npm run preview
 
 ## KLIA Ekspres
 
-在「驾驶菜单」中选择 KLIA Ekspres。常规快车服务只停 KL Sentral、KLIA T1 和 KLIA T2，三座沿线中途站显示为「通过不停」。两个方向使用独立的地图线路关系，并播放对应服务的马来语和英语广播。游戏中站间巡航段限速为 145 km/h，车型上限为 140 km/h。站口和信号保护仍可要求更低速度。 [ERL 常规服务资料](https://www.kliaekspres.com/products-fares/klia-ekspres/) · [机场方向地图关系](https://www.openstreetmap.org/relation/8119878) · [市区方向地图关系](https://www.openstreetmap.org/relation/8119879)
+在「驾驶菜单」中选择 KLIA Ekspres。常规快车服务只停 KL Sentral、KLIA T1 和 KLIA T2，列车通过沿线其余三站，地图只显示这三个停靠站。两个方向使用独立的地图线路关系，并播放对应服务的马来语和英语广播。游戏中站间巡航段限速为 145 km/h，车型上限为 140 km/h。站口和信号保护仍可要求更低速度。 [ERL 常规服务资料](https://www.kliaekspres.com/products-fares/klia-ekspres/) · [机场方向地图关系](https://www.openstreetmap.org/relation/8119878) · [市区方向地图关系](https://www.openstreetmap.org/relation/8119879)
 
 ## 站序与里程
 

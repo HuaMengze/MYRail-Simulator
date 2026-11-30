@@ -10,7 +10,6 @@ import { timetableText } from '../locales/timetable'
 import type { DriveRoute } from '../gameplay/drive-catalog'
 import { formatClock, formatDistance } from './format'
 import { GeographicMap } from './geographic-map'
-import { networkTransfer } from '../routes/network'
 
 export function RouteDialog({ routeRef, route, state, locale, startIndex, diagram, canReplay, replay }: {
   routeRef: RefObject<HTMLDialogElement | null>; route: DriveRoute; state: Snapshot; locale: Locale; startIndex: number
@@ -28,16 +27,19 @@ export function RouteDialog({ routeRef, route, state, locale, startIndex, diagra
         <div className="full-route">
           <GeographicMap route={route} position={state.position} locale={locale} />
           <div className="line-detail">
-            <div className="line-meta"><span><strong>{formatDistance(route.length, locale)}</strong> · {line.stationCount(route.stations.length)}</span>
+            <div className="line-meta"><span><strong>{formatDistance(route.length, locale)}</strong> · {line.stationCount(route.calls.length)}</span>
             </div>
-            {mrt && <p>{networkTransfer.mrt.name} ↔ {networkTransfer.erl.name} · KLIA Transit</p>}
-            {mrt && state.traffic?.scheduledOpposing && <p data-testid="opposing-count">{schedule.simulatedOpposingTraffic} · <strong>{state.traffic.trains.length}</strong></p>}
-            <ol className="station-list" style={{ '--station-count': route.stations.length } as CSSProperties}>
-              {route.stations.map((station, index) => <li key={station.id} className={!route.calls.includes(index) ? 'bypassed' : index >= startIndex && (index < state.stationIndex || state.scores.some(score => score.stationIndex === index)) ? 'served' : index === state.stationIndex ? 'target' : ''} aria-current={index === state.stationIndex ? 'step' : undefined}>
+            {!diagram && state.traffic?.scheduledOpposing && <p data-testid="opposing-count">{mrt ? schedule.simulatedOpposingTraffic : schedule.opposingTraffic}
+              {' · '}<strong>{state.traffic.trains.filter(train => train.direction === -1).length}</strong></p>}
+            <ol className="station-list" style={{ '--station-count': route.calls.length } as CSSProperties}>
+              {route.calls.map((index, call) => {
+                const station = route.stations[index]
+                const previous = call > 0 ? route.stations[route.calls[call - 1]] : undefined
+                return <li key={station.id} className={index >= startIndex && (index < state.stationIndex || state.scores.some(score => score.stationIndex === index)) ? 'served' : index === state.stationIndex ? 'target' : ''} aria-current={index === state.stationIndex ? 'step' : undefined}>
                 <span className="station-node" aria-hidden="true" />
                 <strong>{station.name}</strong>
-                <small title={index === 0 ? t.start : line.segment + ' · ' + formatDistance(station.position - route.stations[index - 1].position, locale)}>{!route.calls.includes(index) ? line.passThrough : index === 0 ? '0 km' : formatDistance(station.position, locale)}</small>
-              </li>)}
+                <small title={previous ? line.segment + ' · ' + formatDistance(station.position - previous.position, locale) : t.start}>{index === 0 ? '0 km' : formatDistance(station.position, locale)}</small>
+              </li>})}
             </ol>
             <a className="osm-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
           </div>

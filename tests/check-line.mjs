@@ -82,11 +82,10 @@ try {
   for (const weekday of [0, 1]) for (const route of [northbound, ...fromMrt.map(item => item.route)]) {
     const interchange = interchangeService(route, weekday)
     const times = Array.from({ length: 600 }, (_, i) => 8 * 3600 + i * 6)
-    assert(times.some(t => {
-      const train = interchange.trainAt(t)
-      return train && train.speed === 0 && Math.abs(train.front - interchange.otherStop) < 1
-    }), route.direction + ' should have a scheduled adjacent train stopping at Putrajaya')
-    assert.equal(interchange.trainAt(4 * 3600), undefined)
+    assert(times.some(t => interchange.trainsAt(t).some(train => train.speed === 0 && Math.abs(train.front - interchange.otherStop) < 1)),
+      route.direction + ' should have a scheduled adjacent train stopping at Putrajaya')
+    assert.deepEqual(new Set(times.flatMap(t => interchange.trainsAt(t).map(train => train.direction))), new Set([-1, 1]))
+    assert.equal(interchange.trainsAt(4 * 3600).length, 0)
   }
   const [physics, announcements, railway, traffic, trainModel, schedule, records, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
@@ -262,8 +261,10 @@ try {
     assert(markerX(mini(0)) < markerX(mini(route.length)), route.id + ' mini-map must advance left to right')
     assert.equal(markerX(mini(route.length + 50)), markerX(mini(route.length)))
     const map = mini(route.stations[1].position)
-    assert.equal((map.match(/class="map-stop/g) ?? []).length, route.stations.length)
-    assert.equal((map.match(/pass-stop/g) ?? []).length, route.stations.length - route.calls.length)
+    assert.equal((map.match(/class="map-stop/g) ?? []).length, route.calls.length)
+    for (const [i, stop] of route.stations.entries()) {
+      if (!route.calls.includes(i)) assert(!map.includes(stop.name))
+    }
     assert.equal((map.match(/next-stop/g) ?? []).length, 1)
   }
   console.log('HUD map position, station markers and orientation passed for both services and directions.')
@@ -336,6 +337,21 @@ try {
   }
   ;({ readRuns, storeRun } = records)
   ;({ loadRun, saveRun } = saves)
+  {
+    const route = routes.airport
+    const { erlFreeOpposingSchedule } = await vite.ssrLoadModule('/src/gameplay/erl-traffic.ts')
+    const erlTraffic = { second: 8 * 3600, weekday: 1 }
+    const opposing = erlFreeOpposingSchedule(route, erlTraffic)
+    assert(opposing(0).length >= 1)
+    const sim = new TrainSimulation(route, 0, erlVehicle, false, null, opposing)
+    let data
+    const storage = { setItem: (_key, value) => { data = value }, getItem: () => data }
+    saveRun(storage, { id: 'erl-free', service: route.serviceId, direction: route.direction, startIndex: 0,
+      diagramId: null, erlTraffic }, sim, new AnnouncementCues(route.stations, 0, route.serviceId), null)
+    const loaded = loadRun(storage)
+    assert.equal(loaded.status, 'ready')
+    assert.deepEqual(loaded.run.sim.state.traffic, sim.state.traffic)
+  }
   for (const route of [southbound, northbound]) {
     const startIndex = 10
     const mrtTraffic = { second: 7 * 3600, weekday: 1 }

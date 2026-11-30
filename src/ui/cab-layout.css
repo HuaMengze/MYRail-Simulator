@@ -33,9 +33,8 @@ body { overflow: hidden; }
 .drive-hud { padding: 8px 10px 6px; color: #f2f5f6; background: #0b151ce8; border: 1px solid #9ab4be5c; border-radius: 9px; box-shadow: 0 6px 24px #0005; font-size: 11px; }
 .hud-route { display: grid; width: 100%; padding: 0 7px 4px; color: #cbd8dc; background: #0b151cde; border: 1px solid #9ab4be5c; border-radius: 7px; }
 .hud-route:hover { background: #142731; border-color: #9ab4beb3; }
-.mini-geo-map { display: block; width: 100%; height: clamp(64px, 12vh, 86px); }
+.mini-geo-map { display: block; width: 100%; height: clamp(68px, 14vh, 106px); }
 .mini-geo-map .next-stop { fill: #bafbe0; }
-.mini-geo-map .pass-stop { stroke: #78989a; }
 .hud-route-labels { display: grid; grid-template-columns: minmax(0, 1fr) 13px minmax(0, 1fr); gap: 5px; align-items: center; text-align: left; font-size: 10px; line-height: 13px; }
 .hud-route-labels span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-route-labels span:last-child { text-align: right; }

@@ -13,7 +13,7 @@ import { StationClearance, stationShoulder } from './station-clearance'
 import { corridorFrame, groundOffset, mappedHeight } from './corridor-ground'
 import { corridorTerrainGeometry } from './corridor-terrain'
 import { airportHallHalfLength, trackRainExposure } from '../routes/rail-cover'
-import { boardingEdge, laidOutStations, opposingTrackOffset, parallelTrackSpacing, sidePlatformShoulder, sidePlatformWidth } from '../routes/platform-layout'
+import { boardingEdge, laidOutStations, opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing, sidePlatformShoulder, sidePlatformWidth } from '../routes/platform-layout'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagTrackWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
 import type { ListeningPosition } from '../audio/sound'
@@ -156,6 +156,7 @@ export class RailwayView {
     this.trackExposure = trackRainExposure(route)
     this.stationClearance = new StationClearance(route, s => this.track(s), this.structures, interchange && {
       stop: interchange.otherStop,
+      route: interchange.route,
       track: s => interchangeTrack(interchange.route, corridor, s),
     })
     this.trafficModels.set('preceding', [models.preceding])
@@ -335,13 +336,14 @@ export class RailwayView {
     for (let s = start; s < end; s += 3) {
       const rainExposure = this.trackExposure(s + 1.5, s + 1.5)
       const opposite = opposingTrackOffset(this.route, s), next = opposingTrackOffset(this.route, s + 3)
-      for (const [offset, to] of [[0, 0], [opposite, next]]) {
+      const lift = opposingTrackHeight(this.route, s), nextLift = opposingTrackHeight(this.route, s + 3)
+      for (const [offset, to, fromHeight, toHeight] of [[0, 0, 0, 0], [opposite, next, lift, nextLift]]) {
         ballast.push({
-          ...segment(this.track(s, offset, -0.29), this.track(s + 3, to, -0.29), 2.65, 0.35), rainExposure,
+          ...segment(this.track(s, offset, fromHeight - .29), this.track(s + 3, to, toHeight - .29), 2.65, 0.35), rainExposure,
         })
         for (const gauge of [-0.755, 0.755]) {
           rails.push({
-            ...segment(this.track(s, offset + gauge, 0.055), this.track(s + 3, to + gauge, 0.055), 0.069, 0.13), rainExposure,
+            ...segment(this.track(s, offset + gauge, fromHeight + .055), this.track(s + 3, to + gauge, toHeight + .055), 0.069, 0.13), rainExposure,
           })
         }
       }
@@ -353,11 +355,12 @@ export class RailwayView {
       const rainExposure = this.trackExposure(s, s)
       const opposite = opposingTrackOffset(this.route, s)
       for (const offset of [0, opposite]) {
-        const point = this.track(s, offset, -0.066)
+        const lift = offset === 0 ? 0 : opposingTrackHeight(this.route, s)
+        const point = this.track(s, offset, lift - .066)
         const next = offset === 0 || opposite === parallelTrackSpacing ? undefined : this.track(s + .5, opposingTrackOffset(this.route, s + .5))
         const heading = next ? Math.atan2(next.x - point.x, next.z - point.z) : yaw
         sleepers.push({ ...placement(point.x, point.y, point.z, 2.16, 0.15, 0.25, heading), rainExposure })
-        const stone = this.track(s + random() * 0.5, offset + (random() - 0.5) * 2.55, -0.11)
+        const stone = this.track(s + random() * .5, offset + (random() - .5) * 2.55, lift - .11)
         stones.push({ ...placement(stone.x, stone.y, stone.z, 0.09 + random() * 0.14, 0.06, 0.09 + random() * 0.15, random() * 6),
           color: new T.Color().setHSL(.08, .15, .23 + random() * .24), rainExposure })
       }
@@ -383,12 +386,12 @@ export class RailwayView {
     if (this.route.electrification === 'third-rail') {
       for (let s = start; s < end; s += 3) {
         wires.push(segment(this.track(s, -1.25, .13), this.track(s + 3, -1.25, .13), .09, .13))
-        wires.push(segment(this.track(s, opposingTrackOffset(this.route, s) + 1.25, .13),
-          this.track(s + 3, opposingTrackOffset(this.route, s + 3) + 1.25, .13), .09, .13))
+        wires.push(segment(this.track(s, opposingTrackOffset(this.route, s) + 1.25, opposingTrackHeight(this.route, s) + .13),
+          this.track(s + 3, opposingTrackOffset(this.route, s + 3) + 1.25, opposingTrackHeight(this.route, s + 3) + .13), .09, .13))
       }
     }
     for (let s = Math.ceil(start / 64) * 64; s < end; s += 64) {
-      if (opposingTrackOffset(this.route, s) > parallelTrackSpacing + .6) continue
+      if (Math.abs(opposingTrackOffset(this.route, s) - parallelTrackSpacing) > .6) continue
       const point = this.track(s, 2.03)
       markers.push(placement(point.x, point.y - 0.08, point.z, 0.2, 0.64, 0.19))
     }
@@ -491,8 +494,8 @@ export class RailwayView {
         const average = (fromShoulder + toShoulder) / 2
         if (kind === 'tunnel') {
           if (!average) walkways.push(segment(this.track(s, -6.78, -0.02), this.track(next, -6.78, -0.02), 0.99, 0.29))
-          walkways.push(segment(this.track(s, tunnelRightWall(this.route, s) - .675, -.02),
-            this.track(next, tunnelRightWall(this.route, next) - .675, -.02), .99, .29))
+          walkways.push(segment(this.track(s, tunnelRightWall(this.route, s) - .675, opposingTrackHeight(this.route, s) - .02),
+            this.track(next, tunnelRightWall(this.route, next) - .675, opposingTrackHeight(this.route, next) - .02), .99, .29))
         } else {
           const oppositeFrom = opposingTrackOffset(this.route, s), oppositeTo = opposingTrackOffset(this.route, next)
           const leftFrom = -2.9 - 5.85 * fromShoulder, leftTo = -2.9 - 5.85 * toShoulder
@@ -510,12 +513,13 @@ export class RailwayView {
         const yaw = this.signHeading(s)
         if (kind === 'tunnel') {
           const rightWall = tunnelRightWall(this.route, s)
-          for (const x of [-5.8, rightWall - 1.885]) {
-            const light = this.track(s, x, 6.88)
+          const otherHeight = opposingTrackHeight(this.route, s)
+          for (const [x, lift] of [[-5.8, 0], [rightWall - 1.885, otherHeight]]) {
+            const light = this.track(s, x, 6.88 + lift)
             tunnelLamps.push(placement(light.x, light.y, light.z, 0.24, 0.13, 3.4, yaw))
           }
-          for (const x of [-7.12 - 1.7 * stationShoulder(this.route, s), rightWall - .065]) {
-            const seam = this.track(s, x, 3.35)
+          for (const [x, lift] of [[-7.12 - 1.7 * stationShoulder(this.route, s), 0], [rightWall - .065, otherHeight]]) {
+            const seam = this.track(s, x, 3.35 + lift)
             seams.push(placement(seam.x, seam.y, seam.z, 0.14, 6.8, 0.22, yaw))
           }
         } else if (s >= a + 5 && s <= b - 5) pillars.push(placement(p.x, p.y, p.z, 2.46, 5.5, 2, yaw))
@@ -583,7 +587,8 @@ export class RailwayView {
     const layout = station.platformLayout
     const gap = layout?.trackSpacing ?? parallelTrackSpacing
     const island = layout?.kind === 'island'
-    const side = layout?.kind === 'side'
+    const stacked = layout?.kind === 'stacked'
+    const side = layout?.kind === 'side' || stacked
     const sideCenter = boardingEdge + sidePlatformWidth / 2
     const platformCenters = island ? [gap / 2] : side ? [-sideCenter, gap + sideCenter] : [-5.05]
     const platformWidth = island ? gap - 2 * boardingEdge : side ? sidePlatformWidth : 6.15
@@ -592,16 +597,18 @@ export class RailwayView {
     const shellEdges = island ? [-3.05, gap + 3.05] : side ? [-8.23, gap + 8.23] : [-8.23, 8.16]
     const stripe = boardingEdge + .18
     const stripeEdges = island ? [stripe, gap - stripe] : side ? [-stripe, gap + stripe] : [-2.09]
+    const level = (lateral: number) => stacked && lateral > gap ? opposingTrackHeight(this.route, s) : 0
     for (let offset = -length / 2; offset < length / 2; offset += 5) {
       const from = s + offset
       const to = Math.min(s + length / 2, from + 5)
       const deckHeight = (platformTop + platformBottom) / 2
       const parts = platformCenters.map(center => ({
-        geometry: segment(this.track(from, center, deckHeight),
-          this.track(to, center, deckHeight), platformWidth, platformTop - platformBottom), mat: platform as T.Material,
+        geometry: segment(this.track(from, center, deckHeight + level(center)),
+          this.track(to, center, deckHeight + level(center)), platformWidth, platformTop - platformBottom), mat: platform as T.Material,
       }))
       for (const edge of stripeEdges) parts.push({
-        geometry: segment(this.track(from, edge, platformTop + .014), this.track(to, edge, platformTop + .014), .18, .026), mat: line,
+        geometry: segment(this.track(from, edge, platformTop + .014 + level(edge)),
+          this.track(to, edge, platformTop + .014 + level(edge)), .18, .026), mat: line,
       })
       if (!structure) parts.push({ geometry: segment(this.track(from, -5.2, 4.4), this.track(to, -5.2, 4.4), 6.6, 0.29), mat: canopy })
       if (stationShell && stationGlass) {
@@ -619,7 +626,8 @@ export class RailwayView {
       }
       if (structure) {
         const lights = island ? [gap / 2 - 2.3, gap / 2 + 2.3] : side ? platformCenters : [-3.6]
-        for (const x of lights) parts.push({ geometry: segment(this.track(from, x, 5.6), this.track(to, x, 5.6), .12, .08), mat: stationLights })
+        for (const x of lights) parts.push({ geometry: segment(this.track(from, x, 5.6 + level(x)),
+          this.track(to, x, 5.6 + level(x)), .12, .08), mat: stationLights })
       }
       const insideTunnel = this.inTunnel(from)
       if (hallRoof && !insideTunnel && Math.abs(offset) < hallRadius) {
@@ -650,7 +658,7 @@ export class RailwayView {
     }
     for (const offset of [-length * 0.35, 21]) for (const center of layout ? platformCenters : [-3.35]) {
       const label = new T.Group()
-      label.position.copy(this.track(s + offset, center, layout ? 3.8 : 3.12))
+      label.position.copy(this.track(s + offset, center, layout ? 3.8 + level(center) : 3.12))
       this.sign(label, name, 0, 0, 0, 3, 0.9, '#155851', '#fff4ce')
       if (island) {
         this.sign(label, name, 0, 0, -.045, 3, .9, '#155851', '#fff4ce')
@@ -664,7 +672,7 @@ export class RailwayView {
       const seat = material('#405e65')
       for (const offset of [-25, 25]) for (const center of platformCenters) {
         const bench = new T.Group()
-        bench.position.copy(this.track(s + offset, center, platformTop))
+        bench.position.copy(this.track(s + offset, center, platformTop + level(center)))
         bench.rotation.y = this.signHeading(s + offset)
         for (const x of [-.38, .38]) addBox(bench, seat, x, .48, 0, .69, .10, 3.1)
         addBox(bench, seat, 0, .78, 0, .17, .58, 3.1)
@@ -871,7 +879,8 @@ export class RailwayView {
   private placeTrain(model: TrainModel, train: { front: number; direction: 1 | -1 }, siding: Siding | null) {
     const offset = (s: number) => train.direction === -1 ? opposingTrackOffset(this.route, s) : siding ? sidingOffsetAt(siding, s) : 0
     const front = train.front + train.direction * trainFrontOffset(this.route, model.layout)
-    this.trainPlacement.place(model, front, train.direction, s => this.track(s, offset(s), 0.13))
+    this.trainPlacement.place(model, front, train.direction, s =>
+      this.track(s, offset(s), (train.direction === -1 ? opposingTrackHeight(this.route, s) : 0) + .13))
   }
 
   draw(state: Snapshot, environment: EnvironmentFrame) {

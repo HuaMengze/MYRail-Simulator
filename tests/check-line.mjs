@@ -231,13 +231,15 @@ try {
   assert.equal(performance.framesOver50Ms, 1)
   const { JourneyBenchmark } = await vite.ssrLoadModule('/src/rendering/journey-benchmark.ts')
   const journey = new JourneyBenchmark(60)
-  journey.record(0, true)
-  journey.record(16, true)
-  journey.record(52, false)
+  const work = { chunksBuilt: 1, streamingMs: 20.001, sceneMs: 1.1, submitMs: 3.2, drawCalls: 82, triangles: 13600 }
+  journey.record(0, 60, work)
+  journey.record(16, 62, work)
+  work.streamingMs = 999
+  journey.record(52, 64)
   journey.pause()
   journey.pause()
-  journey.record(5000, false)
-  journey.record(5060, true)
+  journey.record(5000, 80)
+  journey.record(5060, 88, { ...work, streamingMs: 2, drawCalls: 89 })
   journey.sampleResources({ chunks: 4, geometries: 90, textures: 7, heapMiB: null })
   journey.sampleResources({ chunks: 5, geometries: 130, textures: 10, heapMiB: 55 })
   journey.sampleResources({ chunks: 4, geometries: 94, textures: 8, heapMiB: 41 })
@@ -250,6 +252,21 @@ try {
   assert.equal(journeyReport.framesOver33Ms, 2)
   assert.equal(journeyReport.framesOver50Ms, 1)
   assert.equal(journeyReport.interruptions, 1)
+  assert.equal(journeyReport.peakDrawCalls, 89)
+  assert.equal(journeyReport.peakTriangles, 13600)
+  assert.deepEqual(journeyReport.longestFrames, [
+    { intervalMs: 60, positionMetres: 80, render: null },
+    { intervalMs: 36, positionMetres: 62, render: { ...work, streamingMs: 20 } },
+  ])
+  const busyJourney = new JourneyBenchmark(0)
+  let time = 0
+  for (let i = 0; i < 30; i++) {
+    busyJourney.record(time, i)
+    time += 40 + i
+  }
+  const longestFrames = busyJourney.report(30).longestFrames
+  assert.equal(longestFrames.length, 12)
+  assert.deepEqual(longestFrames[0], { intervalMs: 68, positionMetres: 28, render: null })
   assert.deepEqual(journeyReport.resources.sampledPeak, { chunks: 5, geometries: 130, textures: 10, heapMiB: 55 })
   for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
     assert.equal(route.designSpeed, 145)

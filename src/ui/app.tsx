@@ -56,6 +56,7 @@ import { ControlsDialog } from './controls-dialog'
 import { BenchmarkPanel } from './benchmark-panel'
 import { FrameBenchmark } from '../rendering/frame-benchmark'
 import { JourneyBenchmark } from '../rendering/journey-benchmark'
+import type { RenderWork } from '../rendering/journey-benchmark'
 import { RunSetup } from './run-setup'
 import type { RunSetupValues } from './run-setup'
 import { sessionText } from '../locales/session'
@@ -79,9 +80,12 @@ function savedLocale(): Locale {
 
 const qualityStorage = 'myrail-graphics-quality'
 const rideSpeedStorage = 'myrail-ride-speed'
-const benchmarkMode = new URLSearchParams(window.location.search).get('benchmark')
+const benchmarkParams = new URLSearchParams(window.location.search)
+const benchmarkMode = benchmarkParams.get('benchmark')
 const wantsCruiseBenchmark = benchmarkMode === '1'
 const wantsJourneyBenchmark = benchmarkMode === 'journey'
+const benchmarkBuffer = (wantsCruiseBenchmark || wantsJourneyBenchmark) && benchmarkParams.get('buffer') === '1080p'
+  ? { width: 1920, height: 1080 } : undefined
 
 function savedQuality(): Quality {
   try { return parseQuality(localStorage.getItem(qualityStorage)) }
@@ -263,6 +267,7 @@ export function App() {
     let journey = wantsJourneyBenchmark ? new JourneyBenchmark(cached.position) : null
     let nextResourceSample = 0
     const journeyConfigurations = new Set<string>()
+    const renderWork: RenderWork = { chunksBuilt: 0, streamingMs: 0, sceneMs: 0, submitMs: 0, drawCalls: 0, triangles: 0 }
     const invalidate = () => { needsFrame = true }
     const resizeObserver = new ResizeObserver(invalidate)
     resizeObserver.observe(hostRef.current)
@@ -303,7 +308,7 @@ export function App() {
         }
         stage = 'webgl'
         const { corridor } = map
-        const view = new RailwayView(host, route, corridor, fleet, qualityRef.current, unitRef.current, interchange)
+        const view = new RailwayView(host, route, corridor, fleet, qualityRef.current, unitRef.current, interchange, benchmarkBuffer)
         if (passengerRef.current) view.setView('passenger')
         viewRef.current = view
         setCoach(view.currentCoach)
@@ -412,13 +417,13 @@ export function App() {
       const fastWeather = (view?.rainExposed(cached.position) && frameWeather.rain > .025)
         || view?.glassAnimationActive || (view?.inCab && frameWeather.wipers === 'on')
       const environmentPaint = Math.floor(simRef.current.simulatedSeconds * (fastWeather ? 60 : 5))
-      let rendered = false
+      let measuredWork: RenderWork | undefined
       if (needsFrame || cached.speed > 0 || position !== cached.position || movingTraffic || now < animateDoorsUntil ||
         environmentPaint !== lastEnvironmentPaint || worldSecond !== lastWorldPaint) {
         const current = publish ? cached : simRef.current.state
         position = current.position
-        drawScene(current, now)
-        rendered = Boolean(view)
+        measuredWork = journey && view && !document.hidden ? renderWork : undefined
+        drawScene(current, now, measuredWork)
         if (benchmark && view) {
           if (document.hidden || current.speed < 20 || (passengerRef.current && rideSpeedRef.current !== 1)) {
             benchmark.reset()
@@ -441,7 +446,7 @@ export function App() {
         needsFrame = false
       }
       if (journey && view && !document.hidden && cached.elapsed > 0) {
-        journey.record(now, rendered)
+        journey.record(now, measuredWork ? position : cached.position, measuredWork)
         const finished = cached.phase === 'complete' || cached.phase === 'overrun'
         if (finished || now >= nextResourceSample) {
           const heapBytes = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize
@@ -504,8 +509,8 @@ export function App() {
     weatherStatusRef.current = frame
     setWeatherStatus(frame)
   }
-  function drawScene(snapshot: Snapshot, now?: number) {
-    viewRef.current?.draw(snapshot, environmentFor(now))
+  function drawScene(snapshot: Snapshot, now?: number, work?: RenderWork) {
+    viewRef.current?.draw(snapshot, environmentFor(now), work)
   }
   function changeQuality(next: Quality) {
     qualityRef.current = next

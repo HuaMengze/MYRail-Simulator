@@ -8,9 +8,32 @@ interface ResourceSample {
   heapMiB: number | null
 }
 
+export interface RenderWork {
+  chunksBuilt: number
+  streamingMs: number
+  sceneMs: number
+  submitMs: number
+  drawCalls: number
+  triangles: number
+}
+
+interface LongFrame {
+  intervalMs: number
+  positionMetres: number
+  render: RenderWork | null
+}
+
+function rounded(ms: number) { return Number(ms.toFixed(2)) }
+
 export class JourneyBenchmark {
   private readonly buckets = new Uint32Array(lastBucket + 1)
   private previous: number | null = null
+  private previousPosition = 0
+  private previousRendered = false
+  private readonly previousWork: RenderWork = { chunksBuilt: 0, streamingMs: 0, sceneMs: 0, submitMs: 0, drawCalls: 0, triangles: 0 }
+  private readonly longFrames: LongFrame[] = []
+  private peakDrawCalls = 0
+  private peakTriangles = 0
   private count = 0
   private drawn = 0
   private duration = 0
@@ -29,18 +52,38 @@ export class JourneyBenchmark {
     this.previous = null
   }
 
-  record(now: number, rendered: boolean) {
+  record(now: number, position: number, work?: RenderWork) {
     const previous = this.previous
+    if (previous !== null && now > previous) {
+      const interval = now - previous
+      this.buckets[Math.min(Math.ceil(interval * bucketsPerMs), lastBucket)]++
+      this.count++
+      if (this.previousRendered) this.drawn++
+      this.duration += interval
+      this.worst = Math.max(this.worst, interval)
+      if (interval > 33.34) this.recordLongFrame(interval)
+      if (interval > 50) this.over50++
+    }
     this.previous = now
-    if (previous === null || now <= previous) return
-    const interval = now - previous
-    this.buckets[Math.min(Math.ceil(interval * bucketsPerMs), lastBucket)]++
-    this.count++
-    if (rendered) this.drawn++
-    this.duration += interval
-    this.worst = Math.max(this.worst, interval)
-    if (interval > 33.34) this.over33++
-    if (interval > 50) this.over50++
+    this.previousPosition = position
+    this.previousRendered = work !== undefined
+    if (work) {
+      Object.assign(this.previousWork, work)
+      this.peakDrawCalls = Math.max(this.peakDrawCalls, work.drawCalls)
+      this.peakTriangles = Math.max(this.peakTriangles, work.triangles)
+    }
+  }
+
+  private recordLongFrame(intervalMs: number) {
+    this.over33++
+    if (this.longFrames.length === 12 && intervalMs <= this.longFrames[11].intervalMs) return
+    this.longFrames.push({
+      intervalMs,
+      positionMetres: Math.round(this.previousPosition),
+      render: this.previousRendered ? { ...this.previousWork } : null,
+    })
+    this.longFrames.sort((a, b) => b.intervalMs - a.intervalMs)
+    if (this.longFrames.length > 12) this.longFrames.pop()
   }
 
   sampleResources(sample: ResourceSample) {
@@ -78,6 +121,12 @@ export class JourneyBenchmark {
       framesOver33Ms: this.over33,
       framesOver50Ms: this.over50,
       interruptions: this.interruptions,
+      peakDrawCalls: this.peakDrawCalls,
+      peakTriangles: this.peakTriangles,
+      longestFrames: this.longFrames.map(({ intervalMs, positionMetres, render }) => ({
+        intervalMs: rounded(intervalMs), positionMetres,
+        render: render && { ...render, streamingMs: rounded(render.streamingMs), sceneMs: rounded(render.sceneMs), submitMs: rounded(render.submitMs) },
+      })),
       resources: { first: this.initialResources, last: this.recentResources, sampledPeak: this.peakResources },
     }
   }

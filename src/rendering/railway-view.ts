@@ -32,6 +32,7 @@ import { tunnelRightWall, tunnelStationLight } from './tunnel-profile'
 import { overviewPlatformAt, platformLens } from './overview-camera'
 import { batch, segment } from './scene-batch'
 import type { Placement } from './scene-batch'
+import type { RenderWork } from './journey-benchmark'
 
 const cameraModes = ['cab', 'window', 'overview', 'chase', 'passenger'] as const
 export type CameraMode = typeof cameraModes[number]
@@ -119,13 +120,14 @@ export class RailwayView {
 
   constructor(private host: HTMLElement, private route: Route, private corridor: ScenerySource,
     private models: FleetModels, quality = defaultQuality, speedUnit = 'km/h',
-    private interchange?: InterchangeRenderData) {
+    private interchange?: InterchangeRenderData, private fixedBuffer?: { width: number; height: number }) {
     this.quality = quality
     this.desk = new CabDesk(route.designSpeed, speedUnit)
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.renderer.toneMapping = T.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.14
     this.renderer.domElement.setAttribute('aria-hidden', 'true')
+    if (fixedBuffer) this.renderer.domElement.style.objectFit = 'contain'
     host.append(this.renderer.domElement)
     this.atmosphere = new Atmosphere(this.scene, this.rig, this.cab)
     this.applyQuality()
@@ -172,9 +174,10 @@ export class RailwayView {
 
   private updateChunks(position: number) {
     const current = Math.floor(position / chunkSize)
-    if (current === this.lastChunk) return
+    if (current === this.lastChunk) return 0
     this.lastChunk = current
     const ahead = qualityPresets[this.quality].ahead
+    let built = 0
     for (const [index, group] of this.chunks) {
       if (index >= current - 1 && index <= current + ahead) continue
       if (this.switchBlades?.parent === group) this.switchBlades = null
@@ -216,7 +219,9 @@ export class RailwayView {
       this.chunkSurfaces.set(group, surfaces)
       this.chunks.set(index, group)
       this.scene.add(group)
+      built++
     }
+    return built
   }
 
   private makeSiding(group: T.Group, start: number, end: number) {
@@ -726,9 +731,11 @@ export class RailwayView {
   }
 
   private resize() {
-    const { clientWidth: width, clientHeight: height } = this.host
+    const width = this.fixedBuffer?.width ?? this.host.clientWidth
+    const height = this.fixedBuffer?.height ?? this.host.clientHeight
     if (!width || !height) return
-    const ratio = Math.min(renderRatio(this.quality, devicePixelRatio), this.renderer.capabilities.maxTextureSize / Math.max(width, height))
+    const ratio = Math.min(this.fixedBuffer ? 1 : renderRatio(this.quality, devicePixelRatio),
+      this.renderer.capabilities.maxTextureSize / Math.max(width, height))
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio)
     this.camera.aspect = width / height
     const horizontalFov = 2 * Math.atan((this.mode === 'overview' ? 1.43 : this.mode === 'passenger' ? 1.91 : 1.8) / 2.02)
@@ -736,7 +743,10 @@ export class RailwayView {
     this.camera.fov = this.photo?.fov ?? Math.min(verticalFov, this.inCab ? 62 : 90)
     if (this.mode === 'overview' && !this.photo) this.overviewWideFov = this.camera.fov
     this.camera.updateProjectionMatrix()
-    this.renderer.setSize(width, height, false)
+    const canvas = this.renderer.domElement
+    if (!this.fixedBuffer || canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
+      this.renderer.setSize(width, height, false)
+    }
   }
 
   enterPhoto(state: Snapshot) {
@@ -865,8 +875,9 @@ export class RailwayView {
       this.track(s, offset(s), (train.direction === -1 ? opposingTrackHeight(this.route, s) : 0) + .13))
   }
 
-  draw(state: Snapshot, environment: EnvironmentFrame) {
+  draw(state: Snapshot, environment: EnvironmentFrame, work?: RenderWork) {
     const { position, speed } = state
+    const drawStart = work ? performance.now() : 0
     const front = position + this.playerFrontOffset
     const siding = state.traffic?.siding ?? null
     if (this.siding !== siding) { this.siding = siding; this.lastChunk = Number.NaN; this.clearChunks() }
@@ -875,7 +886,7 @@ export class RailwayView {
       this.wetness = wetness
       for (const group of this.chunks.values()) for (const surface of this.chunkSurfaces.get(group) ?? []) setWetSurface(surface, wetness)
     }
-    this.updateChunks(position)
+    const chunksBuilt = this.updateChunks(position)
     if (this.interchange) {
       const distance = Math.abs(position - this.interchange.playerStop)
       if (!this.interchangeView && distance < 420) {
@@ -888,6 +899,7 @@ export class RailwayView {
         this.interchangeView = undefined
       }
     }
+    const streamEnd = work ? performance.now() : 0
     this.interchangeView?.draw(position, environment.localTime)
     if (this.switchBlades && siding) this.switchBlades.position.copy(this.track(siding.from + 2.8, state.traffic?.turnout === 'diverging' ? -0.19 : -0.04, 0.125))
     for (const pool of this.trafficModels.values()) for (const model of pool) model.root.visible = false
@@ -969,7 +981,16 @@ export class RailwayView {
     const beam = this.atmosphere.headlight
     beam.position.copy(this.track(front + .68, 0, 1.17))
     beam.target.position.set(beam.position.x + heading.nz * 55, beam.position.y - .8, beam.position.z - heading.nx * 55)
+    const submitStart = work ? performance.now() : 0
     this.renderer.render(this.scene, this.camera)
+    if (work) {
+      work.submitMs = performance.now() - submitStart
+      work.sceneMs = submitStart - streamEnd
+      work.streamingMs = streamEnd - drawStart
+      work.chunksBuilt = chunksBuilt
+      work.drawCalls = this.renderer.info.render.calls
+      work.triangles = this.renderer.info.render.triangles
+    }
   }
 
   private clearChunks() {

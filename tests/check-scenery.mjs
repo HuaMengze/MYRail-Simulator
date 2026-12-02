@@ -4,9 +4,9 @@ import { Group, InstancedMesh, Matrix4, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding
+let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter
 try {
-  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
@@ -25,6 +25,7 @@ try {
     vite.ssrLoadModule('/src/routes/platform-layout.ts'),
     vite.ssrLoadModule('/src/rendering/putrajaya-interchange.ts'),
     vite.ssrLoadModule('/src/routes/erl-wayfinding.ts'),
+    vite.ssrLoadModule('/src/rendering/weather-shelter.ts'),
   ])
 } finally {
   await vite.close()
@@ -47,8 +48,46 @@ const { Corridor } = geography
 const { makeMappedScenery } = mesh
 const { roadOffsets, roadApproachLift } = surface
 const { StationClearance, stationShoulder } = clearance
-const { renderedStructures, makeTunnelShell } = tunnel
+const { renderedStructures, makeTunnelShell, tunnelCrossSection } = tunnel
 const { overviewPlatformAt, platformLens } = overview
+const { RailwayWeatherShelter } = weatherShelter
+for (const route of [...Object.values(routes), ...Object.values(mrt.putrajayaRoutes)]) {
+  const structures = renderedStructures(route)
+  const shelter = new RailwayWeatherShelter(route, structures)
+  const frame = s => ground.corridorFrame(route, { railDatum: () => 0 }, s)
+  const fromWorld = (s, x, y, near) => {
+    const center = frame(s)
+    return shelter.fromWorld({ x: center.x + center.nx * x, y: center.y + y, z: center.z + center.nz * x }, near, frame)
+  }
+  const [portal, end] = structures.find(([from, to, kind]) => kind === 'tunnel' && from > 25 && to - from > 100)
+  const inside = portal + 35
+  const { right, ceiling } = tunnelCrossSection(route, inside)
+  assert.equal(shelter.at([inside, 0, 3.2]), 'tunnel')
+  assert.equal(shelter.at([portal - 2, 0, 3.2]), 'open')
+  assert.equal(fromWorld(inside, 0, 3.2, portal - 15), 'tunnel', 'A photo eye can enter the bore while the train is outside')
+  assert.equal(fromWorld(portal - 2, 0, 3.2, inside), 'open', 'A photo eye can move out while the train stays underground')
+  assert.equal(fromWorld(inside, 0, ceiling + 4, inside), 'open')
+  assert.equal(shelter.at([inside, right + 3, 3.2]), 'open')
+  assert.equal(shelter.at([end - 2, 0, 3.2]), 'tunnel')
+  const airportTerminalOne = route.stations.find(station => station.id === 'terminal1')
+  if (airportTerminalOne) assert.notEqual(shelter.at([airportTerminalOne.position, 0, 3.2]), 'open')
+  for (const station of route.stations.filter(station => /^terminal[12]$/.test(station.id))) {
+    for (const roof of shelter.airportAtStation(station)) {
+      const center = (roof.from + roof.to) / 2
+      assert.equal(shelter.at([center, 0, 3.2]), 'roof')
+      assert.equal(fromWorld(center, 0, 3.2, center - 45), 'roof')
+      assert.equal(fromWorld(center, 0, roof.height + 2, center - 45), 'open')
+      assert.equal(shelter.at([center, roof.center + roof.width / 2 + 2, 3.2]), 'open')
+      assert(!structures.some(([start, end, kind]) => kind === 'tunnel' && start < roof.to && end > roof.from))
+    }
+  }
+  const mrtStation = route.stations.find(station => station.structure === 'elevated' && station.id !== 'mrt-py-35')
+  if (mrtStation) {
+    assert.equal(shelter.at([mrtStation.position, 0, 3.2]), 'roof')
+    assert.equal(shelter.at([mrtStation.position, 0, 8.8]), 'open')
+  }
+}
+console.log('Rain shelter follows camera position above, beside and inside both railway corridors in both directions.')
 const terrainCell = 40
 const cellKey = (x, z) => x + ',' + z
 function terrainProbes(route, frame, structures) {

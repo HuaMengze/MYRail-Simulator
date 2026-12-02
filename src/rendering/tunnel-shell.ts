@@ -28,6 +28,12 @@ export function renderedStructures(route: RailRoute): TrackStructure[] {
 
 type Track = (position: number, lateral: number, height: number) => T.Vector3
 
+export function tunnelCrossSection(route: RailRoute, position: number) {
+  const other = opposingTrackHeight(route, position)
+  return { left: -7.19 - 1.7 * stationShoulder(route, position), right: tunnelRightWall(route, position),
+    other, ceiling: 7.12 + Math.max(0, other), bottom: Math.min(0, other) }
+}
+
 export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, from: number, to: number, portalStart: boolean, portalEnd: boolean) {
   const positions: number[] = [], indices: number[] = [], divider: number[] = []
   const color: number[] = []
@@ -39,11 +45,7 @@ export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, 
   const rows = divisions + 1
   for (let row = 0; row < rows; row++) {
     const position = T.MathUtils.lerp(from, to, row / divisions)
-    const left = -7.19 - 1.7 * stationShoulder(route, position)
-    const right = tunnelRightWall(route, position)
-    const other = opposingTrackHeight(route, position)
-    const ceiling = 7.12 + Math.max(0, other)
-    const bottom = Math.min(0, other)
+    const { left, right, other, ceiling, bottom } = tunnelCrossSection(route, position)
     const profile = [
       [left, bottom - .78], [left, ceiling],
       [left, ceiling], [right, ceiling],

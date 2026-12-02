@@ -12,7 +12,7 @@ import { makeMappedScenery } from './corridor-mesh'
 import { StationClearance, stationShoulder } from './station-clearance'
 import { corridorFrame, groundOffset, mappedHeight } from './corridor-ground'
 import { corridorTerrainGeometry } from './corridor-terrain'
-import { airportHallHalfLength, trackRainExposure } from '../routes/rail-cover'
+import { trackRainExposure } from '../routes/rail-cover'
 import { boardingEdge, laidOutStations, opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing, sidePlatformShoulder, sidePlatformWidth } from '../routes/platform-layout'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagTrackWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
@@ -33,6 +33,8 @@ import type { InterchangeRenderData } from './putrajaya-interchange'
 import { makeTunnelShell, renderedStructures } from './tunnel-shell'
 import { tunnelRightWall, tunnelStationLight } from './tunnel-profile'
 import { overviewPlatformAt, platformLens } from './overview-camera'
+import { platformWeatherRoof, RailwayWeatherShelter, stationShellEdges } from './weather-shelter'
+import type { TrackEye } from './weather-shelter'
 import { batch, segment } from './scene-batch'
 import type { Placement } from './scene-batch'
 import type { RenderWork } from './journey-benchmark'
@@ -85,6 +87,7 @@ function randomGenerator(seed: number) {
 export class RailwayView {
   private scene = new T.Scene()
   private camera = new T.PerspectiveCamera(56, 1, 0.14, 1550)
+  private readonly shelter: RailwayWeatherShelter
   private overviewWideFov = 56
   private rig = new T.Group()
   private cab = new T.Group()
@@ -135,6 +138,7 @@ export class RailwayView {
     this.atmosphere = new Atmosphere(this.scene, this.rig, this.cab)
     this.applyQuality()
     this.structures = renderedStructures(route)
+    this.shelter = new RailwayWeatherShelter(route, this.structures)
     this.trackExposure = trackRainExposure(route)
     this.stationClearance = new StationClearance(route, s => this.track(s), this.structures, interchange && {
       stop: interchange.otherStop,
@@ -572,9 +576,8 @@ export class RailwayView {
     const stationLights = new T.MeshBasicMaterial({ color: '#f2d9a2' })
     const line = material('#e4af46')
     const canopy = material(terminal ? '#354955' : id === 'bandar' ? '#5a7884' : id === 'putrajaya' ? '#808f8d' : '#567069')
-    const hallRadius = airportHallHalfLength(station)
-    const atAirport = hallRadius > 0
-    const hallRoof = atAirport ? material('#9fa6a6') : null
+    const airportRoofs = this.shelter.airportAtStation(station)
+    const hallRoof = airportRoofs.length ? material('#9fa6a6') : null
     const pillar = material('#c0c0a8')
     const stationBox = structure === 'elevated' && id !== 'mrt-py-35'
     const stationShell = stationBox ? material('#99a5aa') : null
@@ -589,7 +592,8 @@ export class RailwayView {
     const platformWidth = island ? gap - 2 * boardingEdge : side ? sidePlatformWidth : 6.15
     const platformTop = layout ? mrtBoardingHeight : .28
     const platformBottom = layout ? -.4 : -.2
-    const shellEdges = island ? [-3.05, gap + 3.05] : side ? [-8.23, gap + 8.23] : [-8.23, 8.16]
+    const shellEdges = stationShellEdges(station)
+    const roof = platformWeatherRoof(station, shellEdges)
     const stripe = boardingEdge + .18
     const stripeEdges = island ? [stripe, gap - stripe] : side ? [-stripe, gap + stripe] : [-2.09]
     const level = (lateral: number) => stacked && lateral > gap ? opposingTrackHeight(this.route, s) : 0
@@ -605,12 +609,9 @@ export class RailwayView {
         geometry: segment(this.track(from, edge, platformTop + .014 + level(edge)),
           this.track(to, edge, platformTop + .014 + level(edge)), .18, .026), mat: line,
       })
-      if (!structure) parts.push({ geometry: segment(this.track(from, -5.2, 4.4), this.track(to, -5.2, 4.4), 6.6, 0.29), mat: canopy })
+      if (roof) parts.push({ geometry: segment(this.track(from, roof.center, roof.height),
+        this.track(to, roof.center, roof.height), roof.width, roof.depth), mat: stationShell ?? canopy })
       if (stationShell && stationGlass) {
-        const roofCenter = layout ? gap / 2 : 0
-        const roofWidth = layout ? shellEdges[1] - shellEdges[0] + .6 : 17.6
-        parts.push({ geometry: segment(this.track(from, roofCenter, 7.75),
-          this.track(to, roofCenter, 7.75), roofWidth, .33), mat: stationShell })
         for (const edge of shellEdges) {
           parts.push(
             { geometry: segment(this.track(from, edge, 1.28), this.track(to, edge, 1.28), .23, 2.06), mat: stationShell },
@@ -624,11 +625,14 @@ export class RailwayView {
         for (const x of lights) parts.push({ geometry: segment(this.track(from, x, 5.6 + level(x)),
           this.track(to, x, 5.6 + level(x)), .12, .08), mat: stationLights })
       }
-      const insideTunnel = this.inTunnel(from)
-      if (hallRoof && !insideTunnel && Math.abs(offset) < hallRadius) {
-        parts.push({ geometry: segment(this.track(from, 1.1, 8.04), this.track(to, 1.1, 8.04), 18.9, 0.75), mat: hallRoof })
-        parts.push({ geometry: segment(this.track(from, 8.1, 3.22), this.track(to, 8.1, 3.22), 0.31, 7.48), mat: hallRoof })
-        parts.push({ geometry: segment(this.track(from, 2.8, 7.57), this.track(to, 2.8, 7.57), 0.28, 0.095), mat: stationLights })
+      if (hallRoof) for (const hall of airportRoofs) {
+        const start = Math.max(from, hall.from), end = Math.min(to, hall.to)
+        if (start < end) {
+          parts.push({ geometry: segment(this.track(start, hall.center, hall.height),
+            this.track(end, hall.center, hall.height), hall.width, hall.depth), mat: hallRoof })
+          parts.push({ geometry: segment(this.track(start, 8.1, 3.22), this.track(end, 8.1, 3.22), 0.31, 7.48), mat: hallRoof })
+          parts.push({ geometry: segment(this.track(start, 2.8, 7.57), this.track(end, 2.8, 7.57), 0.28, 0.095), mat: stationLights })
+        }
       }
       for (const { geometry, mat } of parts) {
         const mesh = addBox(group, mat, geometry.p.x, geometry.p.y, geometry.p.z, geometry.s.x, geometry.s.y, geometry.s.z)
@@ -645,7 +649,7 @@ export class RailwayView {
           const support = this.track(from, edge, 3.96)
           addBox(group, stationShell, support.x, support.y, support.z, .40, 7.55, .47)
         }
-        if (hallRoof && !insideTunnel && Math.abs(offset) < length * 0.41) {
+        if (hallRoof && airportRoofs.some(hall => from >= hall.from && from < hall.to)) {
           const support = this.track(from, -7.45, 3.96)
           addBox(group, pillar, support.x, support.y, support.z, 0.53, 7.35, 0.55)
         }
@@ -848,36 +852,37 @@ export class RailwayView {
 
   cabInTunnel(position: number) { return this.inTunnel(position + this.playerFrontOffset) }
 
-  private listenerPosition(position: number) {
-    const { carLength, carPitch } = this.playerTrain.layout
-    const offset = this.mode === 'chase' ? 26 : this.mode === 'passenger' && this.coach !== null ? carLength / 2 + this.coach * carPitch : 0
-    return position + this.playerFrontOffset - offset
+  private overviewEye(position: number, platform?: Station): TrackEye {
+    if (platform) return [platform.position + platform.platformLength / 2 + 16, 2, 5.1]
+    const front = position + this.playerFrontOffset
+    const enclosed = this.inTunnel(front) || this.inTunnel(front + 23)
+    return enclosed ? [front + 16, 3, 4.6] : [front + 23, 7.1, 8.8]
   }
 
-  weatherExposed(position: number) {
-    if (this.photo && this.photo.position.y > this.frame(position).y + 9) return true
-    if (this.route.electrification === 'third-rail' && this.inTunnel(position) && (this.mode === 'overview' || this.photo)) return false
-    return this.mode === 'overview' || !this.inTunnel(this.listenerPosition(position))
+  private chaseEye(position: number): TrackEye {
+    const front = position + this.playerFrontOffset
+    const nearStructure = this.inTunnel(front, 26)
+    const atStation = this.route.stations.some(station => Math.abs(station.position - position) < 170)
+    return [front - 26, 3.3, nearStructure || atStation ? 4.9 : 7.5]
   }
 
-  rainExposed(position: number) {
-    if (!this.weatherExposed(position)) return false
-    if (this.photo || this.mode === 'overview') return true
-    const listener = this.listenerPosition(position)
-    return !this.route.stations.some(station => Math.abs(station.position - listener) < airportHallHalfLength(station))
+  weatherShelter(position: number) {
+    const front = position + this.playerFrontOffset
+    if (this.photo) return this.shelter.fromWorld(this.photo.position, front, s => this.frame(s))
+    if (this.mode === 'overview') return this.shelter.at(this.overviewEye(position, overviewPlatformAt(this.route.stations, position)))
+    if (this.mode === 'chase') return this.shelter.at(this.chaseEye(position))
+    if (this.mode === 'passenger' && this.coach !== null && this.playerTrain.observation) {
+      const { carLength, carPitch } = this.playerTrain.layout
+      const [x, height, z] = this.playerTrain.observation.seats[this.seat].eye
+      return this.shelter.at([front - carLength / 2 - this.coach * carPitch - z, x, height + .13])
+    }
+    return this.shelter.at([front, .09, this.mode === 'cab' ? 3.18 : 2.78])
   }
 
   private drawOverview(position: number) {
     const platform = overviewPlatformAt(this.route.stations, position)
     this.lastInspection = platform?.name ?? null
-    if (platform) {
-      const end = platform.position + platform.platformLength / 2
-      this.rig.position.copy(this.track(end + 16, 2, 5.1))
-    } else {
-      const front = position + this.playerFrontOffset
-      const enclosed = this.inTunnel(front) || this.inTunnel(front + 23)
-      this.rig.position.copy(this.track(front + (enclosed ? 16 : 23), enclosed ? 3 : 7.1, enclosed ? 4.6 : 8.8))
-    }
+    this.rig.position.copy(this.track(...this.overviewEye(position, platform)))
     const { carLength } = this.playerTrain.layout
     this.playerTrain.cars[0].localToWorld(this.aim.set(0, 1.8, -carLength / 2))
     const fov = platform ? platformLens(this.rig.position.distanceTo(this.aim), this.overviewWideFov) : this.overviewWideFov
@@ -976,9 +981,7 @@ export class RailwayView {
       this.rig.lookAt(this.aim.multiplyScalar(-1).addScaledVector(this.rig.position, 2))
     } else if (this.mode === 'chase') {
       this.lastInspection = null
-      const nearbyStructure = this.inTunnel(front, 26)
-      const atStation = this.route.stations.some(station => Math.abs(station.position - position) < 170)
-      this.rig.position.copy(this.track(front - 26, 3.3, nearbyStructure || atStation ? 4.9 : 7.5))
+      this.rig.position.copy(this.track(...this.chaseEye(position)))
       this.aim.copy(this.track(front + 5, 0, 2.45))
       this.camera.rotation.x = 0
       this.rig.lookAt(this.aim.multiplyScalar(-1).addScaledVector(this.rig.position, 2))
@@ -989,15 +992,15 @@ export class RailwayView {
       this.camera.rotation.x = -0.027
       this.rig.rotation.set(0, this.signHeading(front), Math.sin(position * 0.054) * Math.min(speed / 30, 1) * 0.003)
     }
-    const covered = !this.weatherExposed(position)
+    const shelter = this.weatherShelter(position)
     const dome = this.atmosphere.sky
     dome.position.copy(this.rig.position)
     const heading = this.frame(front)
     const cameraSpeed = this.photo || (this.mode === 'overview' && this.lastInspection) ? 0 : speed
     const weather = environment.lightning && (state.phase === 'complete' || state.phase === 'overrun')
       ? { ...environment, lightning: 0 } : environment
-    this.wiper.rotation.z = this.atmosphere.update(weather, cameraSpeed, covered, !this.photo && this.mode === 'cab',
-      { x: heading.nz, z: -heading.nx }, !this.rainExposed(position), tunnelStationLight(this.route, position))
+    this.wiper.rotation.z = this.atmosphere.update(weather, cameraSpeed, shelter === 'tunnel', !this.photo && this.mode === 'cab',
+      { x: heading.nz, z: -heading.nx }, shelter !== 'open', tunnelStationLight(this.route, position))
     if (this.cab.visible) this.desk.update(state)
     const beam = this.atmosphere.headlight
     beam.position.copy(this.track(front + .68, 0, 1.17))

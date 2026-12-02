@@ -258,6 +258,7 @@ export function App() {
     let speed = 0, throttle = 0, brake = 0, position = Number.NaN
     let listening: ListeningPosition = 'cab'
     let covered = false
+    let exposedToRain = false
     let doorRun = simRef.current
     let cached = simRef.current.state
     let lastPublished = cached
@@ -381,9 +382,10 @@ export function App() {
         frameWeather = environmentFor(now)
         announceWeather(frameWeather)
         const view = viewRef.current
-        const exposed = view?.weatherExposed(cached.position) ?? true
-        const nextCovered = !exposed
-        sound?.setRain(view?.rainExposed(cached.position) ? frameWeather.rain : 0, view?.insideTrain ?? true)
+        const shelter = view?.weatherShelter(cached.position)
+        const nextCovered = shelter === 'tunnel'
+        exposedToRain = shelter === 'open'
+        sound?.setRain(exposedToRain ? frameWeather.rain : 0, view?.insideTrain ?? true)
         const heardThunder = view && cached.phase !== 'complete' && cached.phase !== 'overrun' ? frameWeather.thunder : 0
         sound?.setThunder(heardThunder, view?.insideTrain ?? true, nextCovered)
         observeLesson(cached)
@@ -420,7 +422,7 @@ export function App() {
       }
       const movingTraffic = cached.traffic?.trains.some(train => train.speed > 0 && Math.abs(train.front - cached.position) < 1530)
       const view = viewRef.current
-      const fastWeather = (view?.rainExposed(cached.position) && frameWeather.rain > .025)
+      const fastWeather = (frameWeather.rain > .025 && exposedToRain)
         || view?.glassAnimationActive || (view?.inCab && frameWeather.wipers === 'on')
       const environmentPaint = Math.floor(simRef.current.simulatedSeconds * (fastWeather ? 60 : 5))
       let measuredWork: RenderWork | undefined

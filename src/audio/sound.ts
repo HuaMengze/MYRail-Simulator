@@ -1,8 +1,20 @@
 import { fetchLocalAsset } from '../local-assets'
 import { brakeNotches, powerNotches } from '../physics/controls'
 import { announcementAudioPath } from './announcements'
+import type { AnnouncementKind } from './announcements'
 
 export type ListeningPosition = 'cab' | 'passenger' | 'outside'
+
+type Playback = {
+  id: string
+  kind: AnnouncementKind
+  accelerated?: boolean
+  replay?: boolean
+  relevant?: () => boolean
+  caption: (duration?: number) => void
+}
+
+function isStop(kind?: AnnouncementKind) { return kind === 'arrival' || kind === 'terminal' }
 
 const acoustics = {
   cab: { level: .82, cutoff: 2900, paLevel: .82, paCutoff: 3100, reflection: .09 },
@@ -36,6 +48,8 @@ export class TrainAudio {
   private latestMix: [number, number, number, ListeningPosition, boolean] = [0, 0, 0, 'cab', false]
   private announcementSource?: AudioBufferSourceNode
   private announcementRequest?: AbortController
+  private activeAnnouncement?: Playback
+  private pendingAnnouncement?: Playback
 
   toggle() { return this.setEnabled(!this.wantsSound) }
 
@@ -246,18 +260,38 @@ export class TrainAudio {
     }
   }
 
-  async announce(id: string) {
-    if (!this.enabled || !this.context || !this.paMix) return
-    this.stopAnnouncement()
+  announce(playback: Playback) {
+    if (!this.enabled) {
+      playback.caption()
+      return
+    }
+    if (playback.replay || (playback.accelerated && isStop(playback.kind) && this.activeAnnouncement
+      && !this.activeAnnouncement.replay && !isStop(this.activeAnnouncement.kind))) this.stopAnnouncement()
+    if (this.activeAnnouncement) {
+      if (!this.pendingAnnouncement || !isStop(this.pendingAnnouncement.kind) || isStop(playback.kind)) {
+        this.pendingAnnouncement = playback
+      }
+      return
+    }
+    void this.playAnnouncement(playback)
+  }
+
+  private async playAnnouncement(playback: Playback) {
+    if (!this.enabled || playback.relevant?.() === false) return
     const request = new AbortController()
+    this.activeAnnouncement = playback
     this.announcementRequest = request
-    const context = this.context
-    const mix = this.paMix
+    const context = this.context!
+    const mix = this.paMix!
     try {
-      const response = await fetchLocalAsset(announcementAudioPath(id), { signal: request.signal })
+      const response = await fetchLocalAsset(announcementAudioPath(playback.id), { signal: request.signal })
       if (!response.ok) throw new Error('Announcement unavailable')
       const clip = await context.decodeAudioData(await response.arrayBuffer())
       if (request.signal.aborted || !this.enabled) return
+      if (playback.relevant?.() === false) {
+        this.finishAnnouncement(request)
+        return
+      }
       const voice = context.createBufferSource()
       voice.buffer = clip
       const filter = context.createBiquadFilter()
@@ -271,20 +305,37 @@ export class TrainAudio {
         voice.disconnect()
         filter.disconnect()
         paGain.disconnect()
-        if (this.announcementSource === voice) this.announcementSource = undefined
+        this.finishAnnouncement(request)
       }
       this.bell()
       voice.start(context.currentTime + 0.52)
+      playback.caption((clip.duration + .52) * 1000)
     } catch (error) {
-      if (!request.signal.aborted) console.warn('Unable to play station announcement', error)
+      if (request.signal.aborted) return
+      console.warn('Unable to play station announcement', error)
+      if (playback.relevant?.() !== false) playback.caption()
+      this.finishAnnouncement(request)
     }
   }
 
+  private finishAnnouncement(request: AbortController) {
+    if (this.announcementRequest !== request) return
+    const next = this.pendingAnnouncement
+    this.pendingAnnouncement = undefined
+    this.activeAnnouncement = undefined
+    this.announcementRequest = undefined
+    this.announcementSource = undefined
+    if (next) void this.playAnnouncement(next)
+  }
+
   stopAnnouncement() {
+    const source = this.announcementSource
+    this.pendingAnnouncement = undefined
+    this.activeAnnouncement = undefined
     this.announcementRequest?.abort()
     this.announcementRequest = undefined
-    this.announcementSource?.stop()
     this.announcementSource = undefined
+    source?.stop()
   }
 
   dispose() {

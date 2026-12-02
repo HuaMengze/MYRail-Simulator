@@ -497,13 +497,26 @@ export function App() {
     setFeedback(message)
     if (message) feedbackTimer.current = window.setTimeout(() => setFeedback(null), 4200)
   }
-  function present(cue: Announcement) {
-    clearTimeout(subtitleTimer.current)
-    setCurrentAnnouncement(cue)
-    setLastAnnouncement(cue)
-    lastCue.current = cue
-    subtitleTimer.current = window.setTimeout(() => setCurrentAnnouncement(null), cue.duration)
-    void audioRef.current?.announce(cue.id)
+  function present(cue: Announcement, replay = false) {
+    if (!replay) {
+      setLastAnnouncement(cue)
+      lastCue.current = cue
+    }
+    const caption = (duration = cue.duration) => {
+      clearTimeout(subtitleTimer.current)
+      setCurrentAnnouncement(cue)
+      subtitleTimer.current = window.setTimeout(() => setCurrentAnnouncement(null), duration)
+    }
+    const stationIndex = simRef.current.state.stationIndex
+    const relevant = !replay && (cue.kind === 'next' || cue.kind === 'approach') ? () => {
+      const state = simRef.current.state
+      return state.stationIndex === stationIndex && !state.doors
+        && state.phase !== 'complete' && state.phase !== 'overrun'
+    } : undefined
+    const audio = audioRef.current
+    if (audio) audio.announce({ id: cue.id, kind: cue.kind, replay, relevant, caption,
+      accelerated: passengerRef.current && rideSpeedRef.current > 1 })
+    else caption()
   }
   function environmentFor(now = performance.now()) {
     return environmentAt(environmentRef.current, simRef.current.simulatedSeconds, worldClock.read(now))
@@ -746,19 +759,21 @@ export function App() {
   }
   async function toggleAudio() {
     try {
+      const run = cuesRef.current
       const next = !audioWanted.current
       audioWanted.current = next
       setAudio(next)
-      if (await audioRef.current?.setEnabled(next) && currentAnnouncement) present(currentAnnouncement)
+      if (await audioRef.current?.setEnabled(next) && run === cuesRef.current && currentAnnouncement) present(currentAnnouncement, true)
     } catch { notify('audioError') }
   }
   async function replay() {
     if (!lastAnnouncement) return
+    const run = cuesRef.current
     try {
       audioWanted.current = true
       setAudio(true)
       await audioRef.current?.setEnabled(true)
-      present(lastAnnouncement)
+      if (run === cuesRef.current) present(lastAnnouncement, true)
     } catch { notify('audioError') }
   }
   async function toggleFull() {

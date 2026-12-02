@@ -36,6 +36,7 @@
 | 换乘站邻线场景 | `rendering/putrajaya-interchange.ts` 使用 `rendering/scene-batch.ts` 分段合批，由 `rendering/railway-view.ts` 按距车站里程加载和释放 | `pnpm test:scenery` 与两侧摄影机位 |
 | 车体、车厢、连接与停车对位 | `trains/emu-model.ts`、`trains/erl-livery.ts`、`trains/passenger-coach.ts`、`rendering/train-placement.ts` | `pnpm test:line`、`pnpm test:scenery` |
 | 车内信息屏 | `gameplay/passenger-display.ts`、`trains/onboard-display.ts` | `pnpm test:line` 与客厢过道视角 |
+| 车内报站 | `audio/announcements.ts` 提供运行触发和文案，`audio/sound.ts` 管理播放与队列，`ui/app.tsx` 按实际音频时长显示字幕 | `pnpm test:line` 与短站间观光 |
 | HUD、线路图、设置 | `ui/driver-hud.tsx`、`ui/geographic-map.tsx`、`ui/route-dialog.tsx`、`ui/drive-preferences.tsx` 按界面选读 | 构建与浏览器 |
 | 综合路网 | `ui/geographic-map.tsx` 在共用的东、南坐标系投影驾驶目录中的服务。换乘点来自 `routes/network.ts`，官方对照图由 `ui/route-dialog.tsx` 按需加载 | `pnpm test:line` 与地图浏览器复验 |
 | 存档、记录、操作说明 | `ui/run-record-dialogs.tsx`、`ui/controls-dialog.tsx`。存档格式见 `engine/run-save.ts` | `pnpm test:line` 与浏览器 |

@@ -4,6 +4,7 @@ import type { ServiceId, StationId } from '../routes/services'
 export type AnnouncementKind = 'welcome' | 'next' | 'approach' | 'arrival' | 'terminal'
 export interface Announcement {
   id: string
+  kind: AnnouncementKind
   ms: string
   en: string
   duration: number
@@ -69,7 +70,7 @@ export function announcement(kind: AnnouncementKind, station: string, service: C
       ]
   }
   const variant = service === 'express' && (kind === 'welcome' || kind === 'terminal') ? 'express-' : ''
-  return { id: variant + kind + '-' + station, ms: phrases[0], en: phrases[1],
+  return { id: variant + kind + '-' + station, kind, ms: phrases[0], en: phrases[1],
     duration: Math.max(6500, 2600 + (phrases[0].length + phrases[1].length) * 83) }
 }
 

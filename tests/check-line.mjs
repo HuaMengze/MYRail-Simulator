@@ -109,6 +109,8 @@ try {
   TrainSimulation = physics.TrainSimulation
   const { TrainAudio } = await vite.ssrLoadModule('/src/audio/sound.ts')
   const nativeAudio = globalThis.AudioContext
+  const nativeDocument = globalThis.document
+  const nativeFetch = globalThis.fetch
   const oscillators = [], buffers = [], gainLevels = []
   const parameter = () => ({
     value: 0,
@@ -141,6 +143,7 @@ try {
     createDelay() { return mockNode() }
     createBuffer() { return { getChannelData: () => new Float32Array(4) } }
     createBufferSource() { const node = mockNode(); buffers.push(node); return node }
+    async decodeAudioData() { return { duration: 7 } }
   }
   try {
     const audio = new TrainAudio()
@@ -192,9 +195,66 @@ try {
     await pending.setEnabled(false)
     assert.equal(await activation, false, 'Muting during browser activation keeps sound off')
     pending.dispose()
+
+    const captions = [], requests = []
+    globalThis.document = { baseURI: 'https://localhost/game/', getElementById: () => null }
+    globalThis.fetch = async (url, { signal }) => {
+      requests.push({ url: url.pathname, signal })
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) }
+    }
+    const pa = new TrainAudio()
+    await pa.setEnabled(true)
+    const enqueue = (kind, options = {}) => pa.announce({
+      id: kind + '-salak', kind, caption: duration => captions.push([kind, duration]), ...options,
+    })
+    const flush = () => new Promise(resolve => setImmediate(resolve))
+    enqueue('next')
+    await flush()
+    const next = buffers.at(-1)
+    enqueue('approach')
+    enqueue('arrival')
+    assert.equal(requests.length, 1)
+    assert(!next.stopped, 'Normal speed lets the bilingual clip finish')
+    next.onended()
+    await flush()
+    assert.deepEqual(captions, [['next', 7520], ['arrival', 7520]])
+    assert.equal(requests.at(-1).url, '/game/pa/arrival-salak.mp3')
+    buffers.at(-1).onended()
+
+    enqueue('approach')
+    await flush()
+    const approach = buffers.at(-1)
+    enqueue('arrival', { accelerated: true })
+    await flush()
+    assert(approach.stopped, 'Accelerated travel cuts short approach audio for a stop')
+    approach.onended()
+    let stillRelevant = true
+    enqueue('next', { relevant: () => stillRelevant })
+    stillRelevant = false
+    buffers.at(-1).onended()
+    assert.equal(requests.length, 4, 'Expired announcements are skipped before fetching')
+
+    enqueue('welcome')
+    const welcome = requests.at(-1)
+    enqueue('replay', { kind: 'arrival', replay: true })
+    await flush()
+    assert(welcome.signal.aborted, 'Manual replay supersedes a loading clip')
+    const replay = buffers.at(-1)
+    enqueue('terminal', { accelerated: true })
+    assert(!replay.stopped, 'Accelerated cues respect manual replay')
+    await pa.setEnabled(false)
+    replay.onended()
+    assert(replay.stopped)
+    assert.equal(requests.length, 6, 'Muting clears pending audio')
+    enqueue('terminal')
+    assert.deepEqual(captions.at(-1), ['terminal', undefined], 'Muted gameplay still gets captions')
+    pa.dispose()
   } finally {
     if (nativeAudio === undefined) delete globalThis.AudioContext
     else globalThis.AudioContext = nativeAudio
+    if (nativeDocument === undefined) delete globalThis.document
+    else globalThis.document = nativeDocument
+    globalThis.fetch = nativeFetch
   }
   console.log('Traction layers, tunnel and PA acoustics, brake intensity, horn, doors and mute behavior passed.')
   const { qualityPresets, parseQuality, renderRatio } = await vite.ssrLoadModule('/src/rendering/quality.ts')

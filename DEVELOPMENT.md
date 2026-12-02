@@ -197,6 +197,7 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 - Alpha 59 让随车小地图、单线图和综合图使用等宽高的视口，并按轨迹外接范围居中。浏览器核对三项服务的桌面图框、400 像素窄屏和官方图预览。
 - Alpha 61 为机场铁路六站绘制双面站牌，按线路停站表区分 Transit 与 Ekspres，终点牌显示到达。KL Sentral、Bandar Tasik Selatan 和 Putrajaya 显示对应的换乘信息。Salak Tinggi 的双站台分别显示两个方向。字体、尺寸和安装位置采用游戏设计，服务与换乘按公开资料核对。 [ERL 服务资料](https://www.kliaekspres.com/products-fares/klia-transit/) · [MRT Corp 路网资料](https://www.mymrt.com.my/projects/travel-with-mrt/) · [MRT Corp 布城换乘](https://www.mymrt.com.my/projects/putrajaya-line/stations/putrajaya-sentral/)
 - Alpha 62 默认启用动态天气。初始运行和新发车生成种子，启动时同步设置轨面附着模型。读档使用存档天气和种子，早期缺少环境字段的存档按旧默认晴天恢复。ERL 及 MRT 音频统一为 MP3，播放路径继续由报站 ID 构造。
+- Alpha 63 在音频模块保留一条待播广播。正常速度播放完当前音频，待播进站提示会让位给到站提示，已失效的下一站或进站提示直接丢弃。倍速下，到站与终点优先于当前的自动行进提示，语音速度保持 1×。字幕使用实际音轨时长，静音时仍可读。手动重播立即播放，静音、换车次、读档和拍照入口清空队列。
 
 ### 重新生成车内广播
 

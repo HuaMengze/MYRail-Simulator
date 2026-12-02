@@ -1087,10 +1087,12 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
     assert(localized(0, sheltered, to - 25) <= localized(0, sheltered))
     const salak = route.stations.find(station => station.id === 'salak').position
     assert.equal(localized(0, salak), .8, 'Open track remains fully exposed')
+    const hall = route.stations.find(station => station.id === 'terminal1').position
+    assert(Math.abs(localized(0, hall) - .93) < 1e-7, 'KLIA T1 is partly sheltered in both directions')
+    for (const approach of [-350, 350]) assert.equal(localized(0, hall + approach), .8, 'Neither approach is fully underground')
+    const towardsT2 = route.direction === 'airport' ? 1 : -1
+    assert(Math.abs(localized(0, hall + towardsT2 * 1550) - .98) < 1e-7, 'The KLIA T2 bore still shelters the rail')
   }
-  const hall = routes.airport.stations.find(station => station.id === 'terminal1').position
-  const airportGrip = weatherRailGrip({ ...defaultEnvironment, weather: 'storm' }, routes.airport)
-  assert(Math.abs(airportGrip(0, hall) - .93) < 1e-7, 'Tracks under airport halls are partly sheltered')
   const dynamicGrip = weatherRailGrip(settings)
   assert(dynamicGrip(firstDry) < 1 && dynamicGrip(firstDry + 50) > dynamicGrip(firstDry))
   const motion = { speed: 25, acceleration: 0, brake: 0, throttle: 4, emergency: false, intervention: false, grade: 0 }

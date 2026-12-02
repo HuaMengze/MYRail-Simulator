@@ -49,7 +49,14 @@ function makeRoute(trace: Trace, direction: Direction, serviceId: ServiceId): Ro
   const cityChain = (position: number) => toAirport ? position : length - position
   const calls = stations.flatMap((station, index) => service.stopIds.some(id => id === station.id) ? [index] : [])
   const speedZones = speedProfile(calls.map(index => stations[index]))
-  const structures: Trace['structures'] = trace.structures.filter(([a, b]) => b - a > 18)
+  const terminalOne = stations.find(station => station.id === 'terminal1')!.position
+  const structures: Trace['structures'] = trace.structures.filter(([from, to, kind]) => {
+    if (to - from <= 18) return false
+    // The inbound trace tags one continuous approach across T1 as a tunnel.
+    // Keep the separately mapped T2 bore and model the Level 1 hall as a station roof.
+    const crossesTerminalApproaches = from < terminalOne - 500 && to > terminalOne + 500
+    return kind !== 'tunnel' || !crossesTerminalApproaches
+  })
   if (toAirport) structures[0] = [-210, structures[0][1], 'tunnel']
   else structures.push([length, length + 150, 'tunnel'])
   return defineRoute({

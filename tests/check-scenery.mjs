@@ -59,18 +59,26 @@ for (const route of [...Object.values(routes), ...Object.values(mrt.putrajayaRou
     const center = frame(s)
     return shelter.fromWorld({ x: center.x + center.nx * x, y: center.y + y, z: center.z + center.nz * x }, near, frame)
   }
-  const [portal, end] = structures.find(([from, to, kind]) => kind === 'tunnel' && from > 25 && to - from > 100)
-  const inside = portal + 35
+  const airportTerminalOne = route.stations.find(station => station.id === 'terminal1')
+  const towardsT2 = route.direction === 'city' ? -1 : 1
+  const [portal, end] = airportTerminalOne
+    ? structures.find(([from, to, kind]) => {
+      const bore = airportTerminalOne.position + towardsT2 * 1550
+      return kind === 'tunnel' && from < bore && bore < to
+    })
+    : structures.find(([from, to, kind]) => kind === 'tunnel' && from > 25 && to - from > 100)
+  const mouth = towardsT2 === -1 ? end : portal
+  const inside = mouth + towardsT2 * 35
+  const outside = mouth - towardsT2 * 2
   const { right, ceiling } = tunnelCrossSection(route, inside)
   assert.equal(shelter.at([inside, 0, 3.2]), 'tunnel')
-  assert.equal(shelter.at([portal - 2, 0, 3.2]), 'open')
-  assert.equal(fromWorld(inside, 0, 3.2, portal - 15), 'tunnel', 'A photo eye can enter the bore while the train is outside')
-  assert.equal(fromWorld(portal - 2, 0, 3.2, inside), 'open', 'A photo eye can move out while the train stays underground')
+  assert.equal(shelter.at([outside, 0, 3.2]), 'open')
+  assert.equal(fromWorld(inside, 0, 3.2, outside), 'tunnel', 'A photo eye can enter the bore while the train is outside')
+  assert.equal(fromWorld(outside, 0, 3.2, inside), 'open', 'A photo eye can move out while the train stays underground')
   assert.equal(fromWorld(inside, 0, ceiling + 4, inside), 'open')
   assert.equal(shelter.at([inside, right + 3, 3.2]), 'open')
   assert.equal(shelter.at([end - 2, 0, 3.2]), 'tunnel')
-  const airportTerminalOne = route.stations.find(station => station.id === 'terminal1')
-  if (airportTerminalOne) assert.notEqual(shelter.at([airportTerminalOne.position, 0, 3.2]), 'open')
+  if (airportTerminalOne) assert.equal(shelter.at([airportTerminalOne.position, 0, 3.2]), 'roof')
   for (const station of route.stations.filter(station => /^terminal[12]$/.test(station.id))) {
     for (const roof of shelter.airportAtStation(station)) {
       const center = (roof.from + roof.to) / 2

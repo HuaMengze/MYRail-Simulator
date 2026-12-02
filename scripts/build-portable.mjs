@@ -35,9 +35,8 @@ if (scripts[0].fileName !== scriptPath?.slice(2) || !style || style.type !== 'as
 const js = scripts[0].code
 const css = String(style.source)
 
-const [geometry, announcements, compressedAnnouncements, notices] = await Promise.all([
+const [geometry, announcements, notices] = await Promise.all([
   resourceFiles('geography', '.json'),
-  resourceFiles('pa', '.wav'),
   resourceFiles('pa', '.mp3'),
   readdir(new URL('notices/', publicFiles)),
 ])
@@ -46,8 +45,7 @@ if (!geometry.includes('geography/corridor.json') || !geometry.includes('geograp
 }
 const assets = await Promise.all([
   ...geometry.map(file => makeEmbeddedAsset(file, 'application/json')),
-  ...announcements.map(file => makeEmbeddedAsset(file, 'audio/wav')),
-  ...compressedAnnouncements.map(file => makeEmbeddedAsset(file, 'audio/mpeg')),
+  ...announcements.map(file => makeEmbeddedAsset(file, 'audio/mpeg')),
 ])
 const thirdParty = await Promise.all(notices.sort().map(file => readFile(new URL('notices/' + file, publicFiles), encoding)))
 const licenseText = thirdParty.join('\n\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;')

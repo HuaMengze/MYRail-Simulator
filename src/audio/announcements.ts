@@ -12,7 +12,7 @@ export interface Announcement {
 const cueKinds: readonly AnnouncementKind[] = ['welcome', 'next', 'approach', 'arrival', 'terminal']
 
 export function announcementAudioPath(id: string) {
-  return 'pa/' + id + (/-mrt-py-\d+$/.test(id) ? '.mp3' : '.wav')
+  return 'pa/' + id + '.mp3'
 }
 
 const names: Record<StationId, [string, string]> = {

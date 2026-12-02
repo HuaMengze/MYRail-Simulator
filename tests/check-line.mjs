@@ -29,7 +29,7 @@ try {
       assert(statSync(new URL('../public/' + path, import.meta.url)).size > 10_000)
     }
   }
-  assert.equal(announcementAudioPath('next-putrajaya'), 'pa/next-putrajaya.wav')
+  assert.equal(announcementAudioPath('next-putrajaya'), 'pa/next-putrajaya.mp3')
   const arrival = { doors: true, phase: 'complete', stationIndex: southbound.stations.length - 1 }
   const fromMrt = passengerTransfers(southbound, arrival)
   assert.deepEqual(fromMrt.map(({ route, startIndex }) => [route.direction, route.stations[startIndex].id]), [
@@ -508,7 +508,7 @@ function run(direction, startIndex = 0, service = 'transit', scheduled = false) 
       ids.push(cue.id)
       lastCue = cue
       assert(cue.ms && cue.en)
-      assert(statSync(new URL('../public/pa/' + cue.id + '.wav', import.meta.url)).size > 10000)
+      assert(statSync(new URL('../public/pa/' + cue.id + '.mp3', import.meta.url)).size > 10000)
     }
     const checkpointMoment = state.phase === 'ready' ? 'ready' : state.traffic?.turnout === 'diverging' ? 'turnout'
       : state.phase === 'dwelling' ? 'dwell' : state.phase === 'running' && state.speed > 5 ? 'moving' : null
@@ -1002,7 +1002,8 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
     environmentAt(settings, sim.simulatedSeconds, sim.state.timetable.time))
   const raw = JSON.parse(storage.encoded)
   delete raw.environment
-  assert.deepEqual(loadRun({ getItem: () => JSON.stringify(raw) }).run.environment, defaultEnvironment)
+  assert.equal(defaultEnvironment.weather, 'dynamic')
+  assert.deepEqual(loadRun({ getItem: () => JSON.stringify(raw) }).run.environment, { ...defaultEnvironment, weather: 'clear' })
   raw.environment = { ...settings, startMinute: 1440 }
   assert.equal(loadRun({ getItem: () => JSON.stringify(raw) }).status, 'invalid')
   raw.environment = { ...settings, weatherSeed: 0x100000000 }
@@ -1072,8 +1073,9 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   const thunder = stormFrames.find(frame => frame.thunder > .025)
   assert(flash && thunder && thunder.seconds - flash.seconds >= .8 && thunder.seconds - flash.seconds <= 5.5)
   assert(stormFrames.filter(frame => frame.lightning > 0).length <= 9, 'Keep only one brief pulse per storm window')
-  assert(stormFrames.every(frame => environmentAt(defaultEnvironment, frame.seconds).lightning === 0
-    && environmentAt(defaultEnvironment, frame.seconds).thunder === 0))
+  const clearWeather = { ...defaultEnvironment, weather: 'clear' }
+  assert(stormFrames.every(frame => environmentAt(clearWeather, frame.seconds).lightning === 0
+    && environmentAt(clearWeather, frame.seconds).thunder === 0))
   assert.deepEqual(environmentAt({ ...stormSettings }, thunder.seconds), thunder, 'Thunder can be restored by simulation time')
   sky.update(flash, 0, false, true)
   assert.equal(sky.sky.material.uniforms.lightning.value, flash.lightning)

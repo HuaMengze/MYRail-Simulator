@@ -103,19 +103,25 @@ export function App() {
   const route = findDriveRoute(service, direction)!
   const [diagramId, setDiagramId] = useState<string | null>(null)
   const [lessonStep, setLessonStep] = useState<LessonStep | null>(null)
-  const [environment, setEnvironment] = useState(defaultEnvironment)
+  const [environment, setEnvironment] = useState<EnvironmentSettings>(() => ({
+    ...defaultEnvironment, weatherSeed: crypto.getRandomValues(new Uint32Array(1))[0],
+  }))
   const [worldClock] = useState(() => new EnvironmentClock(defaultEnvironment.startMinute * 60, performance.now()))
   const trafficClock = useRef<ServiceClock | undefined>({
     second: defaultEnvironment.startMinute * 60, weekday: new Date(Date.now() + 8 * 3600_000).getUTCDay(),
   })
   const environmentRef = useRef(environment)
-  const [weatherStatus, setWeatherStatus] = useState(() => environmentAt(defaultEnvironment, 0))
+  const [weatherStatus, setWeatherStatus] = useState(() => environmentAt(environment, 0))
   const weatherStatusRef = useRef(weatherStatus)
   const diagram = isErlRoute(route) ? findDiagram(route.serviceId, route.direction, diagramId) : undefined
   const [runId, setRunId] = useState(createRunId)
   const [history, setHistory] = useState(() => { try { return readRuns(localStorage) } catch { return [] } })
-  const [simRef] = useState(() => ({ current: new TrainSimulation<DriveRoute>(routes.airport, 0, driveVehicle(routes.airport), false,
-    null, erlFreeOpposingSchedule(routes.airport, trafficClock.current!)) }))
+  const [simRef] = useState(() => {
+    const current = new TrainSimulation<DriveRoute>(routes.airport, 0, driveVehicle(routes.airport), false,
+      null, erlFreeOpposingSchedule(routes.airport, trafficClock.current!))
+    current.setRailGripSource(weatherRailGrip(environment, routes.airport))
+    return { current }
+  })
   const [state, setState] = useState(() => simRef.current.state)
   const [slot, setSlot] = useState<RunSlot>({ status: 'empty' })
   const [slotFeedback, setSlotFeedback] = useState<'saved' | 'writeError' | null>(null)

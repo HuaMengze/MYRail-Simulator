@@ -12,6 +12,6 @@ MRT 的 `geography/putrajaya-corridor.json` 由 OpenStreetMap 地图导出生成
 
 MRT 班距和停靠时刻模板来自 data.gov.my 发布的 Rapid KL Rail 静态 GTFS。 [数据文档](https://developer.data.gov.my/realtime-api/gtfs-static)
 
-报站文案是游戏演绎，语音由 eSpeak NG 离线合成。发布包提供 ERL 的 WAV 及 MRT 的 MP3 文件。 [eSpeak NG 项目](https://github.com/espeak-ng/espeak-ng) · [ERL 运营方线路资料](https://www.kliaekspres.com/products-fares/klia-transit/)
+报站文案是游戏演绎。马来语 MP3 使用 Suarify 的 Kecil TTS Yati v0.5.0 合成，其模型和代码采用 CC BY 4.0。英语使用 Hexgrad 的 Kokoro v1.0 神经合成模型和 Emma 女声，模型采用 Apache 2.0。音频进行了音量调整，加入语言间停顿并编码为 MP3。发布包包含生成后的音频。 [Yati 模型与致谢](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Kokoro 模型与致谢](https://huggingface.co/hexgrad/Kokoro-82M)
 
 本目录的 `React.txt`、`React-DOM.txt`、`Three.js.txt` 和 `Lucide.txt` 来自相应发布依赖，保留其许可及版权说明。

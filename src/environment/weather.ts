@@ -18,10 +18,10 @@ export interface EnvironmentSettings {
   readonly weatherSeed?: number
 }
 
-export const defaultEnvironment: EnvironmentSettings = { weather: 'clear', startMinute: 9 * 60, wipers: 'auto' }
+export const defaultEnvironment: EnvironmentSettings = { weather: 'dynamic', startMinute: 9 * 60, wipers: 'auto' }
 
 export function environmentSettings(value: unknown): EnvironmentSettings {
-  if (value === undefined) return { ...defaultEnvironment }
+  if (value === undefined) return { ...defaultEnvironment, weather: 'clear' }
   const save = checkpointObject(value)
   const weather = weatherModes.find(mode => mode === save.weather)
   const wipers = wiperModes.find(mode => mode === save.wipers)

@@ -14,7 +14,7 @@
 - Alpha 42 增至 14,428 个建筑轮廓、10,134 段道路及步道、398 个地表轮廓。回归逐站检查双向地图建筑和交通要素是否可从相应分块读取。站区间尚有数据空档，站房立面和内部仍采用简化建模。
 - Alpha 43 按 OSM 站房轮廓和 Pintu 1 位置，为 Putrajaya Sentral 的 MRT 站房替换通用屋面及外立面。平屋顶、灰色层叠屋檐、玻璃带、木色竖格栅和入口雨篷参考照片建模。高度和细节为估值，双向净空及入口标牌均有回归。 [站房实拍](https://commons.wikimedia.org/wiki/File:Putrajaya_Sentral_MRT_station.jpg) · [MRT Corp 站务资料](https://www.mymrt.com.my/projects/putrajaya-line/stations/putrajaya-sentral/)
 - Alpha 44 在 `trains/putrajaya-body.ts` 为 MRT 构建倾斜车头、深色面罩和斜置车灯。银灰车身、红色上沿与金黄色滑门按照片估色。车厢根据线路设计文件使用每侧四对滑门，加入纵向座椅与独立窗座镜头。车门动画、编组和行车状态由原有接口驱动。驾驶台仍为通用模型。 [MRT 实拍](https://commons.wikimedia.org/wiki/File:The_MRT_Putrajaya_Line_Train_With_Its_Rolling_Stock.jpg) · [SSP 线路设计报告第 3 节](https://govdocs.sinarproject.org/documents/ministry-of-natural-resources-and-environment/eia-reports/projek-mass-rapid-transit-laluan-2-sg-buloh-serdang-putrajaya-detailed-environmental-impact-assessment/201504161511560-section-3.pdf)
-- Alpha 45 加入 112 段 MRT 马来语及英语广播。文案和字幕共用游戏内数据，使用 eSpeak NG 1.52 合成并由 FFmpeg 编码为 MP3。生成命令为 `node scripts/build-putrajaya-announcements.mjs <espeak-ng 路径> <ffmpeg 路径>`。短站间的接近提示提前量按距离缩短，避免紧接下一站提示触发。
+- Alpha 45 加入 112 段 MRT 马来语及英语广播。文案和字幕共用游戏内数据，初版使用 eSpeak NG 1.52。短站间的接近提示提前量按距离缩短，避免紧接下一站提示触发。
 - Alpha 46 从 Rapid KL 静态 GTFS 导入 Putrajaya Line 双向、工作日及周末的班距与停站模板。用 `node scripts/import-putrajaya-gtfs.mjs <解压后的 GTFS 目录>` 更新数据。对向车次由班距生成，停站补时和最小车距由游戏计算。Putrajaya 站区共用原有列车模型与调度，按两线实际平面走向并以估算标高绘制另一线的股道与车流，摄影模式在站台区默认取双线合景。MRT 站型采用 9 座地下、Jalan Ipoh 半地下、25 座普通有围护高架站及一座独立建模的高架终点。沿线地图建筑和路面共用轨道净空裁切，地下段增加全宽净空。 [Rapid KL 静态 GTFS](https://developer.data.gov.my/realtime-api/gtfs-static) · [MRT Corp 线路资料](https://www.mymrt.com.my/projects/putrajaya-line/) · [Jalan Ipoh 站型](https://www.mymrt.com.my/wp-content/uploads/2017/06/MR_150617_MRT-CORP-AWARDS-STATION-WORK-PACKAGE-TO-IJM_eng.pdf)
 
 - Alpha 47 用既有净空体积约束 MRT 沿线和 Putrajaya 换乘站的树冠、棕榈叶和灌木，并补齐道路折角外扩的查询范围。场景测试复用游戏地形采样来生成双向地图网格，检查每个建筑和路面三角形的顶点及中心。场景视觉检查仍分区进行。
@@ -172,7 +172,7 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 | 11 | 扩展线路与车型的数据契约 | 整理线路、停站、信号、车组、地景、音频和本地化格式，提供最小示例及数据校验。用独立内容验证接入，继续复用核心物理、调度和界面。 |
 | 12 | 以真实资料制作第二条线路 | ERL 稳定后，根据开放数据和可用素材选择一小段 KTM、MRT 或 LRT 验证导入流程，再扩展线路和 MOD 安装能力。 |
 
-每个完成的稳定阶段提交 Git 并更新 [更新记录](UPDATE.md)。本地开发从 Alpha 62 续号，下一次公开发布使用 Beta 4。玩家可见规则变更同步到 [游戏机制说明](GAMEPLAY.md)。
+每个完成的稳定阶段提交 Git 并更新 [更新记录](UPDATE.md)。本地开发从 Alpha 63 续号，下一次公开发布使用 Beta 4。玩家可见规则变更同步到 [游戏机制说明](GAMEPLAY.md)。
 
 ## 已验证与待测
 
@@ -196,4 +196,15 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 - Alpha 58 移除驾驶菜单里的地图按钮，地图从仪表下方打开。单线地图使用统一的北向投影、版式和可滚动站序。综合页复用驾驶目录，使用紫色虚线区分与 Transit 共线的 Ekspres，并通过原有换乘数据标注布城。对照图由 MRT Corp 提供，使用其外链 JPEG 和原版 PDF。浏览器核对 Transit、Ekspres、MRT 返程、400 像素窄屏以及官方预览。 [MRT Corp 官方线路图](https://www.mymrt.com.my/projects/travel-with-mrt/)
 - Alpha 59 让随车小地图、单线图和综合图使用等宽高的视口，并按轨迹外接范围居中。浏览器核对三项服务的桌面图框、400 像素窄屏和官方图预览。
 - Alpha 61 为机场铁路六站绘制双面站牌，按线路停站表区分 Transit 与 Ekspres，终点牌显示到达。KL Sentral、Bandar Tasik Selatan 和 Putrajaya 显示对应的换乘信息。Salak Tinggi 的双站台分别显示两个方向。字体、尺寸和安装位置采用游戏设计，服务与换乘按公开资料核对。 [ERL 服务资料](https://www.kliaekspres.com/products-fares/klia-transit/) · [MRT Corp 路网资料](https://www.mymrt.com.my/projects/travel-with-mrt/) · [MRT Corp 布城换乘](https://www.mymrt.com.my/projects/putrajaya-line/stations/putrajaya-sentral/)
+- Alpha 62 默认启用动态天气。初始运行和新发车生成种子，启动时同步设置轨面附着模型。读档使用存档天气和种子，早期缺少环境字段的存档按旧默认晴天恢复。ERL 及 MRT 音频统一为 MP3，播放路径继续由报站 ID 构造。
+
+### 重新生成车内广播
+
+在独立工具目录安装 `@huggingface/transformers@3.8.1` 和 `kokoro-js@1.2.1`。将 [Yati v0.5.0 对应版本](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0/tree/543e692f1eda4dadd153c34bee19c71464dd9ce4) 的 `config.json`、`js/` 与 `onnx/model_quantized.onnx` 放在工具目录的 `yati/` 下。脚本第一次运行需要获取 Kokoro ONNX 权重。模型和推理依赖只供开发时使用，玩家端加载已编码音频。
+
+```text
+node scripts/build-announcements.mjs <工具目录> <FFmpeg 可执行文件> <输出目录> [单条广播 ID]
+```
+
+脚本读取实际线路停站表及报站文案。可用 `--shard=1/4` 至 `--shard=4/4` 并行生成同一批音频。全部生成后，核对 138 个 MP3，写入 `public/pa`，运行构建和回归。马来语先播，静音停顿 0.48 秒后播英语，继续使用现有的车内广播提示音和声场。
 

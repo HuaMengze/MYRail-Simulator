@@ -25,6 +25,9 @@ import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
 import { passengerDisplayFor } from '../gameplay/passenger-display'
 import { makeSalakPlatforms } from './salak-platform'
+import { erlPlatformInfo } from '../routes/erl-wayfinding'
+import type { ErlPlatformInfo } from '../routes/erl-wayfinding'
+import { erlPlatformSign } from './erl-platform-sign'
 import { interchangeTrack, putrajayaInterchangeRegion, PutrajayaInterchangeView } from './putrajaya-interchange'
 import type { InterchangeRenderData } from './putrajaya-interchange'
 import { makeTunnelShell, renderedStructures } from './tunnel-shell'
@@ -539,18 +542,28 @@ export class RailwayView {
     return Math.atan2(-nz, nx)
   }
 
+  private makeErlWayfinding(group: T.Group, info: ErlPlatformInfo, along: number, lateral: number, deck: number,
+    facing: 'approach' | 'own-track' | 'opposing-track') {
+    const approach = facing === 'approach'
+    const height = approach ? 2.15 : 2.28
+    const board = erlPlatformSign(info, height, approach ? 2.9 : 4.05)
+    board.position.copy(this.track(along, lateral, deck + height))
+    board.rotation.y = this.signHeading(along) + (approach ? 0 : facing === 'opposing-track' ? -Math.PI / 2 : Math.PI / 2)
+    group.add(board)
+  }
+
   private makeStation(group: T.Group, station: Station) {
     const { position: s, name, platformLength: length, id, structure } = station
+    const wayfinding = erlPlatformInfo(this.route, station)
     if (id === 'salak') {
       const roofCenter = this.corridor.position(this.route, 46787.1)
+      const oppositeWayfinding = erlPlatformInfo(this.route, station, true)
       makeSalakPlatforms(group, (along, lateral, height) => this.track(along, lateral, height), s, roofCenter, length,
-        (along, lateral, height, side) => {
-          const label = new T.Group()
-          label.position.copy(this.track(along, lateral, height))
-          label.rotation.y = this.signHeading(along) + (side > 0 ? Math.PI : 0)
-          this.sign(label, name, 0, 0, 0, 3.25, .76, '#92355c', '#fffaf4')
-          group.add(label)
+        (along, lateral, _height, side) => {
+          const info = side > 0 ? oppositeWayfinding : wayfinding
+          if (info) this.makeErlWayfinding(group, info, along, lateral - side * .25, .65, side > 0 ? 'opposing-track' : 'own-track')
         })
+      if (wayfinding) this.makeErlWayfinding(group, wayfinding, s - length * .36, -5.85, .65, 'approach')
       this.makeStopSign(group, s)
       return
     }
@@ -638,7 +651,15 @@ export class RailwayView {
         }
       }
     }
-    for (const offset of [-length * 0.35, 21]) for (const center of layout ? platformCenters : [-3.35]) {
+    if (wayfinding) {
+      const { carLength, carPitch } = this.playerTrain.layout
+      const middleCoach = -carLength / 2 - carPitch
+      const rearCoach = Math.max(-length / 2 + 8, -carLength / 2 - (this.playerTrain.cars.length - 1) * carPitch)
+      for (const offset of [rearCoach, middleCoach, 21]) {
+        this.makeErlWayfinding(group, wayfinding, s + offset, -3.48, platformTop, 'own-track')
+      }
+      if (s > 0) this.makeErlWayfinding(group, wayfinding, s - length * .43, -5.84, platformTop, 'approach')
+    } else for (const offset of [-length * 0.35, 21]) for (const center of layout ? platformCenters : [-3.35]) {
       const label = new T.Group()
       label.position.copy(this.track(s + offset, center, layout ? 3.8 + level(center) : 3.12))
       this.sign(label, name, 0, 0, 0, 3, 0.9, '#155851', '#fff4ce')

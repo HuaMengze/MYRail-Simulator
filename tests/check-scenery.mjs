@@ -4,9 +4,9 @@ import { Group, InstancedMesh, Matrix4, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange
+let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding
 try {
-  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
@@ -24,11 +24,25 @@ try {
     vite.ssrLoadModule('/src/rendering/train-placement.ts'),
     vite.ssrLoadModule('/src/routes/platform-layout.ts'),
     vite.ssrLoadModule('/src/rendering/putrajaya-interchange.ts'),
+    vite.ssrLoadModule('/src/routes/erl-wayfinding.ts'),
   ])
 } finally {
   await vite.close()
 }
 const { routes, serviceRoutes } = railway
+for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
+  for (const [i, station] of route.stations.entries()) {
+    const board = wayfinding.erlPlatformInfo(route, station)
+    assert.equal(board.name, station.name)
+    assert.equal(board.service, route.calls.includes(i) ? route.service : 'KLIA Transit')
+    assert.equal(board.destination, i === 5 ? null : route.stations[5].name)
+    if (station.id === 'salak') assert.equal(wayfinding.erlPlatformInfo(route, station, true).destination, route.stations[0].name)
+    if (station.id === 'putrajaya') assert.equal(board.connection, 'MRT Putrajaya Line')
+    if (station.id === 'bandar') assert.match(board.connection, /Terminal Bersepadu Selatan.*LRT Sri Petaling/)
+  }
+}
+assert.equal(wayfinding.erlPlatformInfo(mrt.putrajayaRoutes.southbound, mrt.putrajayaRoutes.southbound.stations[0]), undefined)
+console.log('ERL platform service, destination, arrivals and interchange wording passed in both directions.')
 const { Corridor } = geography
 const { makeMappedScenery } = mesh
 const { roadOffsets, roadApproachLift } = surface

@@ -30,6 +30,7 @@
 | 多线路驾驶入口 | `gameplay/drive-catalog.ts` 登记线路与车型，MRT 线路、车型及地景分别在 `routes/putrajaya.ts`、`trains/putrajaya-stock.ts`、`rendering/putrajaya-scenery.ts` | `pnpm test:line` 与驾驶菜单 |
 | 站台穿模、桥面、植被或建筑 | `rendering/station-clearance.ts`、`rendering/corridor-ground.ts`、`rendering/corridor-terrain.ts`、`rendering/corridor-mesh.ts`、`rendering/road-surface.ts` | `pnpm test:scenery` |
 | Salak Tinggi 站台与波浪棚 | `rendering/salak-platform.ts`、`rendering/railway-view.ts` 的站台入口 | `pnpm test:scenery` 与车站俯瞰 |
+| 机场铁路站牌 | `routes/erl-wayfinding.ts` 根据停站表生成内容，`rendering/erl-platform-sign.ts` 绘制牌面，由车站生成逻辑布置 | `pnpm test:scenery` 与车窗观察 |
 | 岛式和侧式站台与对向股道 | `routes/putrajaya-platforms.ts`、`routes/platform-layout.ts`、`rendering/railway-view.ts`、`rendering/station-clearance.ts` | `pnpm test:scenery` 与停站开门 |
 | 地下站洞体与照明 | `rendering/tunnel-shell.ts`、`rendering/tunnel-profile.ts`、`rendering/corridor-ground.ts` | `pnpm test:scenery` 与地下站实跑 |
 | 换乘站邻线场景 | `rendering/putrajaya-interchange.ts` 使用 `rendering/scene-batch.ts` 分段合批，由 `rendering/railway-view.ts` 按距车站里程加载和释放 | `pnpm test:scenery` 与两侧摄影机位 |

@@ -1,0 +1,58 @@
+import * as T from 'three'
+import type { ErlPlatformInfo } from '../routes/erl-wayfinding'
+
+function printBoard(info: ErlPlatformInfo) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 768
+  canvas.height = 224
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#101923'
+  ctx.fillRect(0, 0, 768, 224)
+  ctx.fillStyle = '#ad3d72'
+  ctx.fillRect(0, 0, 11, 224)
+  ctx.fillStyle = '#f6d9e7'
+  ctx.font = 'bold 27px Arial'
+  ctx.fillText(info.service, 27, 38, 711)
+  ctx.fillStyle = '#f8fafe'
+  ctx.font = 'bold 60px Arial'
+  ctx.fillText(info.name, 27, 103, 714)
+  ctx.fillStyle = '#314455'
+  ctx.fillRect(27, 117, 714, 2)
+  ctx.fillStyle = '#e8f0ff'
+  ctx.font = 'bold 34px Arial'
+  ctx.fillText(info.destination ? 'Ke / Towards  ' + info.destination : 'Ketibaan / Arrivals', 27, 163, 714)
+  if (info.connection) {
+    ctx.fillStyle = '#b8cede'
+    ctx.font = 'bold 21px Arial'
+    ctx.fillText('Sambungan / Connections  ·  ' + info.connection, 27, 200, 714)
+  }
+  const texture = new T.CanvasTexture(canvas)
+  texture.colorSpace = T.SRGBColorSpace
+  return new T.MeshBasicMaterial({ map: texture, toneMapped: false })
+}
+
+export function erlPlatformSign(info: ErlPlatformInfo, heightAboveDeck: number, width = 4.05) {
+  const group = new T.Group()
+  group.name = 'ERL platform wayfinding'
+  const height = width * 224 / 768
+  const backing = new T.MeshStandardMaterial({ color: '#29353d', roughness: .72 })
+  const plate = new T.Mesh(new T.BoxGeometry(width, height, .055), backing)
+  group.add(plate)
+  const faceGeometry = new T.PlaneGeometry(width, height)
+  const print = printBoard(info)
+  for (const side of [-1, 1]) {
+    const face = new T.Mesh(faceGeometry, print)
+    face.name = info.name
+    face.position.z = side * .045
+    face.rotation.y = side < 0 ? Math.PI : 0
+    group.add(face)
+  }
+  const legLength = heightAboveDeck - height / 2
+  const post = new T.BoxGeometry(.07, legLength, .075)
+  for (const side of [-1, 1]) {
+    const leg = new T.Mesh(post, backing)
+    leg.position.set(side * width * .36, -height / 2 - legLength / 2, 0)
+    group.add(leg)
+  }
+  return group
+}

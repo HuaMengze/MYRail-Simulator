@@ -1,0 +1,1 @@
+import{EmuModel as e}from"./emu-model-CHYFv6cl.js";import"./index-Dw26ggkU.js";import"./three.core-DiTVfkDq.js";function i(r){return{player:new e(r,!0),preceding:new e(r),opposing:new e(r==="transit"?"express":"transit"),createServiceTrain:t=>t==="transit"||t==="express"?new e(t):void 0}}export{i as createErlFleet};

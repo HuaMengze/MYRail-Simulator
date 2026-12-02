@@ -6,7 +6,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
 let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, legacyDiagramsFor, publishedDiagrams, findDiagram, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, EnvironmentClock, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, tagTrackWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
-let erlOpposingSchedule
+let erlOpposingSchedule, erlFreeOpposingSchedule
 let assessRun, erlTractionReference
 let weatherRailGrip, tunnelSpans, integrateMotion, serviceStoppingDistance, supervisedSpeed
 try {
@@ -442,7 +442,7 @@ try {
   EmuModel = trainModel.EmuModel
   ;({ timetableCalls, formatServiceClock } = schedule)
   ;({ legacyDiagramsFor, publishedDiagrams, findDiagram } = await vite.ssrLoadModule('/src/gameplay/erl-timetable.ts'))
-  ;({ erlOpposingSchedule } = await vite.ssrLoadModule('/src/gameplay/erl-traffic.ts'))
+  ;({ erlOpposingSchedule, erlFreeOpposingSchedule } = await vite.ssrLoadModule('/src/gameplay/erl-traffic.ts'))
   ;({ assessRun } = await vite.ssrLoadModule('/src/gameplay/run-assessment.ts'))
   ;({ erlTractionReference } = await vite.ssrLoadModule('/src/gameplay/erl-catalog.ts'))
   const { RunBreakdownRows } = await vite.ssrLoadModule('/src/ui/run-breakdown.tsx')
@@ -458,7 +458,6 @@ try {
   ;({ loadRun, saveRun } = saves)
   {
     const route = routes.airport
-    const { erlFreeOpposingSchedule } = await vite.ssrLoadModule('/src/gameplay/erl-traffic.ts')
     const erlTraffic = { second: 8 * 3600, weekday: 1 }
     const opposing = erlFreeOpposingSchedule(route, erlTraffic)
     assert(opposing(0).length >= 1)
@@ -1347,6 +1346,67 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   }
   console.log('Both services finish every stop in both directions in heavy rain.')
   console.log('Both services and directions cruise at 140 km/h on every interstation leg, with and without default traffic.')
+  const settings = { ...defaultEnvironment, startMinute: 23 * 60 + 58, weatherSeed: 3842 }
+  const erlTraffic = { second: settings.startMinute * 60, weekday: 1 }
+  const runInDynamicWeather = (route, rate) => {
+    const identity = { id: 'dynamic-weather', service: route.serviceId, direction: route.direction,
+      startIndex: 0, diagramId: null, erlTraffic }
+    let run = new TrainSimulation(route, 0, erlVehicle, false, null, erlFreeOpposingSchedule(route, erlTraffic))
+    run.setRailGripSource(weatherRailGrip(settings, route))
+    let cues = new AnnouncementCues(route.stations, 0, route.serviceId)
+    let activeSettings = settings
+    let latestCue = null
+    let restoredAtPlatform = false, sawRain = false, sawDrying = false, crossedMidnight = false
+    let lastWeatherSecond = -1, lastWetness = 0, minimumGrip = 1
+    for (let tick = 0; tick < 38_000; tick++) {
+      run.advance(.1, drivePassengerTrain, rate)
+      const state = run.state
+      assert.notEqual(state.phase, 'overrun', 'Dynamic-weather run must stay inside the stop envelope')
+      assert(!state.signalPassed, 'Dynamic-weather run must obey restrictive signals')
+      latestCue = cues.cue(state) ?? latestCue
+      const second = Math.floor(run.simulatedSeconds)
+      if (second !== lastWeatherSecond) {
+        const frame = environmentAt(activeSettings, run.simulatedSeconds)
+        sawRain ||= frame.rain > .6
+        sawDrying ||= sawRain && frame.rain === 0 && frame.wet > .1 && frame.wet < lastWetness
+        crossedMidnight ||= frame.localTime < erlTraffic.second
+        lastWetness = frame.wet
+        lastWeatherSecond = second
+        minimumGrip = Math.min(minimumGrip, state.railGrip)
+      }
+      if (state.phase === 'complete') break
+      if (rate === 8 && !restoredAtPlatform && state.phase === 'dwelling') {
+        const storage = memorySlot()
+        const seconds = run.simulatedSeconds
+        const waitingWeather = environmentAt(activeSettings, seconds)
+        saveRun(storage, identity, run, cues, latestCue?.id ?? null, null, activeSettings, true, waitingWeather.localTime)
+        const slot = loadRun(storage)
+        assert.equal(slot.status, 'ready')
+        const restored = slot.run
+        assert(restored.passenger && restored.sim.state.doors)
+        assert.deepEqual(restored.sim.state, state)
+        assert.deepEqual(restored.cues.checkpoint(), cues.checkpoint())
+        assert.deepEqual(restored.announcement, latestCue)
+        assert.deepEqual(environmentAt(restored.environment, restored.sim.simulatedSeconds, restored.environmentClock), waitingWeather)
+        run = restored.sim
+        cues = restored.cues
+        activeSettings = restored.environment
+        restoredAtPlatform = true
+      }
+    }
+    const finish = run.state
+    const label = route.serviceId + ' ' + route.direction + ' ' + rate + '×'
+    assert.equal(finish.phase, 'complete', label)
+    assert.equal(finish.scores.length, route.calls.length - 1, label)
+    assert(finish.scores.every(score => score.error <= stopTolerance), label)
+    assert(sawRain && sawDrying && crossedMidnight && minimumGrip < .93, label)
+    assert.equal(restoredAtPlatform, rate === 8, label)
+    return { position: finish.position, elapsed: finish.elapsed, scores: finish.scores }
+  }
+  for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
+    assert.deepEqual(runInDynamicWeather(route, 8), runInDynamicWeather(route, 1))
+  }
+  console.log('Seeded dynamic-weather ERL runs match at 1× and 8× in both directions, with open-door restores, wet adhesion and midnight rollover.')
   const ride = routes.airport
   const start = ride.stations.length - 2
   const tripAt = rate => {

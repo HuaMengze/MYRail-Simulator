@@ -1,6 +1,6 @@
 # MYRail Simulator 游戏机制说明
 
-适用版本为 **Beta 4**。初次游玩可选择「新手教学」，也可用「乘客观光」体验动态天气。
+自 **Alpha 67** 起，手机默认打开屏幕操作。电脑可从仪表的滑杆图标展开同一组按钮，或点击键盘图标查看快捷键。按 M 或点击地图可打开线路图。初次游玩可选择「新手教学」。
 
 从 **Alpha 38 本地版**起，可在驾驶菜单选择 MRT Putrajaya Line，双向行驶于 Kwasa Damansara 和 Putrajaya Sentral 之间。自由驾驶和乘客观光可从中途站发车，使用各自线路图及 100 km/h 的车辆上限。Putrajaya 的 KLIA Transit 换乘标示和双语字幕已接入。
 

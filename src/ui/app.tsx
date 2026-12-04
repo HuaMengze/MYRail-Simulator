@@ -150,7 +150,7 @@ export function App() {
   const [coach, setCoach] = useState<number | null>(null)
   const [inspection, setInspection] = useState<string | null>(null)
   const [setup, setSetup] = useState<RunSetupValues | null>(null)
-  const [screenControls, setScreenControls] = useState(() => matchMedia('(pointer: coarse)').matches)
+  const [screenControls, setScreenControls] = useState(() => matchMedia('(pointer: coarse), (max-width: 600px)').matches)
   const menuEntry = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDialogElement>(null)
   const routeRef = useRef<HTMLDialogElement>(null)
@@ -802,6 +802,7 @@ export function App() {
       if (event.repeat) return
       if (key === 'escape') { menuEntry.current?.click(); return }
       if (key === 'p') { togglePhoto(); return }
+      if (key === 'm') { routeRef.current?.showModal(); return }
       if (key === ' ' && event.target instanceof HTMLElement && event.target.closest('button') && event.target.matches(':focus-visible')) return
       if (key === 'v') { toggleView(); return }
       if (key === 'f') { cycleWipers(); return }
@@ -886,8 +887,9 @@ export function App() {
                 {typeof document.documentElement.requestFullscreen === 'function' && <button className="glass-button" onClick={() => void toggleFull().catch(() => setFull(false))} aria-label={full ? t.exitFullscreen : t.fullscreen} title={full ? t.exitFullscreen : t.fullscreen}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>}
               </div>
             </div>
-            {!ended && <DriverHud state={state} route={route} locale={locale} passenger={passenger} controls={screenControls}
-              apply={apply} horn={playHorn} routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControls(value => !value)} />}
+            {!ended && <DriverHud state={state} route={route} locale={locale} passenger={passenger} controls={screenControls} wipers={environment.wipers}
+              apply={apply} horn={playHorn} cycleWipers={cycleWipers} openHelp={() => helpRef.current?.showModal()}
+              routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControls(value => !value)} />}
           </div>
           {ended && announcement}
           {ended && <div className="finish-overlay">

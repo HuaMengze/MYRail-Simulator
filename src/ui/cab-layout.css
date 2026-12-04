@@ -16,7 +16,7 @@ body { overflow: hidden; }
 .drive-dock { --drive-panel-width: clamp(224px, 38dvh, 315px); position: absolute; inset: auto 14px 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, var(--drive-panel-width)); align-items: end; column-gap: 14px; pointer-events: none; }
 .scene-bottom { display: grid; justify-items: start; padding: 0; gap: 6px; }
 .scene-bottom .transfer-action { pointer-events: auto; }
-.camera-actions { margin: 0; }
+.camera-actions { margin: 0; flex-wrap: wrap; max-width: 100%; }
 .ride-speed { min-width: 58px; font-size: 12px; padding: 0 6px; color: #edf2f8; background: #0d1622ed; border: 1px solid #8898a544; border-radius: 6px; }
 .hint { min-height: 0; max-width: 390px; }
 .drive-dock .announcement { position: static; max-width: min(480px, 100%); }
@@ -33,6 +33,7 @@ body { overflow: hidden; }
 .drive-hud { padding: 8px 10px 6px; color: #f2f5f6; background: #0b151ce8; border: 1px solid #9ab4be5c; border-radius: 9px; box-shadow: 0 6px 24px #0005; font-size: 11px; }
 .hud-route { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; color: #cbd8dc; background: #0b151cde; border: 1px solid #9ab4be5c; border-radius: 7px; }
 .hud-route:hover { background: #142731; border-color: #9ab4beb3; }
+.compact-map-icon { display: none; }
 .mini-geo-map { display: block; width: 100%; aspect-ratio: 1; }
 .mini-geo-map .next-stop { fill: var(--map-color); }
 .hud-route-labels { position: absolute; inset: 8px 11px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; pointer-events: none; font-size: 11px; line-height: 1.2; }
@@ -55,12 +56,17 @@ body { overflow: hidden; }
 .hud-status { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: #ffe0ae; margin-top: 3px; }
 .hud-recover { background: #512833; border: 1px solid #a7676d; border-radius: 4px; font-size: inherit; padding: 2px 6px; }
 .hud-drive { min-height: 26px; }
-.hud-drive .hud-icon { margin-left: auto; }
+.hud-tools { display: flex; gap: 4px; margin-left: auto; }
 .hud-icon { width: 30px; height: 27px; display: grid; place-items: center; padding: 0; background: #172732; border: 1px solid #8aa0ae46; border-radius: 5px; }
 .hud-icon:hover { background: #29434e; }
-.touch-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
-.touch-controls > div { display: flex; align-items: center; gap: 3px; color: #fff2d7; font: 700 12px Consolas, monospace; background: #172630f0; border-radius: 7px; }
-.touch-controls button { width: 39px; height: 39px; }
+.touch-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.touch-controls > [role="group"] { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; gap: 1px; min-width: 0; color: #eff8fa; background: #14242eee; border: 1px solid #8aa0ae44; border-radius: 8px; }
+.touch-controls > [role="group"] > span { min-width: 0; text-align: center; display: grid; line-height: 1.1; }
+.touch-controls small { font-size: 10px; color: #bed0d7; overflow-wrap: anywhere; }
+.touch-controls b { font: 700 15px Consolas, monospace; }
+.touch-controls .glass-button { width: 100%; height: 36px; padding: 0; touch-action: manipulation; }
+.quick-drive-actions { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.quick-drive-actions .danger-button { border-color: #dc7d785f; }
 .danger-button { color: #ffb6b1; }
 .danger-button.engaged { background: #69323e; }
 @media (max-height: 540px) {
@@ -121,9 +127,35 @@ body { overflow: hidden; }
   .viewport .tutorial-panel { left: 8px; top: 52px; max-width: calc(100vw - 16px); }
   .departure-clock { top: 45px; right: 8px; }
 }
+@media (max-width: 690px) and (orientation: portrait), (max-width: 460px), (max-width: 920px) and (max-height: 500px), (pointer: coarse) and (max-height: 560px) {
+  .drive-dock { inset: auto max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  .drive-stack { grid-template-columns: minmax(0, 1fr) 44px; align-items: end; }
+  .drive-hud { grid-column: 1; grid-row: 1; padding: 6px 8px 5px; }
+  .drive-hud .keyboard-help { display: none; }
+  .hud-tools .hud-icon, .hud-recover, .camera-actions > *, .drive-label > .glass-button { min-height: 44px; min-width: 44px; }
+  .hud-route { grid-column: 2; grid-row: 1; display: grid; place-items: center; min-height: 44px; }
+  .compact-map-icon { display: block; }
+  .hud-route .mini-geo-map, .hud-route-labels { display: none; }
+  .touch-controls { grid-column: 1 / -1; grid-row: 2; }
+  .touch-controls > [role="group"] { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+  .touch-controls .glass-button { min-height: 44px; }
+  .announcement { max-height: 85px; overflow-y: auto; pointer-events: auto; }
+}
 @media (max-width: 690px) and (orientation: portrait), (max-width: 460px) {
-  .drive-dock { grid-template-columns: minmax(0, 1fr); row-gap: 5px; }
-  .drive-stack { justify-self: end; width: min(var(--drive-panel-width), 100%); }
+  .drive-dock { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
+  .drive-stack { width: 100%; }
+}
+@media (min-width: 461px) and (max-width: 920px) and (max-height: 500px), (pointer: coarse) and (orientation: landscape) and (max-height: 560px) and (min-width: 461px) {
+  .drive-dock { --drive-panel-width: clamp(245px, 45vw, 350px); }
+  .camera-actions { gap: 4px; }
+  .scene-top { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
+}
+@media (pointer: coarse), (max-width: 690px) {
+  .scene-top { padding-top: max(8px, env(safe-area-inset-top)); }
+  .help-dialog .header-button, .drive-menu .run-setup select, .drive-menu .primary, .map-switcher button,
+  .photo-panel button { min-height: 44px; }
+  .help-dialog select, .help-dialog input { font-size: 16px; }
+  .help-dialog { overscroll-behavior: contain; }
 }
 @media (max-width: 590px) {
   .full-route, .map-comparison { grid-template-columns: minmax(0, 1fr); }

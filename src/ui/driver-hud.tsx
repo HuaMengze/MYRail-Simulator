@@ -1,4 +1,4 @@
-import { DoorClosed, DoorOpen, Minus, Plus, SlidersHorizontal, TriangleAlert, AudioLines } from 'lucide-react'
+import { AudioLines, CloudRain, DoorClosed, DoorOpen, Keyboard, Map, Minus, Plus, SlidersHorizontal, TriangleAlert } from 'lucide-react'
 import type { Action, Snapshot } from '../engine/simulation'
 import type { RailRoute } from '../routes/model'
 import { awaitingPassengerClearance } from '../gameplay/passenger'
@@ -6,16 +6,19 @@ import { GeographicMap } from './geographic-map'
 import type { Locale } from '../locales/messages'
 import { lineText, messages } from '../locales/messages'
 import { environmentText } from '../locales/environment'
+import type { WiperMode } from '../environment/weather'
 import { sessionText } from '../locales/session'
 import { signalText } from '../locales/signals'
 import { brakeNotches } from '../physics/controls'
 import { formatClock, formatDistance } from './format'
 
-export function DriverHud({ state, route, locale, passenger, controls, routeDetails, toggleControls, apply, horn }: {
+export function DriverHud({ state, route, locale, passenger, controls, wipers, routeDetails, openHelp, toggleControls, apply, horn, cycleWipers }: {
   state: Snapshot; route: RailRoute; locale: Locale; passenger: boolean; controls: boolean
-  routeDetails(): void; toggleControls(): void; apply(action: Action): void; horn(): void
+  wipers: WiperMode; routeDetails(): void; openHelp(): void; toggleControls(): void; apply(action: Action): void
+  horn(): void; cycleWipers(): void
 }) {
   const t = messages[locale], line = lineText[locale], signal = signalText[locale]
+  const session = sessionText[locale], climate = environmentText[locale]
   const first = route.stations[0], last = route.stations.at(-1)!
   const [north, south] = route.point(first.position).z <= route.point(last.position).z ? [first, last] : [last, first]
   const speed = state.speed * 3.6
@@ -28,20 +31,23 @@ export function DriverHud({ state, route, locale, passenger, controls, routeDeta
   const doorAction = state.doors ? t.doorClose : t.doorOpen
   const emergencyAction = state.emergency ? t.resetEmergency : t.emergency
   return <div className="drive-stack">
-    {controls && !passenger && <section className="touch-controls" aria-label={t.controls}>
+    {controls && !passenger && <section className="touch-controls" id="screen-drive-controls" aria-label={session.controls}>
       <div role="group" aria-label={t.power}>
-        <button className="glass-button" onClick={() => apply('powerDown')} aria-label={t.less + ' · ' + t.power} disabled={ended || state.emergency || restricted || state.doors}><Minus size={15} /></button>
-        <span>P</span>
-        <button className="glass-button" onClick={() => apply('powerUp')} aria-label={t.more + ' · ' + t.power} disabled={ended || state.emergency || restricted || state.doors}><Plus size={15} /></button>
+        <button className="glass-button" onClick={() => apply('powerDown')} aria-label={t.less + ' · ' + t.power} title={t.less + ' · ' + t.power + ' (S / ↓)'} aria-keyshortcuts="S ArrowDown" disabled={ended || state.emergency || restricted || state.doors}><Minus size={17} /></button>
+        <span><small>{t.power}</small><b>P{state.throttle}</b></span>
+        <button className="glass-button" onClick={() => apply('powerUp')} aria-label={t.more + ' · ' + t.power} title={t.more + ' · ' + t.power + ' (W / ↑)'} aria-keyshortcuts="W ArrowUp" disabled={ended || state.emergency || restricted || state.doors}><Plus size={17} /></button>
       </div>
       <div role="group" aria-label={t.brake}>
-        <button className="glass-button" onClick={() => apply('brakeDown')} aria-label={t.less + ' · ' + t.brake} disabled={ended || state.emergency}><Minus size={15} /></button>
-        <span>B</span>
-        <button className="glass-button" onClick={() => apply('brakeUp')} aria-label={t.more + ' · ' + t.brake} disabled={ended || state.emergency}><Plus size={15} /></button>
+        <button className="glass-button" onClick={() => apply('brakeDown')} aria-label={t.less + ' · ' + t.brake} title={t.less + ' · ' + t.brake + ' (E)'} aria-keyshortcuts="E" disabled={ended || state.emergency}><Minus size={17} /></button>
+        <span><small>{t.brake}</small><b>B{brake}</b></span>
+        <button className="glass-button" onClick={() => apply('brakeUp')} aria-label={t.more + ' · ' + t.brake} title={t.more + ' · ' + t.brake + ' (Q)'} aria-keyshortcuts="Q" disabled={ended || state.emergency}><Plus size={17} /></button>
       </div>
-      <button className="glass-button" onClick={() => apply('doors')} aria-label={doorAction} title={doorAction} disabled={ended && !state.doors}><Door size={16} /></button>
-      <button className={'glass-button danger-button' + (state.emergency ? ' engaged' : '')} onClick={() => apply('emergency')} aria-label={emergencyAction} title={emergencyAction} disabled={ended}><TriangleAlert size={16} /></button>
-      <button className="glass-button" onClick={horn} aria-label={sessionText[locale].horn} title={sessionText[locale].horn + ' (H)'}><AudioLines size={16} /></button>
+      <div className="quick-drive-actions">
+        <button className="glass-button" onClick={() => apply('doors')} aria-label={doorAction} title={doorAction + ' (D)'} aria-keyshortcuts="D" disabled={ended && !state.doors}><Door size={17} /></button>
+        <button className="glass-button" onClick={horn} aria-label={session.horn} title={session.horn + ' (H)'} aria-keyshortcuts="H"><AudioLines size={17} /></button>
+        <button className="glass-button" onClick={cycleWipers} aria-label={climate.wipers + ' · ' + climate[wipers]} title={climate.wipers + ' · ' + climate[wipers] + ' (F)'} aria-keyshortcuts="F"><CloudRain size={17} /></button>
+        <button className={'glass-button danger-button' + (state.emergency ? ' engaged' : '')} onClick={() => apply('emergency')} aria-label={emergencyAction} title={emergencyAction} aria-keyshortcuts="Space" disabled={ended}><TriangleAlert size={17} /></button>
+      </div>
     </section>}
     <aside className="drive-hud" aria-label={t.speed}>
       <div className="hud-top">
@@ -70,10 +76,14 @@ export function DriverHud({ state, route, locale, passenger, controls, routeDeta
         <span title={t.power} data-testid="power">{state.throttle ? 'P' + state.throttle : t.coast}</span>
         <span title={t.brake} data-testid="brake">{brake ? 'B' + brake : t.released}</span>
         <span title={t.doors} data-testid="door-state">{state.doors ? t.open : t.closed}</span>
-        <button className="hud-icon" onClick={toggleControls} aria-label={sessionText[locale].controls} aria-expanded={controls} title={sessionText[locale].controls}><SlidersHorizontal size={16} /></button>
+        <span className="hud-tools">
+          <button className="hud-icon keyboard-help" onClick={openHelp} aria-label={t.keyboard} aria-haspopup="dialog" title={t.keyboard}><Keyboard size={16} /></button>
+          <button className="hud-icon" onClick={toggleControls} aria-label={session.controls} aria-expanded={controls} aria-controls={controls ? 'screen-drive-controls' : undefined} title={session.controls}><SlidersHorizontal size={16} /></button>
+        </span>
       </div>}
     </aside>
-    <button type="button" className="hud-route" onClick={routeDetails} aria-label={t.route} title={t.route}>
+    <button type="button" className="hud-route" onClick={routeDetails} aria-label={t.route} aria-haspopup="dialog" aria-keyshortcuts="M" title={t.route + ' (M)'}>
+      <Map className="compact-map-icon" size={20} aria-hidden="true" />
       <GeographicMap route={route} position={state.position} locale={locale} next={state.stationIndex} />
       <span className="hud-route-labels"><span>{north.name}</span><span>{south.name}</span></span>
     </button>

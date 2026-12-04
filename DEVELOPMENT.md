@@ -215,6 +215,8 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 - Alpha 74 用制动可用距离的实际高程变化估算重力做功，扣除制动力建立与控制延迟。制动仍采用前方较低的附着和低速阻力估计。相对于旧比例模型，同一模拟陡坡的提前量从 638 米收敛至 311 米，仍在洞内开始制动，并在容差内停稳。数值来自专用测试线路。
 - Alpha 75 为 ERL 增加 5 段离线双语女声站台广播，覆盖 Transit、Ekspres 双向进站和终点。车外视角按扬声器位置衰减并改变声像，车内广播继续独立播放。观光在 1× 时触发站台广播，换车次和暂停后清理当前站台音频。文案为原创，MRT 站台与 AI 列车进站广播仍待实现。 [ERL 运营资料](https://www.kliaekspres.com/plan-your-trip/plan/faq-on-airport-transfer-by-train-to-kuala-lumpur-city)
 
+- Alpha 76 将动态天气端到端模拟回归扩至 ERL 和 MRT 的全部六种服务及方向组合。每种组合以固定天气种子分别跑 1× 和 8×，核对逐站停靠顺序、停车精度、湿轨、跨午夜、开门存档恢复与终点结算。回归按两小时模拟时间设上限，覆盖 MRT 的较长行程。此项证据来自模拟引擎，正式网页全程、渲染性能及实机触屏仍待验收。
+
 ### 重新生成车内广播
 
 在独立工具目录安装 `@huggingface/transformers@3.8.1` 和 `kokoro-js@1.2.1`。将 [Yati v0.5.0 对应版本](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0/tree/543e692f1eda4dadd153c34bee19c71464dd9ce4) 的 `config.json`、`js/` 与 `onnx/model_quantized.onnx` 放在工具目录的 `yati/` 下。脚本第一次运行需要获取 Kokoro ONNX 权重。模型和推理依赖只供开发时使用，玩家端加载已编码音频。

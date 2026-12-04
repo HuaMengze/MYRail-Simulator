@@ -6,7 +6,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
 let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, legacyDiagramsFor, publishedDiagrams, findDiagram, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, EnvironmentClock, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, tagTrackWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
-let erlOpposingSchedule, erlFreeOpposingSchedule
+let erlOpposingSchedule, erlFreeOpposingSchedule, putrajayaOpposingSchedule
+let driveServices, driveRoutesFor, driveVehicle
 let assessRun, erlTractionReference
 let weatherRailGrip, tunnelSpans, integrateMotion, serviceStoppingDistance, supervisedSpeed
 try {
@@ -15,7 +16,8 @@ try {
   const { passengerTransfers } = await vite.ssrLoadModule('/src/gameplay/passenger-transfer.ts')
   const { routes: erlRoutes } = await vite.ssrLoadModule('/src/routes/erl.ts')
   const { southbound, northbound } = putrajayaRoutes
-  const { putrajayaOpposingSchedule } = await vite.ssrLoadModule('/src/gameplay/putrajaya-traffic.ts')
+  ;({ putrajayaOpposingSchedule } = await vite.ssrLoadModule('/src/gameplay/putrajaya-traffic.ts'))
+  ;({ driveServices, driveRoutesFor, driveVehicle } = await vite.ssrLoadModule('/src/gameplay/drive-catalog.ts'))
   const { interchangeService } = await vite.ssrLoadModule('/src/gameplay/putrajaya-interchange.ts')
   const { announcement: stationAnnouncement, announcementAudioPath } = await vite.ssrLoadModule('/src/audio/announcements.ts')
   const { platformAnnouncements, terminatingPlatformAnnouncement, platformApproachCue } = await vite.ssrLoadModule('/src/audio/station-announcements.ts')
@@ -1439,21 +1441,26 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   console.log('Both services finish every stop in both directions in heavy rain.')
   console.log('Both services and directions cruise at 140 km/h on every interstation leg, with and without default traffic.')
   const settings = { ...defaultEnvironment, startMinute: 23 * 60 + 58, weatherSeed: 3842 }
-  const erlTraffic = { second: settings.startMinute * 60, weekday: 1 }
+  const trafficClock = { second: settings.startMinute * 60, weekday: 1 }
   const runInDynamicWeather = (route, rate) => {
+    const label = route.serviceId + ' ' + route.direction + ' ' + rate + '×'
+    const isMrt = route.serviceId === 'mrt-putrajaya'
     const identity = { id: 'dynamic-weather', service: route.serviceId, direction: route.direction,
-      startIndex: 0, diagramId: null, erlTraffic }
-    let run = new TrainSimulation(route, 0, erlVehicle, false, null, erlFreeOpposingSchedule(route, erlTraffic))
+      startIndex: 0, diagramId: null, ...(isMrt ? { mrtTraffic: trafficClock } : { erlTraffic: trafficClock }) }
+    const schedule = isMrt ? putrajayaOpposingSchedule : erlFreeOpposingSchedule
+    let run = new TrainSimulation(route, 0, driveVehicle(route), false, null, schedule(route, trafficClock))
     run.setRailGripSource(weatherRailGrip(settings, route))
     let cues = new AnnouncementCues(route.stations, 0, route.serviceId)
     let activeSettings = settings
     let latestCue = null
     let restoredAtPlatform = false, sawRain = false, sawDrying = false, crossedMidnight = false
     let lastWeatherSecond = -1, lastWetness = 0, minimumGrip = 1
-    for (let tick = 0; tick < 38_000; tick++) {
-      run.advance(.1, drivePassengerTrain, rate)
+    const step = .1
+    const maxJourneySeconds = 2 * 60 * 60
+    for (let tick = 0; tick < Math.ceil(maxJourneySeconds / (step * rate)); tick++) {
+      run.advance(step, drivePassengerTrain, rate)
       const state = run.state
-      assert.notEqual(state.phase, 'overrun', 'Dynamic-weather run must stay inside the stop envelope')
+      assert.notEqual(state.phase, 'overrun', label + ' overran ' + route.stations[state.stationIndex].name)
       assert(!state.signalPassed, 'Dynamic-weather run must obey restrictive signals')
       latestCue = cues.cue(state) ?? latestCue
       const second = Math.floor(run.simulatedSeconds)
@@ -1461,7 +1468,7 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
         const frame = environmentAt(activeSettings, run.simulatedSeconds)
         sawRain ||= frame.rain > .6
         sawDrying ||= sawRain && frame.rain === 0 && frame.wet > .1 && frame.wet < lastWetness
-        crossedMidnight ||= frame.localTime < erlTraffic.second
+        crossedMidnight ||= frame.localTime < trafficClock.second
         lastWetness = frame.wet
         lastWeatherSecond = second
         minimumGrip = Math.min(minimumGrip, state.railGrip)
@@ -1487,18 +1494,18 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
       }
     }
     const finish = run.state
-    const label = route.serviceId + ' ' + route.direction + ' ' + rate + '×'
-    assert.equal(finish.phase, 'complete', label)
-    assert.equal(finish.scores.length, route.calls.length - 1, label)
+    assert.equal(finish.phase, 'complete',
+      label + ' did not finish after ' + Math.round(run.simulatedSeconds) + ' seconds, next stop: ' + route.stations[finish.stationIndex].name)
+    assert.deepEqual(finish.scores.map(score => score.stationIndex), route.calls.slice(1), label)
     assert(finish.scores.every(score => score.error <= stopTolerance), label)
     assert(sawRain && sawDrying && crossedMidnight && minimumGrip < .93, label)
     assert.equal(restoredAtPlatform, rate === 8, label)
     return { position: finish.position, elapsed: finish.elapsed, scores: finish.scores }
   }
-  for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
+  for (const route of Object.keys(driveServices).flatMap(driveRoutesFor)) {
     assert.deepEqual(runInDynamicWeather(route, 8), runInDynamicWeather(route, 1))
   }
-  console.log('Seeded dynamic-weather ERL runs match at 1× and 8× in both directions, with open-door restores, wet adhesion and midnight rollover.')
+  console.log('Seeded dynamic-weather ERL and MRT runs match at 1× and 8× in both directions, with open-door restores, wet adhesion and midnight rollover.')
   const ride = routes.airport
   const start = ride.stations.length - 2
   const tripAt = rate => {

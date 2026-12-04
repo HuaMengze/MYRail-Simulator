@@ -13,6 +13,7 @@ export interface ErlPlatformInfo {
   service: string
   destination: string | null
   connection?: string
+  platform?: 'A' | 'B'
 }
 
 export function erlPlatformInfo(route: RailRoute, station: Station, opposing = false): ErlPlatformInfo | undefined {
@@ -27,5 +28,6 @@ export function erlPlatformInfo(route: RailRoute, station: Station, opposing = f
   return {
     name: station.name, service: service.name, destination: stationId === destination.id ? null : destination.name,
     connection: connections[stationId],
+    platform: stationId === 'terminal1' ? service === services.express ? 'A' : 'B' : undefined,
   }
 }

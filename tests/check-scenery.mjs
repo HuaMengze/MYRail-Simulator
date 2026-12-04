@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Group, InstancedMesh, Matrix4, Vector3 } from 'three'
+import { BoxGeometry, Group, InstancedMesh, Matrix4, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter
+let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter, kliaPlatform
 try {
-  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter, kliaPlatform] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
@@ -26,6 +26,7 @@ try {
     vite.ssrLoadModule('/src/rendering/putrajaya-interchange.ts'),
     vite.ssrLoadModule('/src/routes/erl-wayfinding.ts'),
     vite.ssrLoadModule('/src/rendering/weather-shelter.ts'),
+    vite.ssrLoadModule('/src/rendering/klia-t1-platform.ts'),
   ])
 } finally {
   await vite.close()
@@ -40,6 +41,7 @@ for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
     if (station.id === 'salak') assert.equal(wayfinding.erlPlatformInfo(route, station, true).destination, route.stations[0].name)
     if (station.id === 'putrajaya') assert.equal(board.connection, 'MRT Putrajaya Line')
     if (station.id === 'bandar') assert.match(board.connection, /Terminal Bersepadu Selatan.*LRT Sri Petaling/)
+    if (station.id === 'terminal1') assert.equal(board.platform, route.serviceId === 'transit' ? 'B' : 'A')
   }
 }
 assert.equal(wayfinding.erlPlatformInfo(mrt.putrajayaRoutes.southbound, mrt.putrajayaRoutes.southbound.stations[0]), undefined)
@@ -51,6 +53,35 @@ const { StationClearance, stationShoulder } = clearance
 const { renderedStructures, makeTunnelShell, tunnelCrossSection } = tunnel
 const { overviewPlatformAt, platformLens } = overview
 const { RailwayWeatherShelter } = weatherShelter
+{
+  const room = new Group(), box = new BoxGeometry(), matrix = new Matrix4(), point = new Vector3()
+  for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
+    const station = route.stations.find(station => station.id === 'terminal1')
+    const cover = new RailwayWeatherShelter(route, renderedStructures(route))
+    const halls = cover.airportAtStation(station)
+    assert(halls.length > 0)
+    kliaPlatform.furnishKliaT1Platform(room, box, (s, x, y) => new Vector3(-x, y, s), station.position, .28, halls)
+    const fittings = room.getObjectByName('KLIA T1 waiting platform')
+    assert.equal(fittings.children.length, 8)
+    for (const mesh of fittings.children) {
+      assert(mesh instanceof InstancedMesh && mesh.count > 0)
+      for (let instance = 0; instance < mesh.count; instance++) {
+        mesh.getMatrixAt(instance, matrix)
+        const vertices = mesh.geometry.getAttribute('position')
+        for (let vertex = 0; vertex < vertices.count; vertex++) {
+          point.fromBufferAttribute(vertices, vertex).applyMatrix4(matrix)
+          assert(point.x >= 2.02 && point.x <= 8.13, 'Keep the fitting on the platform and clear of both tracks')
+          assert(halls.some(({ from, to }) => point.z >= from - .02 && point.z <= to + .02))
+        }
+      }
+      if (mesh.geometry !== box) mesh.geometry.dispose()
+      mesh.material.dispose()
+      mesh.dispose()
+    }
+    room.remove(fittings)
+  }
+  box.dispose()
+}
 for (const route of [...Object.values(routes), ...Object.values(mrt.putrajayaRoutes)]) {
   const structures = renderedStructures(route)
   const shelter = new RailwayWeatherShelter(route, structures)

@@ -25,6 +25,7 @@ import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
 import { passengerDisplayFor } from '../gameplay/passenger-display'
 import { makeSalakPlatforms, salakRoofReference } from './salak-platform'
+import { furnishKliaT1Platform } from './klia-t1-platform'
 import { erlPlatformInfo } from '../routes/erl-wayfinding'
 import type { ErlPlatformInfo } from '../routes/erl-wayfinding'
 import { erlPlatformSign } from './erl-platform-sign'
@@ -644,7 +645,7 @@ export class RailwayView {
       }
       if (Math.round((offset + length / 2) / 5) % 3 === 0) {
         const p = this.track(from, -5.27, 2.29)
-        if (!structure) {
+        if (!structure && !(id === 'terminal1' && airportRoofs.some(hall => from >= hall.from && from < hall.to))) {
           addBox(group, pillar, p.x, p.y, p.z, 0.34, 4.15, 0.37)
           const lamp = this.track(from, -3.45, 4.19)
           addBox(group, stationLights, lamp.x, lamp.y, lamp.z, 0.14, 0.1, 2.8).rotation.y = this.signHeading(from)
@@ -654,11 +655,13 @@ export class RailwayView {
           addBox(group, stationShell, support.x, support.y, support.z, .40, 7.55, .47)
         }
         if (hallRoof && airportRoofs.some(hall => from >= hall.from && from < hall.to)) {
-          const support = this.track(from, -7.45, 3.96)
+          const support = this.track(from, id === 'terminal1' ? -8.33 : -7.45, 3.96)
           addBox(group, pillar, support.x, support.y, support.z, 0.53, 7.35, 0.55)
         }
       }
     }
+    if (id === 'terminal1') furnishKliaT1Platform(group, box, (along, lateral, height) => this.track(along, lateral, height),
+      s, platformTop, airportRoofs)
     if (wayfinding) {
       const { carLength, carPitch } = this.playerTrain.layout
       const middleCoach = -carLength / 2 - carPitch
@@ -667,6 +670,14 @@ export class RailwayView {
         this.makeErlWayfinding(group, wayfinding, s + offset, -3.48, platformTop, 'own-track')
       }
       if (s > 0) this.makeErlWayfinding(group, wayfinding, s - length * .43, -5.84, platformTop, 'approach')
+      if (id === 'terminal1') for (const offset of [-64, -25, 25, 64]) {
+        const along = s + offset
+        if (!airportRoofs.some(hall => along >= hall.from && along < hall.to)) continue
+        const board = erlPlatformSign(wayfinding, .68, 2.82, true)
+        board.position.copy(this.track(along, -4.28, 3.56))
+        board.rotation.y = this.signHeading(along)
+        group.add(board)
+      }
     } else for (const offset of [-length * 0.35, 21]) for (const center of layout ? platformCenters : [-3.35]) {
       const label = new T.Group()
       label.position.copy(this.track(s + offset, center, layout ? 3.8 + level(center) : 3.12))
@@ -784,7 +795,9 @@ export class RailwayView {
     const platform = laidOutStations(this.route).find(station => Math.abs(state.position - station.position) <= station.platformLength / 2)
     const salak = this.salakRoofCenter !== undefined && Math.abs(state.position - this.salakRoofCenter) <= 70
       ? this.track(this.salakRoofCenter + 14, -5.1, 2.85) : undefined
-    const eye = salak ?? (platform ? this.track(Math.min(front + 4, platform.position + platform.platformLength / 2 - 2),
+    const terminalOne = this.route.stations.find(station => station.id === 'terminal1' && Math.abs(state.position - station.position) <= 46)
+    const airportEye = terminalOne && this.track(front + 7, -3.55, 2.24)
+    const eye = salak ?? airportEye ?? (platform ? this.track(Math.min(front + 4, platform.position + platform.platformLength / 2 - 2),
       platform.platformLayout.kind === 'island' ? platform.platformLayout.trackSpacing * .68 : -6.2, 4.5)
       : this.track(front + (tunnel ? -26 : 10), tunnel ? 2.8 : 14, tunnel ? 4.65 : 7.9))
     const transfer = this.interchange && Math.abs(state.position - this.interchange.playerStop) <= 50

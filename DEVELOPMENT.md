@@ -209,6 +209,7 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 - Alpha 68 为实体驾驶台增加游戏化信号复示器，显示地面限速、监控速度及保护制动，现有机械表针和手柄继续联动。ERL 两种车组的客厢补齐行李架挡边、门边防滑踏面和窗边小桌。仪表布局及客厢新增尺寸为模拟设定。
 - Alpha 69 将 Salak Tinggi 双波浪棚的宽度、波高和中央开口同时用于建模与镜头遮雨。棚面材质随天气变湿，股道处仍为露天。车站范围内进入自由摄影时从棚下站台看列车。 [站台实拍](https://commons.wikimedia.org/wiki/File:Salak_Tinggi_ERL_station_distinctive_wave-shaped_roof_canopy_and_platform_(250508).jpg)
 - Alpha 70 支持在驾驶室用鼠标拖动实体牵引、制动手柄，点击门控、保护确认、喇叭与紧急制动。场景命中后调用同一套行车输入，切换摄影、观光或菜单会禁止驾驶台操作。物理联锁由既有引擎处理。
+- Alpha 71 依据 KLIA T1 实拍为双向候车区建模分色铺装、触感条、条板吊顶及筒灯、圆柱、浅色墙面和紫红座椅。吊牌和站台牌按服务显示 Ekspres A、Transit B，并保持各方向目的地。设施尺寸为模拟值，地面轨迹沿用原数据。实际站台屏蔽门与 A/B 股道运营仍需独立核实及实现。 [站台实拍](https://commons.wikimedia.org/wiki/File:KLIA_ERL_Station_platform_(211128)_01.jpg) · [站台 A/B 导向实拍](https://www.klia2.info/rail/klia-transit/klia-erl-station/)
 
 ### 重新生成车内广播
 

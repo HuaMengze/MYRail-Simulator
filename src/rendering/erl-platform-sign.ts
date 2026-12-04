@@ -8,11 +8,16 @@ function printBoard(info: ErlPlatformInfo) {
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = '#101923'
   ctx.fillRect(0, 0, 768, 224)
-  ctx.fillStyle = '#ad3d72'
+  ctx.fillStyle = info.platform === 'B' ? '#247c81' : '#ad3d72'
   ctx.fillRect(0, 0, 11, 224)
   ctx.fillStyle = '#f6d9e7'
   ctx.font = 'bold 27px Arial'
   ctx.fillText(info.service, 27, 38, 711)
+  if (info.platform) {
+    ctx.textAlign = 'right'
+    ctx.fillText('Platform ' + info.platform, 741, 38)
+    ctx.textAlign = 'left'
+  }
   ctx.fillStyle = '#f8fafe'
   ctx.font = 'bold 60px Arial'
   ctx.fillText(info.name, 27, 103, 714)
@@ -31,7 +36,7 @@ function printBoard(info: ErlPlatformInfo) {
   return new T.MeshBasicMaterial({ map: texture, toneMapped: false })
 }
 
-export function erlPlatformSign(info: ErlPlatformInfo, heightAboveDeck: number, width = 4.05) {
+export function erlPlatformSign(info: ErlPlatformInfo, distanceToSurface: number, width = 4.05, hanging = false) {
   const group = new T.Group()
   group.name = 'ERL platform wayfinding'
   const height = width * 224 / 768
@@ -47,11 +52,11 @@ export function erlPlatformSign(info: ErlPlatformInfo, heightAboveDeck: number, 
     face.rotation.y = side < 0 ? Math.PI : 0
     group.add(face)
   }
-  const legLength = heightAboveDeck - height / 2
+  const legLength = distanceToSurface - height / 2
   const post = new T.BoxGeometry(.07, legLength, .075)
   for (const side of [-1, 1]) {
     const leg = new T.Mesh(post, backing)
-    leg.position.set(side * width * .36, -height / 2 - legLength / 2, 0)
+    leg.position.set(side * width * .36, (hanging ? 1 : -1) * (height + legLength) / 2, 0)
     group.add(leg)
   }
   return group

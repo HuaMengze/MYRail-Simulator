@@ -2,6 +2,7 @@ import type { RailRoute, Station, TrackStructure } from '../routes/model'
 import { parallelTrackSpacing } from '../routes/platform-layout'
 import { airportHallHalfLength } from '../routes/rail-cover'
 import { tunnelCrossSection } from './tunnel-shell'
+import { underSalakCanopy } from './salak-platform'
 
 type Point = { x: number; y: number; z: number }
 type TrackFrame = Point & { nx: number; nz: number }
@@ -51,7 +52,7 @@ export class RailwayWeatherShelter {
   private readonly roofs: Roof[] = []
   private readonly airportRoofs = new Map<string, readonly Roof[]>()
 
-  constructor(private readonly route: RailRoute, structures: readonly TrackStructure[]) {
+  constructor(private readonly route: RailRoute, structures: readonly TrackStructure[], private readonly salakRoofCenter?: number) {
     this.tunnels = structures.filter(([, , kind]) => kind === 'tunnel')
     for (const station of route.stations) {
       const airport = airportWeatherRoofs(station, this.tunnels)
@@ -69,6 +70,7 @@ export class RailwayWeatherShelter {
       const { left, right, ceiling, bottom } = tunnelCrossSection(this.route, position)
       if (lateral >= left && lateral <= right && height >= bottom - .78 && height < ceiling) return 'tunnel'
     }
+    if (this.salakRoofCenter !== undefined && underSalakCanopy(this.salakRoofCenter, position, lateral, height)) return 'roof'
     return this.roofs.some(roof => position >= roof.from && position < roof.to
       && Math.abs(lateral - roof.center) <= roof.width / 2 && height >= -1 && height < roof.height - roof.depth / 2)
       ? 'roof' : 'open'

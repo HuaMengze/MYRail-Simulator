@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { tagWetSurface } from './atmosphere'
 
 type Track = (position: number, lateral: number, height: number) => T.Vector3
 type Sign = (position: number, lateral: number, height: number, side: -1 | 1) => void
@@ -8,6 +9,9 @@ const passageHalfWidth = 2.45
 const width = 6.34
 const spans = 72
 const strips = 16
+export const salakRoofReference = 46787.1
+const sides = [[-1.98, -1], [5.88, 1]] as const
+const canopySections = [[-canopyLength / 2, -passageHalfWidth], [passageHalfWidth, canopyLength / 2]] as const
 
 function canopyHeight(along: number, cross: number) {
   const u = Math.abs(along) / (canopyLength / 2)
@@ -17,6 +21,19 @@ function canopyHeight(along: number, cross: number) {
   return 3.68 + crown + curledEnd + vault + .22 * cross
 }
 
+function canopyWidth(along: number) {
+  return width + .25 * (Math.abs(along) / (canopyLength / 2)) ** 7
+}
+
+export function underSalakCanopy(center: number, position: number, lateral: number, height: number) {
+  const along = position - center
+  if (height < .6 || !canopySections.some(([from, to]) => along >= from && along <= to)) return false
+  return sides.some(([inner, side]) => {
+    const cross = ((lateral - inner) * side - .06) / canopyWidth(along)
+    return cross >= 0 && cross <= 1 && height < canopyHeight(along, cross)
+  })
+}
+
 function makeCanopy(group: T.Group, track: Track, center: number, inner: number, side: -1 | 1) {
   const vertices: number[] = [], indices: number[] = [], colors: number[] = []
   const ribs: number[] = [], edges: number[] = []
@@ -24,10 +41,8 @@ function makeCanopy(group: T.Group, track: Track, center: number, inner: number,
   const metal = new T.Color('#c4c3bd')
   const skylight = new T.Color('#565e64')
   const roofPoint = (along: number, cross: number, above = 0) => {
-    const flare = .25 * (Math.abs(along) / (canopyLength / 2)) ** 7
-    return track(center + along, inner + side * cross * (width + flare), canopyHeight(along, cross) + above)
+    return track(center + along, inner + side * cross * canopyWidth(along), canopyHeight(along, cross) + above)
   }
-  const sections = [[-canopyLength / 2, -passageHalfWidth], [passageHalfWidth, canopyLength / 2]]
   const append = (target: number[], ...points: T.Vector3[]) => {
     for (const point of points) target.push(point.x, point.y, point.z)
   }
@@ -38,7 +53,7 @@ function makeCanopy(group: T.Group, track: Track, center: number, inner: number,
     append(fascia, a, b, lowerA, b, lowerB, lowerA)
     append(edges, a, b)
   }
-  for (const [from, to] of sections) {
+  for (const [from, to] of canopySections) {
     const base = vertices.length / 3
     for (let row = 0; row <= spans; row++) {
       const along = T.MathUtils.lerp(from, to, row / spans)
@@ -72,7 +87,9 @@ function makeCanopy(group: T.Group, track: Track, center: number, inner: number,
   roof.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
   roof.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   roof.computeVertexNormals()
-  const sheet = new T.Mesh(roof, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, metalness: .23, roughness: .55 }))
+  const sheet = new T.Mesh(roof, tagWetSurface(new T.MeshStandardMaterial({
+    vertexColors: true, side: T.DoubleSide, metalness: .23, roughness: .55,
+  }), .28, .12))
   sheet.name = 'Salak Tinggi wave canopy'
   group.add(sheet)
   const trim = new T.BufferGeometry()
@@ -102,7 +119,7 @@ export function makeSalakPlatforms(group: T.Group, track: Track, position: numbe
     matrices.push(transform.matrix.clone())
     parts.set(color, matrices)
   }
-  for (const [inner, side] of [[-1.98, -1], [5.88, 1]] as const) {
+  for (const [inner, side] of sides) {
     makeCanopy(group, track, roofCenter, inner + side * .06, side)
     const lateral = (x: number) => inner + side * x
     for (let from = position - length / 2; from < position + length / 2; from += 4) {

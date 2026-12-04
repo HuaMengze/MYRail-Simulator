@@ -24,7 +24,7 @@ import { CabDesk } from './cab-desk'
 import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
 import { passengerDisplayFor } from '../gameplay/passenger-display'
-import { makeSalakPlatforms } from './salak-platform'
+import { makeSalakPlatforms, salakRoofReference } from './salak-platform'
 import { erlPlatformInfo } from '../routes/erl-wayfinding'
 import type { ErlPlatformInfo } from '../routes/erl-wayfinding'
 import { erlPlatformSign } from './erl-platform-sign'
@@ -88,6 +88,7 @@ export class RailwayView {
   private scene = new T.Scene()
   private camera = new T.PerspectiveCamera(56, 1, 0.14, 1550)
   private readonly shelter: RailwayWeatherShelter
+  private readonly salakRoofCenter?: number
   private overviewWideFov = 56
   private rig = new T.Group()
   private cab = new T.Group()
@@ -138,7 +139,8 @@ export class RailwayView {
     this.atmosphere = new Atmosphere(this.scene, this.rig, this.cab)
     this.applyQuality()
     this.structures = renderedStructures(route)
-    this.shelter = new RailwayWeatherShelter(route, this.structures)
+    this.salakRoofCenter = route.stations.some(station => station.id === 'salak') ? corridor.position(route, salakRoofReference) : undefined
+    this.shelter = new RailwayWeatherShelter(route, this.structures, this.salakRoofCenter)
     this.trackExposure = trackRainExposure(route)
     this.stationClearance = new StationClearance(route, s => this.track(s), this.structures, interchange && {
       stop: interchange.otherStop,
@@ -560,7 +562,7 @@ export class RailwayView {
     const { position: s, name, platformLength: length, id, structure } = station
     const wayfinding = erlPlatformInfo(this.route, station)
     if (id === 'salak') {
-      const roofCenter = this.corridor.position(this.route, 46787.1)
+      const roofCenter = this.salakRoofCenter ?? s
       const oppositeWayfinding = erlPlatformInfo(this.route, station, true)
       makeSalakPlatforms(group, (along, lateral, height) => this.track(along, lateral, height), s, roofCenter, length,
         (along, lateral, _height, side) => {
@@ -778,9 +780,11 @@ export class RailwayView {
     const front = state.position + this.playerFrontOffset
     const tunnel = this.inTunnel(front)
     const platform = laidOutStations(this.route).find(station => Math.abs(state.position - station.position) <= station.platformLength / 2)
-    const eye = platform ? this.track(Math.min(front + 4, platform.position + platform.platformLength / 2 - 2),
+    const salak = this.salakRoofCenter !== undefined && Math.abs(state.position - this.salakRoofCenter) <= 70
+      ? this.track(this.salakRoofCenter + 14, -5.1, 2.85) : undefined
+    const eye = salak ?? (platform ? this.track(Math.min(front + 4, platform.position + platform.platformLength / 2 - 2),
       platform.platformLayout.kind === 'island' ? platform.platformLayout.trackSpacing * .68 : -6.2, 4.5)
-      : this.track(front + (tunnel ? -26 : 10), tunnel ? 2.8 : 14, tunnel ? 4.65 : 7.9)
+      : this.track(front + (tunnel ? -26 : 10), tunnel ? 2.8 : 14, tunnel ? 4.65 : 7.9))
     const transfer = this.interchange && Math.abs(state.position - this.interchange.playerStop) <= 50
       ? this.interchangeView?.photoView(this.track(this.interchange.playerStop)) : undefined
     this.photo = transfer ? new PhotoCamera(transfer.eye, transfer.target)

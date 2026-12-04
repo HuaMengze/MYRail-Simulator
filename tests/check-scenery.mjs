@@ -356,6 +356,7 @@ assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view
   assert.equal(roofs.length, 2)
   assert.equal(signs.length, 4)
   for (const roof of roofs) {
+    assert(roof.material.userData.wetSurface, 'The canopy material responds to accumulated rain')
     const p = roof.geometry.getAttribute('position')
     const maxHeight = (min, max) => {
       let highest = 0
@@ -376,6 +377,19 @@ assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')
 const model = new Corridor(asset('terrain'), maps)
+for (const route of Object.values(routes)) {
+  const center = model.position(route, salak.salakRoofReference)
+  const cover = new RailwayWeatherShelter(route, renderedStructures(route), center)
+  for (const platform of [-5.1, 9.05]) {
+    assert.equal(cover.at([center + 14, platform, 2.85]), 'roof')
+    assert.equal(cover.at([center + 14, platform, 12]), 'open')
+    assert.equal(cover.at([center, platform, 2.85]), 'open', 'Leave the break in the canopy unsheltered by the canopy')
+  }
+  assert.equal(cover.at([center + 14, 0, 3]), 'open', 'The train track lies between the two canopies')
+  const point = ground.corridorFrame(route, model, center + 14)
+  const eye = { x: point.x - 5.1 * point.nx, y: point.y + 2.85, z: point.z - 5.1 * point.nz }
+  assert.equal(cover.fromWorld(eye, center, s => ground.corridorFrame(route, model, s)), 'roof')
+}
 for (const [route, stationId, instances, batches] of [
   [routes.airport, 'putrajaya', 780, 8],
   [mrt.putrajayaRoutes.northbound, 'mrt-py-35', 501, 6],

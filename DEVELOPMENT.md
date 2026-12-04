@@ -207,6 +207,7 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 - Alpha 66 修正 ERL 市区方向穿过 KLIA T1 的 5.54 公里过长隧道标签。两种服务双向复用 Level 1 站厅及局部湿轨规则，T2 侧保留各方向独立的 OSM 洞口。处理只涉及线路构造时解释结构标签，存档中的线路 ID、长度和停车点可继续使用。洞口、站厅尺寸和轨面高度仍是游戏估算。 [ERL 站务资料](https://www.kliaekspres.com/products-fares/klia-transit) · [马来西亚国会议会公账委员会资料](https://www.parlimen.gov.my/pac/review/docs-80-78.pdf#page=128) · [IJM 承建商站区照片](https://www.ijm.com/wp-content/uploads/2026/02/IJM-Construction_CorporateProfile_Final_June2023.pdf#page=68)
 - Alpha 67 完善触屏和键鼠 HUD。手机竖屏和短横屏以地图按钮代替随车大图，牵引、制动、车门、喇叭、雨刷和紧急制动按钮至少 44 像素高。桌面地图保持与仪表等宽，可按 M 打开。浏览器检查 320 与 390 像素竖屏、844 × 390 横屏及桌面键鼠。
 - Alpha 68 为实体驾驶台增加游戏化信号复示器，显示地面限速、监控速度及保护制动，现有机械表针和手柄继续联动。ERL 两种车组的客厢补齐行李架挡边、门边防滑踏面和窗边小桌。仪表布局及客厢新增尺寸为模拟设定。
+- Alpha 69 将 Salak Tinggi 双波浪棚的宽度、波高和中央开口同时用于建模与镜头遮雨。棚面材质随天气变湿，股道处仍为露天。车站范围内进入自由摄影时从棚下站台看列车。 [站台实拍](https://commons.wikimedia.org/wiki/File:Salak_Tinggi_ERL_station_distinctive_wave-shaped_roof_canopy_and_platform_(250508).jpg)
 
 ### 重新生成车内广播
 

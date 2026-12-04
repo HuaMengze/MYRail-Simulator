@@ -87,6 +87,8 @@ function randomGenerator(seed: number) {
 export class RailwayView {
   private scene = new T.Scene()
   private camera = new T.PerspectiveCamera(56, 1, 0.14, 1550)
+  private readonly cabRay = new T.Raycaster()
+  private readonly cabPointer = new T.Vector2()
   private readonly shelter: RailwayWeatherShelter
   private readonly salakRoofCenter?: number
   private overviewWideFov = 56
@@ -849,6 +851,17 @@ export class RailwayView {
   resetWeatherEffects() { this.atmosphere.resetRainMotion() }
   get insideTrain() { return this.inCab || this.mode === 'passenger' }
   get listeningPosition(): ListeningPosition { return this.inCab ? 'cab' : this.insideTrain ? 'passenger' : 'outside' }
+
+  cabControlAt(clientX: number, clientY: number) {
+    if (!this.cab.visible || this.photo) return
+    const bounds = this.renderer.domElement.getBoundingClientRect()
+    if (!bounds.width || !bounds.height || clientX < bounds.left || clientX >= bounds.right
+      || clientY < bounds.top || clientY >= bounds.bottom) return
+    this.cabPointer.set(2 * (clientX - bounds.left) / bounds.width - 1, 1 - 2 * (clientY - bounds.top) / bounds.height)
+    this.camera.updateWorldMatrix(true, false)
+    this.cabRay.setFromCamera(this.cabPointer, this.camera)
+    return this.desk.controlAt(this.cabRay)
+  }
 
   inTunnel(position: number, margin = 0) {
     return this.structures.some(([a, b, kind]) => kind === 'tunnel' && position >= a - margin && position < b + margin)

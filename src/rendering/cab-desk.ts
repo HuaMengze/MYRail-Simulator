@@ -2,6 +2,8 @@ import * as T from 'three'
 import type { Snapshot } from '../engine/simulation'
 import { brakeNotches, powerNotches } from '../physics/controls'
 
+export type CabControl = 'power' | 'brake' | 'doors' | 'acknowledge' | 'horn' | 'emergency'
+
 function surface(color: string, roughness = .74, metalness = .05) {
   return new T.MeshStandardMaterial({ color, roughness, metalness })
 }
@@ -40,6 +42,7 @@ function speedDial(unit: string, limit: number, dialMaximum: number) {
 
 export class CabDesk {
   readonly root = new T.Group()
+  private readonly controls = new Map<T.Object3D, CabControl>()
   private box = new T.BoxGeometry()
   private round = new T.CylinderGeometry(1, 1, 1, 24)
   private shell = surface('#46535a')
@@ -79,8 +82,8 @@ export class CabDesk {
     this.block(this.root, this.inset, 0, .035, -.36, 2.52, .08, .11)
     this.makeGauge()
     this.makeRepeater()
-    this.power = this.makeLever(-.38, .02, '#303942')
-    this.brake = this.makeLever(.38, .02, '#6b5142')
+    this.power = this.makeLever(-.38, .02, '#303942', 'power')
+    this.brake = this.makeLever(.38, .02, '#6b5142', 'brake')
     this.makeSwitches()
   }
 
@@ -100,7 +103,7 @@ export class CabDesk {
     return mesh
   }
 
-  private makeLever(x: number, z: number, handleColor: string) {
+  private makeLever(x: number, z: number, handleColor: string, control: CabControl) {
     const gate = new T.Group()
     gate.position.set(x, 0, z)
     this.root.add(gate)
@@ -119,7 +122,14 @@ export class CabDesk {
     for (const offset of [-.038, 0, .038]) {
       this.cylinder(lever, this.grip, offset, .151, 0, .032, .005).rotation.z = Math.PI / 2
     }
+    for (const part of lever.children) this.controls.set(part, control)
     return lever
+  }
+
+  controlAt(ray: T.Raycaster) {
+    this.root.updateWorldMatrix(true, true)
+    const hit = ray.intersectObjects(Array.from(this.controls.keys()), false)[0]
+    return hit ? this.controls.get(hit.object) : undefined
   }
 
   private makeGauge() {
@@ -198,22 +208,39 @@ export class CabDesk {
 
   private makeSwitches() {
     this.block(this.root, this.inset, 0, .024, .084, .31, .053, .177)
-    for (const [x, tint, lamp] of [
-      [-.099, '#bbc8bd', this.doorLamp],
-      [0, '#a38042', this.brakeLamp],
-      [.099, '#4d7874', undefined],
+    for (const [x, tint, lamp, control] of [
+      [-.099, '#bbc8bd', this.doorLamp, 'doors'],
+      [0, '#a38042', this.brakeLamp, 'acknowledge'],
+      [.099, '#4d7874', undefined, 'horn'],
     ] as const) {
       this.cylinder(this.root, this.steel, x, .058, .09, .033, .018)
-      this.cylinder(this.root, surface(tint, .54), x, .074, .09, .023, .021)
+      const cap = this.cylinder(this.root, surface(tint, .54), x, .074, .09, .023, .021)
+      this.controls.set(cap, control)
       if (lamp) this.cylinder(this.root, lamp, x, .056, .032, .013, .01)
     }
+    const legend = document.createElement('canvas')
+    legend.width = 384
+    legend.height = 36
+    const pen = legend.getContext('2d')!
+    pen.font = 'bold 24px sans-serif'
+    pen.textAlign = 'center'
+    pen.fillStyle = '#f3ecdc'
+    for (const [i, label] of ['DOORS', 'ACK', 'HORN'].entries()) pen.fillText(label, 64 + 128 * i, 26)
+    const ink = new T.CanvasTexture(legend)
+    ink.colorSpace = T.SRGBColorSpace
+    const labels = new T.Mesh(new T.PlaneGeometry(.294, .028),
+      new T.MeshBasicMaterial({ map: ink, transparent: true, depthWrite: false }))
+    labels.rotation.x = -Math.PI / 2
+    labels.position.set(0, .052, .138)
+    this.root.add(labels)
     for (const x of [-.67, .67]) this.block(this.root, this.inset, x, .022, -.087, .22, .048, .269)
     for (let slot = -3; slot <= 3; slot++) {
       this.block(this.root, this.grip, -.67 + slot * .024, .051, -.087, .01, .012, .21)
       this.block(this.root, this.grip, .67 + slot * .024, .051, -.087, .01, .012, .21)
     }
     this.cylinder(this.root, this.inset, .64, .018, .164, .053, .033)
-    this.cylinder(this.root, surface('#a54f47', .58), .64, .056, .164, .045, .050)
+    const emergency = this.cylinder(this.root, surface('#a54f47', .58), .64, .056, .164, .045, .050)
+    this.controls.set(emergency, 'emergency')
   }
 
   setUnit(unit: string) {

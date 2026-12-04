@@ -49,6 +49,7 @@ import type { PhotoDirection } from '../rendering/photo-camera'
 import { photoText } from '../locales/photo'
 import { PhotoPanel } from './photo-panel'
 import { DriverHud } from './driver-hud'
+import { useCabPointer } from './cab-input'
 import { RouteDialog } from './route-dialog'
 import { CheckpointDialog, HistoryDialog } from './run-record-dialogs'
 import { DrivePreferences, weatherIcon } from './drive-preferences'
@@ -827,6 +828,13 @@ export function App() {
   const announcement = currentAnnouncement && <div className="announcement" aria-live="polite" aria-label={line.announcement}>
     <Megaphone size={17} /><div><p lang="ms">{currentAnnouncement.ms}</p><p lang="en">{currentAnnouncement.en}</p></div>
   </div>
+  const cabPointer = useCabPointer(
+    () => !passengerRef.current && !photoRef.current && viewRef.current?.inCab
+      && !menuRef.current?.open && !routeRef.current?.open && !helpRef.current?.open
+      && !historyRef.current?.open && !checkpointRef.current?.open && !ended ? simRef.current : undefined,
+    (x, y) => viewRef.current?.cabControlAt(x, y),
+    action => action === 'horn' ? playHorn() : apply(action),
+  )
   const transferActions = transferOptions.map(({ route, startIndex }) => (
     <button key={route.id + route.direction} className="header-button transfer-action" onClick={() => {
       const options = passengerTransfers(simRef.current.route, simRef.current.state)
@@ -840,7 +848,7 @@ export function App() {
     <main className={'layout' + (photo ? ' photo-active' : '')} ref={frameRef}>
       <div className="drive-layout">
         <section className={'viewport' + (photo ? ' photo-viewport' : '')} aria-label={photo ? photography.title : t.viewport}>
-          <div className="scene" ref={hostRef} data-testid="scene" />
+          <div className="scene" ref={hostRef} data-testid="scene" {...cabPointer} />
           {photo && <PhotoPanel locale={locale} clean={photoClean} failed={photoFailed} toggleClean={() => setPhotoClean(value => !value)}
             close={togglePhoto} capture={() => void savePhoto()} move={movePhoto} rotate={rotatePhoto} zoom={zoomPhoto} />}
           {loading && <div className="scene-message">{t.loading}</div>}

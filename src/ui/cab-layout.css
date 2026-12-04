@@ -163,3 +163,4 @@ body { overflow: hidden; }
   .route-dialog .line-detail { max-height: 250px; }
 }
 @media (max-width: 370px) { .run-setup { grid-template-columns: minmax(0, 1fr); } }
+@media (any-pointer: coarse) and (not (any-pointer: fine)) { .cab-mouse-help { display: none; } }

@@ -58,6 +58,7 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
   ].sort((a, b) => a.z - b.z)
   const walls: Size[] = [], strip: Size[] = [], darkPanels: Size[] = [], frames: Size[] = [], panes: Size[] = [], chassis: Size[] = []
   const furniture: Size[] = [], cushions: Size[] = [], pools: Size[] = []
+  const rackRails: Size[] = [], doorTreads: Size[] = [], tableTops: Size[] = []
   for (const side of [-1, 1]) {
     const section = (from: number, to: number, bottom: number, top: number) => {
       if (to <= from || top <= bottom) return
@@ -92,6 +93,13 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
       continue
     }
     furniture.push([side*.99, 2.25, 0, .49, .047, 8.65])
+    rackRails.push([side*.755, 2.30, 0, .032, .072, 8.65])
+    for (const z of [-3.85, -1.95, 0, 1.95, 3.85]) {
+      rackRails.push([side*.99, 2.28, z, .49, .045, .06])
+    }
+    for (const z of layout.doors) {
+      doorTreads.push([side*1.255, 1.13, z, .18, .016, 1.34])
+    }
     for (const z of [-7.65, 7.65]) {
       for (const y of [1.22, 1.61, 2]) furniture.push([side*.99, y, z, .62, .05, 1.09])
       for (const end of [-.53, .53]) frames.push([side*.70, 1.61, z + end, .043, .83, .043])
@@ -102,6 +110,10 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
         cushions.push([side*x, 1.43, z-.03, .43,.14,.63], [side*x,1.67,z+.29,.39,.59,.1], [side*x,1.99,z+.31,.30,.14,.15])
       }
       furniture.push([side*1.235, 1.46, z, .063,.046,.34])
+    }
+    for (const z of [-2.91, .39]) {
+      furniture.push([side*1.25, 1.54, z, .14, .29, .12])
+      tableTops.push([side*1.125, 1.69, z, .36, .036, .42])
     }
   }
   chassis.push([0,1.08,0,2.69,.09,19.5], [0,2.60,0,2.01,.13,19.20])
@@ -122,6 +134,11 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
   boxBatch(cabin, box, seats, cushions, layout.longitudinalSeats ? 'longitudinal-seats' : 'twenty-seat-saloon')
   boxBatch(cabin, box, pane, panes, 'clear-glazing')
   boxBatch(cabin, box, lamp, pools, 'ceiling-lights')
+  if (!layout.longitudinalSeats) {
+    boxBatch(cabin, box, backing, rackRails, 'luggage-rack-rails')
+    boxBatch(cabin, box, gasket, doorTreads, 'door-treads')
+    boxBatch(cabin, box, lining, tableTops, 'window-tables')
+  }
   return cabin
 }
 

@@ -51,6 +51,9 @@ export class CabDesk {
   private needle = new T.Group()
   private dial: T.MeshBasicMaterial
   private readonly dialMaximum: number
+  private readonly repeaterFace = document.createElement('canvas')
+  private readonly repeaterTexture = new T.CanvasTexture(this.repeaterFace)
+  private repeaterKey = ''
   private doorLamp = new T.MeshBasicMaterial({ color: '#40514d' })
   private brakeLamp = new T.MeshBasicMaterial({ color: '#593f35' })
 
@@ -75,6 +78,7 @@ export class CabDesk {
     this.root.add(new T.Mesh(deck, this.shell))
     this.block(this.root, this.inset, 0, .035, -.36, 2.52, .08, .11)
     this.makeGauge()
+    this.makeRepeater()
     this.power = this.makeLever(-.38, .02, '#303942')
     this.brake = this.makeLever(.38, .02, '#6b5142')
     this.makeSwitches()
@@ -137,6 +141,61 @@ export class CabDesk {
     this.cylinder(holder, this.steel, 0, .025, .073, .012, .012).rotation.x = Math.PI / 2
   }
 
+  private makeRepeater() {
+    const housing = new T.Group()
+    housing.position.set(.59, .118, -.225)
+    housing.rotation.x = -.57
+    this.root.add(housing)
+    this.block(housing, this.inset, 0, 0, -.006, .28, .18, .083)
+    this.block(housing, this.shell, 0, 0, .037, .247, .151, .014)
+    this.repeaterFace.width = 384
+    this.repeaterFace.height = 224
+    this.repeaterTexture.colorSpace = T.SRGBColorSpace
+    this.repeaterTexture.minFilter = T.LinearFilter
+    this.repeaterTexture.generateMipmaps = false
+    const screen = new T.Mesh(new T.PlaneGeometry(.219, .128),
+      new T.MeshBasicMaterial({ map: this.repeaterTexture, toneMapped: false }))
+    screen.position.z = .046
+    screen.name = 'cab train protection repeater'
+    housing.add(screen)
+  }
+
+  private updateRepeater(state: Snapshot) {
+    const permitted = Math.floor(state.permitted)
+    const key = [state.signals.aspect, state.protection, state.emergency, state.limit, permitted, this.unit].join('/')
+    if (key === this.repeaterKey) return
+    const pen = this.repeaterFace.getContext('2d')!
+    const colors = { danger: '#fe7772', caution: '#ffc773', clear: '#71e6a5' }
+    const restricted = state.emergency || state.protection === 'intervening'
+    pen.fillStyle = '#0c1c1b'
+    pen.fillRect(0, 0, 384, 224)
+    pen.fillStyle = '#243e3b'
+    pen.fillRect(16, 46, 352, 3)
+    pen.fillRect(191, 66, 2, 108)
+    pen.fillStyle = state.signals.aspect ? colors[state.signals.aspect] : '#59716d'
+    pen.beginPath()
+    pen.arc(34, 26, 10, 0, 2 * Math.PI)
+    pen.fill()
+    pen.font = 'bold 19px monospace'
+    pen.fillStyle = '#c4d5ce'
+    pen.fillText('LIMIT', 60, 88)
+    pen.fillText('PERMITTED', 240, 88)
+    pen.fillText(this.unit, 154, 200)
+    if (restricted) {
+      pen.fillStyle = colors.danger
+      pen.fillText('BRAKE', 257, 33)
+    }
+    pen.font = 'bold 63px monospace'
+    pen.textAlign = 'center'
+    pen.fillStyle = '#d6f1e3'
+    pen.fillText(String(state.limit), 91, 154)
+    pen.fillStyle = restricted || state.protection === 'warning' ? colors.caution : '#d6f1e3'
+    pen.fillText(String(permitted), 291, 154)
+    pen.textAlign = 'start'
+    this.repeaterTexture.needsUpdate = true
+    this.repeaterKey = key
+  }
+
   private makeSwitches() {
     this.block(this.root, this.inset, 0, .024, .084, .31, .053, .177)
     for (const [x, tint, lamp] of [
@@ -173,5 +232,6 @@ export class CabDesk {
     this.needle.rotation.z = T.MathUtils.degToRad(-140 - T.MathUtils.clamp(state.speed * 3.6 / this.dialMaximum, 0, 1) * 260)
     this.doorLamp.color.set(state.doors ? '#83dccd' : '#40514d')
     this.brakeLamp.color.set(forcedBrake ? '#ff9380' : '#593f35')
+    this.updateRepeater(state)
   }
 }

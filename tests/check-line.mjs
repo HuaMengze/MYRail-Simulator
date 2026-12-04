@@ -266,7 +266,26 @@ try {
   AnnouncementCues = announcements.AnnouncementCues
   routes = railway.routes
   serviceRoutes = railway.serviceRoutes
-  ;({ integrateMotion, serviceStoppingDistance } = await vite.ssrLoadModule('/src/physics/motion.ts'))
+  const motionModule = await vite.ssrLoadModule('/src/physics/motion.ts')
+  ;({ integrateMotion, serviceStoppingDistance } = motionModule)
+  const { adhesionStatus } = motionModule
+  const dryTest = { speed: 12, acceleration: .25, throttle: 1, brake: 0, emergency: false, intervention: false, grade: 0, limitByAdhesion: true }
+  const wetTest = { ...dryTest, grip: .8 }
+  const vehicle = rollingStock.erlVehicle
+  assert.deepEqual(integrateMotion(vehicle, wetTest, 2), integrateMotion(vehicle, dryTest, 2), 'Low power remains within wet adhesion')
+  assert.equal(adhesionStatus(vehicle, wetTest, 1 / 120), 'normal')
+  const fullPower = { ...wetTest, throttle: 4 }
+  assert.equal(adhesionStatus(vehicle, fullPower, 1 / 120), 'tractionLimited')
+  assert(integrateMotion(vehicle, fullPower, 2).nextSpeed < integrateMotion(vehicle, { ...fullPower, grip: 1 }, 2).nextSpeed)
+  const mildBrake = { ...wetTest, throttle: 0, brake: 2, acceleration: -.25 }
+  assert.deepEqual(integrateMotion(vehicle, mildBrake, 2), integrateMotion(vehicle, { ...mildBrake, grip: 1 }, 2))
+  const fullBrake = { ...mildBrake, brake: 5 }
+  assert.equal(adhesionStatus(vehicle, fullBrake, 1 / 120), 'brakeLimited')
+  assert.equal(adhesionStatus(vehicle, { ...fullBrake, speed: 0 }, 1 / 120), 'normal', 'A stopped train is not sliding')
+  assert.deepEqual(integrateMotion(vehicle, fullBrake, 2), integrateMotion(vehicle, { ...fullBrake, limitByAdhesion: false }, 2),
+    'Preserve the wet maximum brake force used by stopping forecasts')
+  assert.equal(adhesionStatus(vehicle, { ...fullPower, speed: vehicle.maximumSpeedKmh / 3.6 }, 1 / 120), 'normal',
+    'At the governed speed a high notch alone cannot trigger an adhesion warning')
   assert.equal(rollingStock.erlVehicle.maximumSpeedKmh, 140)
   let sampleMotion = { speed: 130 / 3.6, acceleration: 0, throttle: 4, brake: 0, emergency: false, intervention: false, grade: -.025 }
   for (let tick = 0; tick < 2400; tick++) {
@@ -1119,11 +1138,18 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert.deepEqual(weatherRestored.checkpoint(), wetSim.checkpoint(), 'Wet-rail checkpoint replay is deterministic')
   assert.equal(weatherRestored.checkpoint().weatherAdhesion, true, 'Preserve the Alpha 35 uniform model')
   assert.equal(resumed.sim.state.railGrip, 1, 'Legacy visuals-only weather retains dry physics')
-  wetSim.setRailGripSource(weatherRailGrip(settings, wetSim.route))
+  wetSim.setRailGripSource(weatherRailGrip(settings, wetSim.route, 'localized'))
   saveRun(storage, wetIdentity, wetSim, new AnnouncementCues(routes.airport.stations, 0, 'transit'), null, null, settings)
   const restoredLocal = loadRun(storage).run.sim
   assert.equal(restoredLocal.checkpoint().weatherAdhesion, 'localized')
   assert.deepEqual(restoredLocal.state, wetSim.state)
+  wetSim.setRailGripSource(weatherRailGrip(settings, wetSim.route))
+  saveRun(storage, wetIdentity, wetSim, new AnnouncementCues(routes.airport.stations, 0, 'transit'), null, null, settings)
+  const restoredCapped = loadRun(storage).run.sim
+  assert.equal(restoredCapped.checkpoint().weatherAdhesion, 'force-cap')
+  wetSim.advance(.12, drivePassengerTrain)
+  restoredCapped.advance(.12, drivePassengerTrain)
+  assert.deepEqual(restoredCapped.checkpoint(), wetSim.checkpoint(), 'Restore the same force cap and motion')
 
   const scene = new Scene(), rig = new Group(), cab = new Group()
   const sky = new Atmosphere(scene, rig, cab)

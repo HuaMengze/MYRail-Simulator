@@ -65,7 +65,8 @@ export function DriverHud({ state, route, locale, passenger, controls, wipers, r
         </span>
         <span title={signal.supervised}>{Math.floor(state.permitted)} {t.speedUnit}</span>
         {state.nextLimit !== null && !state.doors && <span title={t.upcoming}>↘ {state.nextLimit} · {formatDistance(state.limitDistance, locale)}</span>}
-        {state.railGrip < .97 && <span data-testid="rail-grip">{environmentText[locale].wetRail} {Math.round(state.railGrip * 100)}%</span>}
+        {state.railGrip < .97 && <span data-testid="rail-grip">{climate.wetRail} {Math.round(state.railGrip * 100)}%</span>}
+        {state.adhesion !== 'normal' && <span className="hud-adhesion" data-testid="rail-adhesion">{climate[state.adhesion]}</span>}
       </div>
       {(occupied || state.signals.releaseIn !== null || state.protection !== 'normal') && <div className="hud-status" aria-live="polite">
         {state.protection === 'warning' ? signal.warning : restricted ? signal.intervention : occupied ? signal.occupied : signal.dispatch}

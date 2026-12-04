@@ -24,7 +24,7 @@
 | 改动 | 从这里读起 | 单独验证 |
 | --- | --- | --- |
 | 牵引、制动、坡度 | `physics/motion.ts`、`trains/rolling-stock.ts` | `pnpm test:line` |
-| 湿轨与天气 | `routes/rail-cover.ts` 提供遮雨范围，`environment/weather.ts` 采样当前位置或前方区段的湿轨系数，供物理、列车保护与自动司机使用。渲染将同一遮雨系数写入轨道实例属性，在材质着色器中调节颜色与粗糙度 | `pnpm test:line` |
+| 湿轨与天气 | `routes/rail-cover.ts` 提供遮雨范围，`environment/weather.ts` 提供局部附着上限。新车次由 `physics/motion.ts` 限制超出附着上限的力并为 HUD 提供状态。保护与自动司机使用前方保守估计，渲染使用同一遮雨数据 | `pnpm test:line` |
 | 镜头天气遮蔽 | `rendering/weather-shelter.ts` 用站台屋顶与隧道横断面判断摄影机是否遮蔽，供近处雨幕、车窗水滴、雨声和隧道光照使用 | `pnpm test:scenery` 与雨中切换视角 |
 | 信号、AI、停车或观光 | `signalling/blocks.ts`、`engine/traffic.ts`、`engine/opposing-schedule.ts`、`gameplay/erl-traffic.ts`、`gameplay/stops.ts`、`gameplay/passenger.ts` | `pnpm test:line` |
 | 新车站、线路或时刻表 | `routes/erl.ts`、`routes/erl-schedule-data.ts`、`gameplay/erl-timetable.ts` 及通用时刻计算 `gameplay/timetable.ts` | `pnpm test:line` |

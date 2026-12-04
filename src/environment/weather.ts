@@ -85,7 +85,7 @@ function weatherAt(settings: EnvironmentSettings, seconds: number) {
   return fronts.at(seconds)
 }
 
-export function weatherRailGrip(settings: EnvironmentSettings, route?: RailRoute) {
+export function weatherRailGrip(settings: EnvironmentSettings, route?: RailRoute, localizedModel: 'localized' | 'force-cap' = 'force-cap') {
   const exposure = route ? trackRainExposure(route) : undefined
   let sampledTime = Number.NaN
   let wetness = 0
@@ -96,5 +96,5 @@ export function weatherRailGrip(settings: EnvironmentSettings, route?: RailRoute
     }
     return wetness > 0 ? 1 - .20 * wetness * (exposure?.(from, to) ?? 1) : 1
   }
-  return Object.assign(sample, { model: route ? 'localized' as const : true as const })
+  return Object.assign(sample, { model: route ? localizedModel : true as const })
 }

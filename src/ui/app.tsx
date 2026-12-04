@@ -403,7 +403,7 @@ export function App() {
         const trafficChanged = cached.traffic?.trains.map(train => train.id).join() !== lastPublished.traffic?.trains.map(train => train.id).join()
         if (trafficChanged) needsFrame = true
         if (cached.position !== lastPublished.position || cached.speed !== lastPublished.speed || signalKey !== signalFrame || trafficChanged ||
-          Math.round(cached.railGrip * 100) !== Math.round(lastPublished.railGrip * 100) ||
+          Math.round(cached.railGrip * 100) !== Math.round(lastPublished.railGrip * 100) || cached.adhesion !== lastPublished.adhesion ||
           cached.elapsed !== lastPublished.elapsed || cached.phase !== lastPublished.phase || cached.doors !== lastPublished.doors ||
           cached.signals.aspect !== lastPublished.signals.aspect || cached.protection !== lastPublished.protection ||
           cached.traffic?.occupyingAhead !== lastPublished.traffic?.occupyingAhead ||

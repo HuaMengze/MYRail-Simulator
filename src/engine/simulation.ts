@@ -1,6 +1,7 @@
 import type { RailRoute } from '../routes/model'
 import { brakeNotches, powerNotches } from '../physics/controls'
-import { integrateMotion } from '../physics/motion'
+import { adhesionStatus, integrateMotion } from '../physics/motion'
+import type { AdhesionStatus } from '../physics/motion'
 import { scoreStop, stopSpeed, stopTolerance } from '../gameplay/stops'
 import type { StationScore } from '../gameplay/stops'
 
@@ -20,7 +21,7 @@ export type Notice = 'doorsLocked' | 'holdBrake' | 'waitDwell' | 'emergencyOn' |
 export type Phase = 'ready' | 'running' | 'approach' | 'berth' | 'dwelling' | 'overrun' | 'complete'
 export type Action = 'powerUp' | 'powerDown' | 'brakeUp' | 'brakeDown' | 'doors' | 'emergency' | 'acknowledge'
 export type RailGripSource = ((simulatedSeconds: number, from: number, to: number) => number) & {
-  readonly model: true | 'localized'
+  readonly model: true | 'localized' | 'force-cap'
 }
 export interface Snapshot {
   position: number
@@ -33,6 +34,7 @@ export interface Snapshot {
   signals: SignalStatus
   permitted: number
   railGrip: number
+  adhesion: AdhesionStatus
   stoppingGrip: number
   protection: 'normal' | 'warning' | 'intervening'
   signalPassed: boolean
@@ -176,6 +178,10 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     return this.railGripSource?.(this.clock, this.position, Math.max(this.position, position)) ?? 1
   }
 
+  private trackGrade(position: number) {
+    return this.route.elevation(position + .5) - this.route.elevation(position - .5)
+  }
+
   get state(): Snapshot {
     const { position, speed, acceleration, throttle, brake, doors, emergency, elapsed, stationIndex, scores, dwellRemaining } = this
     const remaining = this.route.stations[stationIndex].position - position
@@ -189,11 +195,14 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     const phase: Phase = this.completed ? 'complete' : this.missed ? 'overrun' : doors ? 'dwelling'
       : Math.abs(remaining) <= stopTolerance && speed <= stopSpeed ? 'berth'
       : remaining < 1050 ? 'approach' : this.started ? 'running' : 'ready'
+    const adhesion = this.railGripSource?.model === 'force-cap' && railGrip < 1 && !doors && !this.completed && !this.missed
+      ? adhesionStatus(this.vehicle, { speed, acceleration, throttle, brake, emergency, intervention: this.intervention,
+        grade: this.trackGrade(position), grip: railGrip, limitByAdhesion: true }, fixedStep) : 'normal'
     const opposing = this.opposingSchedule?.(this.timetableStart + this.clock)
     const traffic = this.traffic?.snapshot(position, opposing) ?? (opposing ? {
       trains: opposing, siding: null, turnout: 'main' as const, blocked: [], occupyingAhead: false, scheduledOpposing: true,
     } : null)
-    return { position, speed, acceleration, throttle, brake, doors, emergency, signals, permitted, railGrip, stoppingGrip, protection, signalPassed: this.signalPassed, traffic, elapsed, remaining, limit, phase,
+    return { position, speed, acceleration, throttle, brake, doors, emergency, signals, permitted, railGrip, adhesion, stoppingGrip, protection, signalPassed: this.signalPassed, traffic, elapsed, remaining, limit, phase,
       timetable: this.timetable?.read(this.clock, doors && !this.completed ? stationIndex : this.pendingDeparture) ?? null, energyKWh: this.energyKWh,
       nextLimit: upcoming?.limit ?? null, limitDistance: upcoming ? upcoming.from - position : 0, stationIndex, scores, dwellRemaining }
   }
@@ -308,10 +317,11 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
       this.legInterventions++
       this.throttle = 0
     }
-    const grade = this.route.elevation(this.position + 0.5) - this.route.elevation(this.position - 0.5)
+    const grade = this.trackGrade(this.position)
     const { nextSpeed, acceleration, change, distance, energyKWh } = integrateMotion(this.vehicle, {
       speed: v, grade, acceleration: this.acceleration, throttle: this.throttle,
       brake: this.brake, emergency: this.emergency, intervention: this.intervention, grip,
+      limitByAdhesion: this.railGripSource?.model === 'force-cap',
     }, dt)
     this.speed = nextSpeed
     this.acceleration = nextSpeed === 0 ? 0 : acceleration

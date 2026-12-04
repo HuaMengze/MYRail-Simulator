@@ -53,6 +53,7 @@ body { overflow: hidden; }
 .hud-signal.clear i { background: #72edaa; }
 .hud-signal.caution i { background: #ffc973; }
 .hud-signal.danger i { background: #ff8389; }
+.hud-adhesion { color: #ffd395; }
 .hud-status { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: #ffe0ae; margin-top: 3px; }
 .hud-recover { background: #512833; border: 1px solid #a7676d; border-radius: 4px; font-size: inherit; padding: 2px 6px; }
 .hud-drive { min-height: 26px; }

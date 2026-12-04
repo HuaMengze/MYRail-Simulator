@@ -10,7 +10,10 @@ interface MotionInput {
   intervention: boolean
   grade: number
   grip?: number
+  limitByAdhesion?: boolean
 }
+
+export type AdhesionStatus = 'normal' | 'tractionLimited' | 'brakeLimited'
 
 function runningResistance(vehicle: VehicleSpec, speed: number) {
   const [constant, linear, quadratic] = vehicle.resistance
@@ -33,16 +36,36 @@ export function serviceStoppingDistance(vehicle: VehicleSpec, speed: number, acc
   return speed ** 2 / (2 * deceleration) + speed * (buildUp + controlDelay)
 }
 
-export function integrateMotion(vehicle: VehicleSpec, input: MotionInput, dt: number) {
-  const { speed, acceleration, throttle, brake, emergency, intervention, grade, grip = 1 } = input
-  const { massKg, tractionN, powerW, serviceDeceleration, emergencyDeceleration, comfortJerk, emergencyJerk } = vehicle
+function motionForces(vehicle: VehicleSpec, input: MotionInput, dt: number) {
+  const { speed, throttle, brake, emergency, intervention, grade, grip = 1, limitByAdhesion } = input
+  const { massKg, tractionN, powerW, serviceDeceleration, emergencyDeceleration, comfortJerk } = vehicle
   const resistanceAndSlope = runningResistance(vehicle, speed) / massKg + 9.81 * grade
   const speedGap = vehicle.maximumSpeedKmh === undefined ? Infinity : vehicle.maximumSpeedKmh / 3.6 - speed
   const speedGovernor = governedAcceleration(speedGap, comfortJerk, dt)
-  const requestedTraction = Math.min(tractionN, powerW / Math.max(1, speed)) * throttle / powerNotches * grip
-  const traction = Math.min(requestedTraction, Math.max(0, (speedGovernor + resistanceAndSlope) * massKg))
-  const braking = grip * (emergency ? emergencyDeceleration : serviceDeceleration * (intervention ? 1 : brake / brakeNotches))
+  const ratedTraction = Math.min(tractionN, powerW / Math.max(1, speed))
+  const requestedTraction = ratedTraction * throttle / powerNotches
+  const governedTraction = Math.max(0, (speedGovernor + resistanceAndSlope) * massKg)
+  const traction = limitByAdhesion
+    ? Math.min(requestedTraction, governedTraction, ratedTraction * grip)
+    : Math.min(requestedTraction * grip, governedTraction)
+  const ratedBraking = emergency ? emergencyDeceleration : serviceDeceleration
+  const requestedBraking = ratedBraking * (emergency || intervention ? 1 : brake / brakeNotches)
+  const braking = limitByAdhesion ? Math.min(requestedBraking, ratedBraking * grip) : requestedBraking * grip
   const target = Math.min(traction / massKg - resistanceAndSlope - braking, speedGovernor)
+  const adhesion: AdhesionStatus = limitByAdhesion && speed > .25 && requestedBraking - braking > .01 ? 'brakeLimited'
+    : limitByAdhesion && Math.min(requestedTraction, governedTraction) - traction > massKg * .01 ? 'tractionLimited'
+      : 'normal'
+  return { target, traction, adhesion }
+}
+
+export function adhesionStatus(vehicle: VehicleSpec, input: MotionInput, dt: number) {
+  return motionForces(vehicle, input, dt).adhesion
+}
+
+export function integrateMotion(vehicle: VehicleSpec, input: MotionInput, dt: number) {
+  const { speed, acceleration, emergency } = input
+  const { comfortJerk, emergencyJerk } = vehicle
+  const { target, traction } = motionForces(vehicle, input, dt)
   const maxChange = (emergency ? emergencyJerk : comfortJerk) * dt
   const change = Math.max(-maxChange, Math.min(maxChange, target - acceleration))
   const nextAcceleration = acceleration + change

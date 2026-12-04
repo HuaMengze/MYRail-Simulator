@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { createServer } from 'vite'
 
 const [, , toolsDir, ffmpeg, outputDir, selection] = process.argv
-if (!toolsDir || !ffmpeg || !outputDir) throw new Error('Usage: node scripts/build-announcements.mjs <TTS tools directory> <FFmpeg> <output directory> [cue ID | --shard=1/4]')
+if (!toolsDir || !ffmpeg || !outputDir) throw new Error('Usage: node scripts/build-announcements.mjs <TTS tools directory> <FFmpeg> <output directory> [cue ID | --platform | --shard=1/4]')
 const shard = /^--shard=(\d+)\/(\d+)$/.exec(selection ?? '')
 const ordinal = shard ? Number(shard[1]) : 1
 const shardCount = shard ? Number(shard[2]) : 1
@@ -53,6 +53,7 @@ try {
   const { serviceRoutes } = await vite.ssrLoadModule('/src/routes/erl.ts')
   const { putrajayaRoutes } = await vite.ssrLoadModule('/src/routes/putrajaya.ts')
   const { announcement } = await vite.ssrLoadModule('/src/audio/announcements.ts')
+  const { platformAnnouncements, terminatingPlatformAnnouncement } = await vite.ssrLoadModule('/src/audio/station-announcements.ts')
   cues = new Map()
   for (const route of [serviceRoutes.transit.airport, serviceRoutes.express.airport, putrajayaRoutes.southbound]) {
     for (const [call, index] of route.calls.entries()) {
@@ -65,11 +66,15 @@ try {
       }
     }
   }
+  for (const cue of [...Object.values(platformAnnouncements).flatMap(byDirection => Object.values(byDirection)), terminatingPlatformAnnouncement]) {
+    cues.set(cue.id, cue)
+  }
 } finally { await vite.close() }
-if (only && !cues.has(only)) throw new Error('Unknown cue: ' + only)
+if (only && only !== '--platform' && !cues.has(only)) throw new Error('Unknown cue: ' + only)
 
 await mkdir(resolve(outputDir), { recursive: true })
-const selected = only ? [cues.get(only)] : [...cues.values()].filter((_, index) => index % shardCount === ordinal - 1)
+const selected = only === '--platform' ? [...cues.values()].filter(cue => cue.id.startsWith('platform-'))
+  : only ? [cues.get(only)] : [...cues.values()].filter((_, index) => index % shardCount === ordinal - 1)
 for (const [index, cue] of selected.entries()) {
   const ms = balance((await malay.speak(cue.ms, { speed: .98, pause: .18 })).audio)
   const en = balance((await english.generate(speakable(cue.en), { voice: 'bf_emma', speed: .96 })).audio)

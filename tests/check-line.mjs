@@ -18,6 +18,21 @@ try {
   const { putrajayaOpposingSchedule } = await vite.ssrLoadModule('/src/gameplay/putrajaya-traffic.ts')
   const { interchangeService } = await vite.ssrLoadModule('/src/gameplay/putrajaya-interchange.ts')
   const { announcement: stationAnnouncement, announcementAudioPath } = await vite.ssrLoadModule('/src/audio/announcements.ts')
+  const { platformAnnouncements, terminatingPlatformAnnouncement, platformApproachCue } = await vite.ssrLoadModule('/src/audio/station-announcements.ts')
+  const { serviceRoutes: erlServices } = await vite.ssrLoadModule('/src/routes/erl.ts')
+  for (const byDirection of Object.values(erlServices)) for (const route of Object.values(byDirection)) {
+    const stop = route.calls[1]
+    assert.equal(platformApproachCue(route, stop, 90, 10), platformAnnouncements[route.serviceId][route.direction])
+    assert.equal(platformApproachCue(route, stop, 200, 10), undefined)
+    assert.equal(platformApproachCue(route, stop, 80, 27), undefined)
+    assert.equal(platformApproachCue(route, route.calls.at(-1), 50, 8), terminatingPlatformAnnouncement)
+    const through = route.stations.findIndex((_station, index) => !route.calls.includes(index))
+    if (through >= 0) assert.equal(platformApproachCue(route, through, 25, 2), undefined)
+  }
+  assert.equal(platformApproachCue(southbound, southbound.calls[1], 60, 8), undefined)
+  for (const cue of [terminatingPlatformAnnouncement, ...Object.values(platformAnnouncements).flatMap(byDirection => Object.values(byDirection))]) {
+    assert(statSync(new URL('../public/' + announcementAudioPath(cue.id), import.meta.url)).size > 20_000)
+  }
   for (const [index, station] of southbound.stations.entries()) {
     const kinds = ['next', 'approach', 'arrival']
     if (index === 0 || index === southbound.stations.length - 1) kinds.push('welcome', 'terminal')
@@ -111,7 +126,7 @@ try {
   const nativeAudio = globalThis.AudioContext
   const nativeDocument = globalThis.document
   const nativeFetch = globalThis.fetch
-  const oscillators = [], buffers = [], gainLevels = []
+  const oscillators = [], buffers = [], gainLevels = [], panners = []
   const parameter = () => ({
     value: 0,
     setTargetAtTime(value) { this.value = value },
@@ -129,6 +144,7 @@ try {
       gain: parameter(),
       Q: parameter(),
       delayTime: parameter(),
+      pan: parameter(),
     }
   }
   globalThis.AudioContext = class {
@@ -140,6 +156,7 @@ try {
     createGain() { const node = mockNode(); gainLevels.push(node.gain); return node }
     createOscillator() { const node = mockNode(); oscillators.push(node); return node }
     createBiquadFilter() { return mockNode() }
+    createStereoPanner() { const node = mockNode(); panners.push(node); return node }
     createDelay() { return mockNode() }
     createBuffer() { return { getChannelData: () => new Float32Array(4) } }
     createBufferSource() { const node = mockNode(); buffers.push(node); return node }
@@ -249,6 +266,28 @@ try {
     enqueue('terminal')
     assert.deepEqual(captions.at(-1), ['terminal', undefined], 'Muted gameplay still gets captions')
     pa.dispose()
+
+    const platform = new TrainAudio()
+    await platform.setEnabled(true)
+    platform.announce({ id: 'approach-terminal1', kind: 'approach', caption() {} })
+    await flush()
+    const onboard = buffers.at(-1)
+    platform.setPlatformSpeaker({ distance: 70, pan: -.5 })
+    let duration
+    await platform.announcePlatform('platform-transit-airport', value => { duration = value })
+    assert.equal(duration, 7000, 'Station captions follow the decoded recording length')
+    assert(!onboard.stopped, 'Platform audio uses a separate playback bus')
+    const speaker = gainLevels.at(-1)
+    const voice = buffers.at(-1)
+    const distantLevel = speaker.value
+    platform.setPlatformSpeaker({ distance: 20, pan: .65 })
+    assert(speaker.value > distantLevel)
+    assert.equal(panners.at(-1).pan.value, .65)
+    platform.setPlatformSpeaker()
+    assert.equal(speaker.value, 0, 'The exterior PA is silent in the coach')
+    await platform.setEnabled(false)
+    assert(voice.stopped && onboard.stopped)
+    platform.dispose()
   } finally {
     if (nativeAudio === undefined) delete globalThis.AudioContext
     else globalThis.AudioContext = nativeAudio

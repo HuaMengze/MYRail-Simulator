@@ -41,6 +41,7 @@ import type { RunRecord } from '../gameplay/run-history'
 import type { Locale, Message } from '../locales/messages'
 import { AnnouncementCues } from '../audio/announcements'
 import type { Announcement } from '../audio/announcements'
+import { platformApproachCue, stationSpeakerPosition } from '../audio/station-announcements'
 import { drivePassengerTrain, parseRideSpeed, rideSpeeds } from '../gameplay/passenger'
 import { passengerText } from '../locales/passenger'
 import type { SeatView } from '../trains/model'
@@ -60,7 +61,7 @@ import { JourneyBenchmark } from '../rendering/journey-benchmark'
 import type { RenderWork } from '../rendering/journey-benchmark'
 import { RunSetup } from './run-setup'
 import type { RunSetupValues } from './run-setup'
-import { sessionText } from '../locales/session'
+import { platformAnnouncementText, sessionText } from '../locales/session'
 import { defaultQuality, parseQuality } from '../rendering/quality'
 import type { Quality } from '../rendering/quality'
 
@@ -128,6 +129,7 @@ export function App() {
   const [slotFeedback, setSlotFeedback] = useState<'saved' | 'writeError' | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [currentAnnouncement, setCurrentAnnouncement] = useState<Announcement | null>(null)
+  const [platformCaption, setPlatformCaption] = useState<{ ms: string; en: string } | null>(null)
   const [lastAnnouncement, setLastAnnouncement] = useState<Announcement | null>(null)
   const [audio, setAudio] = useState(true)
   const audioWanted = useRef(true)
@@ -171,6 +173,7 @@ export function App() {
   const savedRun = useRef<string | null>(null)
   const feedbackTimer = useRef(0)
   const subtitleTimer = useRef(0)
+  const platformTimer = useRef(0)
   const t = messages[locale]
   const line = lineText[locale]
   const signal = signalText[locale]
@@ -245,6 +248,7 @@ export function App() {
       removeActivation()
       clearTimeout(feedbackTimer.current)
       clearTimeout(subtitleTimer.current)
+      clearTimeout(platformTimer.current)
       sound.dispose()
     }
   }, [])
@@ -261,6 +265,8 @@ export function App() {
     let covered = false
     let exposedToRain = false
     let doorRun = simRef.current
+    let platformCall = -1
+    let speakerAt: number | undefined
     let cached = simRef.current.state
     let lastPublished = cached
     let needsFrame = true
@@ -341,6 +347,8 @@ export function App() {
           sound?.update(0, 0, 0)
           sound?.setRain(0, true)
           sound?.setThunder(0, true, false)
+          cancelPlatformAnnouncement()
+          speakerAt = undefined
         }
         paused = true
         previous = 0
@@ -414,6 +422,37 @@ export function App() {
         if (cached.doors !== lastPublished.doors) {
           animateDoorsUntil = now + 1020
           if (doorRun === simRef.current) sound?.doors(cached.doors, listening)
+        }
+        if (doorRun !== simRef.current) {
+          platformCall = -1
+          speakerAt = undefined
+        }
+        const station = route.stations[cached.stationIndex]
+        const outside = view && nextListening === 'outside'
+        if (speakerAt !== undefined) {
+          const spatial = outside ? view.platformSpeakerAt(speakerAt) : undefined
+          if (spatial && spatial.distance >= 175) {
+            cancelPlatformAnnouncement()
+            speakerAt = undefined
+          } else sound?.setPlatformSpeaker(spatial)
+        }
+        if (outside && platformCall !== cached.stationIndex && !cached.doors && cached.phase !== 'overrun'
+          && (!passengerRef.current || rideSpeedRef.current === 1)) {
+          const cue = platformApproachCue(route, cached.stationIndex, cached.remaining, cached.speed)
+          if (cue) {
+            const at = stationSpeakerPosition(station)
+            const spatial = view.platformSpeakerAt(at)
+            if (spatial.distance < 128) {
+              platformCall = cached.stationIndex
+              speakerAt = at
+              sound?.setPlatformSpeaker(spatial)
+              void sound?.announcePlatform(cue.id, (duration = 17000) => {
+                clearTimeout(platformTimer.current)
+                setPlatformCaption(cue)
+                platformTimer.current = window.setTimeout(() => setPlatformCaption(null), duration)
+              })
+            }
+          }
         }
         doorRun = simRef.current
         lastPublished = cached
@@ -499,6 +538,11 @@ export function App() {
     clearTimeout(feedbackTimer.current)
     setFeedback(message)
     if (message) feedbackTimer.current = window.setTimeout(() => setFeedback(null), 4200)
+  }
+  function cancelPlatformAnnouncement() {
+    clearTimeout(platformTimer.current)
+    setPlatformCaption(null)
+    audioRef.current?.stopPlatformAnnouncement()
   }
   function present(cue: Announcement, replay = false) {
     if (!replay) {
@@ -652,6 +696,7 @@ export function App() {
     setLastAnnouncement(announcement)
     lastCue.current = announcement
     audioRef.current?.stopAnnouncement()
+    cancelPlatformAnnouncement()
   }
   function openDriveMenu() {
     const snapshot = simRef.current.state
@@ -825,8 +870,10 @@ export function App() {
     }
   }, [])
 
-  const announcement = currentAnnouncement && <div className="announcement" aria-live="polite" aria-label={line.announcement}>
-    <Megaphone size={17} /><div><p lang="ms">{currentAnnouncement.ms}</p><p lang="en">{currentAnnouncement.en}</p></div>
+  const platformListening = Boolean(platformCaption) && cameraMode !== 'cab' && cameraMode !== 'passenger'
+  const caption = platformListening ? platformCaption : currentAnnouncement
+  const announcement = caption && <div className="announcement" aria-live="polite" aria-label={platformListening ? platformAnnouncementText[locale] : line.announcement}>
+    <Megaphone size={17} /><div><p lang="ms">{caption.ms}</p><p lang="en">{caption.en}</p></div>
   </div>
   const cabPointer = useCabPointer(
     () => !passengerRef.current && !photoRef.current && viewRef.current?.inCab

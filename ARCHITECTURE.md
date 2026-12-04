@@ -39,6 +39,7 @@
 | 车体、车厢、连接与停车对位 | `trains/emu-model.ts`、`trains/erl-livery.ts`、`trains/passenger-coach.ts`、`rendering/train-placement.ts` | `pnpm test:line`、`pnpm test:scenery` |
 | 车内信息屏 | `gameplay/passenger-display.ts`、`trains/onboard-display.ts` | `pnpm test:line` 与客厢过道视角 |
 | 车内报站 | `audio/announcements.ts` 提供运行触发和文案，`audio/sound.ts` 管理播放与队列，`ui/app.tsx` 按实际音频时长显示字幕 | `pnpm test:line` 与短站间观光 |
+| 站台广播 | `audio/station-announcements.ts` 提供 ERL 站台进站文案，`rendering/railway-view.ts` 提供车外镜头相对扬声器的位置，`audio/sound.ts` 独立混音 | `pnpm test:line` 与 1× 车外进站 |
 | HUD、线路图、设置 | `ui/driver-hud.tsx`、`ui/geographic-map.tsx`、`ui/route-dialog.tsx`、`ui/drive-preferences.tsx` 按界面选读 | 构建与浏览器 |
 | 驾驶台鼠标操作 | `rendering/cab-desk.ts` 定义可操作实体，`ui/cab-input.ts` 把拖动和点击映射到既有驾驶命令 | 浏览器拖动手柄，`pnpm test:line` 核对联锁 |
 | 综合路网 | `ui/geographic-map.tsx` 在共用的东、南坐标系投影驾驶目录中的服务。换乘点来自 `routes/network.ts`，官方对照图由 `ui/route-dialog.tsx` 按需加载 | `pnpm test:line` 与地图浏览器复验 |

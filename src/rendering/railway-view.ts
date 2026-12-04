@@ -16,7 +16,7 @@ import { trackRainExposure } from '../routes/rail-cover'
 import { boardingEdge, laidOutStations, opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing, sidePlatformShoulder, sidePlatformWidth } from '../routes/platform-layout'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagTrackWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
-import type { ListeningPosition } from '../audio/sound'
+import type { ListeningPosition, PlatformSpeaker } from '../audio/sound'
 import { defaultQuality, qualityPresets, renderRatio } from './quality'
 import type { Quality } from './quality'
 import { trainFrontOffset, TrainPlacement } from './train-placement'
@@ -864,6 +864,13 @@ export class RailwayView {
   resetWeatherEffects() { this.atmosphere.resetRainMotion() }
   get insideTrain() { return this.inCab || this.mode === 'passenger' }
   get listeningPosition(): ListeningPosition { return this.inCab ? 'cab' : this.insideTrain ? 'passenger' : 'outside' }
+
+  platformSpeakerAt(position: number): PlatformSpeaker {
+    const relative = this.track(position, -4.2, 4.3).sub(this.rig.position)
+    const distance = relative.length()
+    const { x } = relative.applyQuaternion(this.rig.quaternion.clone().invert())
+    return { distance, pan: T.MathUtils.clamp(x / Math.max(distance * .75, 1), -1, 1) }
+  }
 
   cabControlAt(clientX: number, clientY: number) {
     if (!this.cab.visible || this.photo) return

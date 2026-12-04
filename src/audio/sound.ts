@@ -4,6 +4,7 @@ import { announcementAudioPath } from './announcements'
 import type { AnnouncementKind } from './announcements'
 
 export type ListeningPosition = 'cab' | 'passenger' | 'outside'
+export type PlatformSpeaker = { distance: number; pan: number }
 
 type Playback = {
   id: string
@@ -50,6 +51,13 @@ export class TrainAudio {
   private announcementRequest?: AbortController
   private activeAnnouncement?: Playback
   private pendingAnnouncement?: Playback
+  private platformSpeaker?: PlatformSpeaker
+  private platformAudio?: {
+    request: AbortController
+    voice?: AudioBufferSourceNode
+    level?: GainNode
+    pan?: StereoPannerNode
+  }
 
   toggle() { return this.setEnabled(!this.wantsSound) }
 
@@ -58,6 +66,7 @@ export class TrainAudio {
     if (!enabled) {
       this.enabled = false
       this.stopAnnouncement()
+      this.stopPlatformAnnouncement()
       this.output?.gain.setTargetAtTime(0, this.context!.currentTime, 0.03)
       return false
     }
@@ -276,6 +285,64 @@ export class TrainAudio {
     void this.playAnnouncement(playback)
   }
 
+  setPlatformSpeaker(speaker?: PlatformSpeaker) {
+    this.platformSpeaker = speaker
+    const { level, pan } = this.platformAudio ?? {}
+    if (!level || !pan || !this.context) return
+    const { currentTime } = this.context
+    const gain = speaker && speaker.distance < 175 ? 1.25 / (1 + (speaker.distance / 42) ** 2) : 0
+    level.gain.setTargetAtTime(gain, currentTime, .12)
+    pan.pan.setTargetAtTime(speaker?.pan ?? 0, currentTime, .12)
+  }
+
+  async announcePlatform(id: string, caption: (duration?: number) => void) {
+    if (!this.enabled || !this.context || !this.output) { caption(); return }
+    this.stopPlatformAnnouncement()
+    const request = new AbortController()
+    const playback: NonNullable<TrainAudio['platformAudio']> = { request }
+    this.platformAudio = playback
+    const { context, output } = this
+    try {
+      const response = await fetchLocalAsset(announcementAudioPath(id), { signal: request.signal })
+      if (!response.ok) throw new Error('Platform announcement unavailable')
+      const clip = await context.decodeAudioData(await response.arrayBuffer())
+      if (request.signal.aborted) return
+      const voice = context.createBufferSource()
+      const filter = context.createBiquadFilter()
+      const level = context.createGain()
+      const pan = context.createStereoPanner()
+      voice.buffer = clip
+      filter.type = 'bandpass'
+      filter.frequency.value = 1450
+      filter.Q.value = .55
+      level.gain.value = 0
+      voice.connect(filter).connect(pan).connect(level).connect(output)
+      Object.assign(playback, { voice, level, pan })
+      this.setPlatformSpeaker(this.platformSpeaker)
+      voice.onended = () => {
+        voice.disconnect()
+        filter.disconnect()
+        pan.disconnect()
+        level.disconnect()
+        if (this.platformAudio === playback) this.platformAudio = undefined
+      }
+      voice.start()
+      caption(clip.duration * 1000)
+    } catch (error) {
+      if (request.signal.aborted) return
+      this.platformAudio = undefined
+      console.warn('Unable to play platform announcement', error)
+      caption()
+    }
+  }
+
+  stopPlatformAnnouncement() {
+    const playback = this.platformAudio
+    this.platformAudio = undefined
+    playback?.request.abort()
+    playback?.voice?.stop()
+  }
+
   private async playAnnouncement(playback: Playback) {
     if (!this.enabled || playback.relevant?.() === false) return
     const request = new AbortController()
@@ -341,6 +408,7 @@ export class TrainAudio {
   dispose() {
     this.wantsSound = false
     this.stopAnnouncement()
+    this.stopPlatformAnnouncement()
     void this.context?.close()
   }
 }

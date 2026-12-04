@@ -1,0 +1,33 @@
+import type { RailRoute, Station } from '../routes/model'
+
+function platformArrival(service: 'transit' | 'express', direction: 'airport' | 'city') {
+  const name = service === 'transit' ? 'KLIA Transit' : 'KLIA Ekspres'
+  const ms = direction === 'airport' ? 'KLIA Terminal Dua' : 'KL Sentral'
+  const en = direction === 'airport' ? 'KLIA Terminal Two' : 'KL Sentral'
+  return {
+    id: 'platform-' + service + '-' + direction,
+    ms: 'Perhatian. Tren ' + name + ' ke ' + ms + ' akan tiba. Sila berdiri di belakang garisan kuning.',
+    en: 'Attention please. The ' + name + ' service to ' + en + ' is approaching. Please stand behind the yellow line.',
+  }
+}
+
+export const platformAnnouncements = {
+  transit: { airport: platformArrival('transit', 'airport'), city: platformArrival('transit', 'city') },
+  express: { airport: platformArrival('express', 'airport'), city: platformArrival('express', 'city') },
+}
+
+export const terminatingPlatformAnnouncement = {
+  id: 'platform-terminus',
+  ms: 'Perhatian. Perkhidmatan tren ini tamat di sini. Sila beri laluan kepada penumpang yang turun.',
+  en: 'Attention please. This train terminates here. Please allow passengers to leave the train.',
+}
+
+export function stationSpeakerPosition(station: Station) {
+  return station.position - Math.min(32, station.platformLength / 4)
+}
+
+export function platformApproachCue(route: RailRoute, stationIndex: number, remaining: number, speed: number) {
+  if (remaining > 155 || remaining < -12 || speed > 26 || !route.calls.includes(stationIndex)) return
+  if ((route.serviceId !== 'transit' && route.serviceId !== 'express') || (route.direction !== 'airport' && route.direction !== 'city')) return
+  return stationIndex === route.calls.at(-1) ? terminatingPlatformAnnouncement : platformAnnouncements[route.serviceId][route.direction]
+}

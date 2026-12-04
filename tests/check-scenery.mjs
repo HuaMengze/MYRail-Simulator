@@ -408,6 +408,24 @@ assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')
 const model = new Corridor(asset('terrain'), maps)
+{
+  const route = routes.airport
+  const square = (min, max) => [min, min, max, min, max, max, min, max]
+  const source = new Corridor(asset('terrain'), {
+    buildings: [[0, 1, 'urban', '', 12, 0, 0, 0, square(-10, 10), []]],
+    paths: [],
+    areas: [[0, 'forest', 0, 0, square(-260, 260)], [0, 'field', 0, 0, square(-220, 220)],
+      [0, 'lake', 0, 0, square(-150, 150)], [0, 'apron', 0, 0, square(-160, 160)]],
+  })
+  const region = source.region(route, -10, 10)
+  for (const coordinate of [-128.01, -128, -127.99, 127.99, 128, 128.01]) {
+    assert.equal(source.cover(region, coordinate, coordinate), 'lake')
+  }
+  assert.equal(source.cover(region, 2, 2), 'solid')
+  assert.equal(source.cover(region, -158, -158), 'apron')
+  assert.equal(source.cover(region, -200, -200), 'forest')
+  assert.equal(source.cover(region, 280, 280), undefined)
+}
 for (const route of Object.values(routes)) {
   const center = model.position(route, salak.salakRoofReference)
   const cover = new RailwayWeatherShelter(route, renderedStructures(route), center)

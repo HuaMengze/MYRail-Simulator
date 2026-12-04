@@ -27,6 +27,7 @@ interface FootprintMask {
 }
 const referenceStops = [0, 9141.42, 31617.3, 46795.87, 56312.35, 58753.25]
 const erlReference = { direction: 'airport', stops: referenceStops }
+const coverCellSize = 128
 
 function forRange<T extends [number, ...unknown[]]>(features: T[], start: number, end: number) {
   let low = 0
@@ -61,6 +62,22 @@ function createMask(ring: number[], kind: FootprintMask['kind']): FootprintMask 
   return { ring, minX, maxX, minZ, maxZ, kind }
 }
 
+function indexCover(masks: readonly FootprintMask[]) {
+  const cells = new Map<string, FootprintMask[]>()
+  // Insert in region order so overlapping land-use polygons keep their precedence.
+  for (const mask of masks) {
+    for (let x = Math.floor(mask.minX / coverCellSize); x <= Math.floor(mask.maxX / coverCellSize); x++) {
+      for (let z = Math.floor(mask.minZ / coverCellSize); z <= Math.floor(mask.maxZ / coverCellSize); z++) {
+        const key = x + ':' + z
+        const bucket = cells.get(key)
+        if (bucket) bucket.push(mask)
+        else cells.set(key, [mask])
+      }
+    }
+  }
+  return cells
+}
+
 class ElevationGrid {
   private samples: DataView
 
@@ -92,6 +109,7 @@ export class Corridor {
   private roadBridges = new Map<string, Path[]>()
   private roadJunctions = new Set<string>()
   private masks = new Map<Building | Area, FootprintMask>()
+  private coverIndexes = new WeakMap<FootprintMask[], ReturnType<typeof indexCover>>()
   private profiles = new WeakMap<Route, Float32Array>()
   private routeMeters = new WeakMap<Route, { forward: number[]; reverse: number[] }>()
   private reverseStops: number[]
@@ -171,8 +189,15 @@ export class Corridor {
   }
 
   cover(region: Region, x: number, z: number) {
+    let cells = this.coverIndexes.get(region.masks)
+    if (!cells) {
+      cells = indexCover(region.masks)
+      this.coverIndexes.set(region.masks, cells)
+    }
+    const candidates = cells.get(Math.floor(x / coverCellSize) + ':' + Math.floor(z / coverCellSize))
+    if (!candidates) return
     let field: AreaStyle | undefined
-    for (const mask of region.masks) {
+    for (const mask of candidates) {
       if (x < mask.minX || x > mask.maxX || z < mask.minZ || z > mask.maxZ || !insideRing(x, z, mask.ring)) continue
       if (mask.kind === 'solid' || mask.kind === 'lake' || mask.kind === 'lot' || mask.kind === 'apron') return mask.kind
       field ??= mask.kind

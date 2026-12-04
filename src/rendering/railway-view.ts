@@ -184,7 +184,8 @@ export class RailwayView {
     return groundOffset(this.route, this.corridor, this.structures, center, s, x, worldX, worldZ)
   }
 
-  private updateChunks(position: number) {
+  private updateChunks(position: number, work?: RenderWork) {
+    if (work) work.chunkWork = undefined
     const current = Math.floor(position / chunkSize)
     if (current === this.lastChunk) return 0
     this.lastChunk = current
@@ -203,13 +204,17 @@ export class RailwayView {
       const start = index * chunkSize
       const end = start + chunkSize
       const group = new T.Group()
+      const begin = work ? performance.now() : 0
       this.sampleCache = new Map()
       const mapped = this.corridor.region(this.route, start, end)
       const region = this.interchange && start < this.interchange.playerStop + 480 && end > this.interchange.playerStop - 480
         ? putrajayaInterchangeRegion(mapped) : mapped
       this.makeTerrain(group, start, end, region)
+      const terrainEnd = work ? performance.now() : 0
       this.makeRailway(group, start, end)
+      const trackEnd = work ? performance.now() : 0
       this.makeScenery(group, start, end, region)
+      const sceneryEnd = work ? performance.now() : 0
       makeMappedScenery(group, region, (s, x, z) => mappedHeight(this.route, this.corridor, this.structures, position => this.frame(position), s, x, z),
         (name, x, y, z, facing, width) => {
           const label = new T.Group()
@@ -218,6 +223,7 @@ export class RailwayView {
           this.sign(label, name, 0, 0, 0, width, Math.max(1.45, width * 0.11), '#1f5061', '#fff4d3')
           group.add(label)
         }, s => this.route.point(this.corridor.position(this.route, s)), this.stationClearance)
+      const mappedEnd = work ? performance.now() : 0
       this.makeStructures(group, start, end)
       this.makeSignals(group, index, start, end)
       this.makeSiding(group, start, end)
@@ -231,6 +237,10 @@ export class RailwayView {
       this.chunkSurfaces.set(group, surfaces)
       this.chunks.set(index, group)
       this.scene.add(group)
+      if (work) (work.chunkWork ??= []).push({
+        startMetres: start, terrainMs: terrainEnd - begin, trackMs: trackEnd - terrainEnd,
+        sceneryMs: sceneryEnd - trackEnd, mappedMs: mappedEnd - sceneryEnd, structuresMs: performance.now() - mappedEnd,
+      })
       built++
     }
     return built
@@ -949,7 +959,7 @@ export class RailwayView {
       this.wetness = wetness
       for (const group of this.chunks.values()) for (const surface of this.chunkSurfaces.get(group) ?? []) setWetSurface(surface, wetness)
     }
-    const chunksBuilt = this.updateChunks(position)
+    const chunksBuilt = this.updateChunks(position, work)
     if (this.interchange) {
       const distance = Math.abs(position - this.interchange.playerStop)
       if (!this.interchangeView && distance < 420) {

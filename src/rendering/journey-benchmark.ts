@@ -8,8 +8,18 @@ interface ResourceSample {
   heapMiB: number | null
 }
 
+export interface ChunkWork {
+  startMetres: number
+  terrainMs: number
+  trackMs: number
+  sceneryMs: number
+  mappedMs: number
+  structuresMs: number
+}
+
 export interface RenderWork {
   chunksBuilt: number
+  chunkWork?: ChunkWork[]
   streamingMs: number
   sceneMs: number
   submitMs: number
@@ -125,7 +135,11 @@ export class JourneyBenchmark {
       peakTriangles: this.peakTriangles,
       longestFrames: this.longFrames.map(({ intervalMs, positionMetres, render }) => ({
         intervalMs: rounded(intervalMs), positionMetres,
-        render: render && { ...render, streamingMs: rounded(render.streamingMs), sceneMs: rounded(render.sceneMs), submitMs: rounded(render.submitMs) },
+        render: render && { ...render, streamingMs: rounded(render.streamingMs), sceneMs: rounded(render.sceneMs), submitMs: rounded(render.submitMs),
+          chunkWork: render.chunkWork?.map(chunk => ({
+            startMetres: chunk.startMetres, terrainMs: rounded(chunk.terrainMs), trackMs: rounded(chunk.trackMs),
+            sceneryMs: rounded(chunk.sceneryMs), mappedMs: rounded(chunk.mappedMs), structuresMs: rounded(chunk.structuresMs),
+          })) },
       })),
       resources: { first: this.initialResources, last: this.recentResources, sampledPeak: this.peakResources },
     }

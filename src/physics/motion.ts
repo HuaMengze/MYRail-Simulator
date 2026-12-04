@@ -30,8 +30,12 @@ function governedAcceleration(gap: number, jerk: number, dt: number) {
   return gap / (steps * dt) + tickChange * (steps - 1) / 2
 }
 
-export function serviceStoppingDistance(vehicle: VehicleSpec, speed: number, acceleration: number, grade: number, controlDelay: number, grip = 1) {
-  const deceleration = Math.max(.55, vehicle.serviceDeceleration * grip + runningResistance(vehicle, speed) / vehicle.massKg + 9.81 * grade)
+export function serviceStoppingDistance(vehicle: VehicleSpec, speed: number, acceleration: number,
+  grade: number, controlDelay: number, grip = 1, conservative = false) {
+  const resistance = runningResistance(vehicle, conservative ? 0 : speed) / vehicle.massKg
+  const available = vehicle.serviceDeceleration * grip + resistance + 9.81 * grade
+  const deceleration = conservative ? available : Math.max(.55, available)
+  if (deceleration <= 0) return Infinity
   const buildUp = Math.max(0, (acceleration + deceleration) / (2 * vehicle.comfortJerk))
   return speed ** 2 / (2 * deceleration) + speed * (buildUp + controlDelay)
 }

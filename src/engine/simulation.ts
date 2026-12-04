@@ -171,6 +171,7 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
   }
 
   get simulatedSeconds() { return this.clock }
+  get usesAdhesionLimit() { return this.railGripSource?.model === 'force-cap' }
 
   setRailGripSource(source: RailGripSource) { this.railGripSource = source }
 
@@ -195,7 +196,7 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     const phase: Phase = this.completed ? 'complete' : this.missed ? 'overrun' : doors ? 'dwelling'
       : Math.abs(remaining) <= stopTolerance && speed <= stopSpeed ? 'berth'
       : remaining < 1050 ? 'approach' : this.started ? 'running' : 'ready'
-    const adhesion = this.railGripSource?.model === 'force-cap' && railGrip < 1 && !doors && !this.completed && !this.missed
+    const adhesion = this.usesAdhesionLimit && railGrip < 1 && !doors && !this.completed && !this.missed
       ? adhesionStatus(this.vehicle, { speed, acceleration, throttle, brake, emergency, intervention: this.intervention,
         grade: this.trackGrade(position), grip: railGrip, limitByAdhesion: true }, fixedStep) : 'normal'
     const opposing = this.opposingSchedule?.(this.timetableStart + this.clock)
@@ -321,7 +322,7 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     const { nextSpeed, acceleration, change, distance, energyKWh } = integrateMotion(this.vehicle, {
       speed: v, grade, acceleration: this.acceleration, throttle: this.throttle,
       brake: this.brake, emergency: this.emergency, intervention: this.intervention, grip,
-      limitByAdhesion: this.railGripSource?.model === 'force-cap',
+      limitByAdhesion: this.usesAdhesionLimit,
     }, dt)
     this.speed = nextSpeed
     this.acceleration = nextSpeed === 0 ? 0 : acceleration

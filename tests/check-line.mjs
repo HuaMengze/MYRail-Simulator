@@ -1285,6 +1285,30 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert.equal(portalState.stoppingGrip, .8)
   assert.equal(portalState.permitted, supervisedSpeed(0, 100, portalLine.speedZones, 420, .8),
     'Protection uses wet rail ahead of a red signal beyond the tunnel')
+  const rainyDescent = defineRoute({ ...testLine, trace: testLine.mapTrace, signals: undefined,
+    structures: [[-100, 3500, 'tunnel']], speedZones: [{ from: 0, limit: 100 }],
+    elevation: position => -.06 * Math.max(0, position - 3500),
+  })
+  function stopPastPortal(model) {
+    const train = new TrainSimulation(rainyDescent, 0, erlVehicle, false)
+    train.setRailGripSource(weatherRailGrip({ ...defaultEnvironment, weather: 'storm' }, rainyDescent, model))
+    let brakePoint = Infinity
+    for (let frame = 0; frame < 6000; frame++) {
+      train.advance(.12, drivePassengerTrain)
+      const state = train.state
+      if (state.position > 2000 && state.brake === 5) brakePoint = Math.min(brakePoint, state.position)
+      if (state.phase === 'complete' || state.phase === 'overrun') break
+    }
+    return { brakePoint, state: train.state }
+  }
+  const legacyDescent = stopPastPortal('localized')
+  const forecastDescent = stopPastPortal('force-cap')
+  assert.equal(forecastDescent.state.phase, 'complete', 'Reach the downhill stop in heavy rain')
+  assert(!forecastDescent.state.signalPassed)
+  assert(Number.isFinite(legacyDescent.brakePoint) && forecastDescent.brakePoint < 3500
+    && forecastDescent.brakePoint < legacyDescent.brakePoint - 30,
+    'Start service braking for the wet descent with at least 30 m more margin')
+  console.log('Wet downhill portal braking margin:', Math.round(legacyDescent.brakePoint - forecastDescent.brakePoint), 'm')
   console.log('Independent route and injected vehicle integration passed.')
 }
 

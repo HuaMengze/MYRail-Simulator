@@ -31,13 +31,32 @@ function governedAcceleration(gap: number, jerk: number, dt: number) {
 }
 
 export function serviceStoppingDistance(vehicle: VehicleSpec, speed: number, acceleration: number,
-  grade: number, controlDelay: number, grip = 1, conservative = false) {
-  const resistance = runningResistance(vehicle, conservative ? 0 : speed) / vehicle.massKg
-  const available = vehicle.serviceDeceleration * grip + resistance + 9.81 * grade
-  const deceleration = conservative ? available : Math.max(.55, available)
-  if (deceleration <= 0) return Infinity
+  grade: number, controlDelay: number, grip = 1) {
+  const deceleration = Math.max(.55, vehicle.serviceDeceleration * grip + runningResistance(vehicle, speed) / vehicle.massKg + 9.81 * grade)
   const buildUp = Math.max(0, (acceleration + deceleration) / (2 * vehicle.comfortJerk))
   return speed ** 2 / (2 * deceleration) + speed * (buildUp + controlDelay)
+}
+
+interface ServiceBrakeApproach {
+  speed: number
+  acceleration: number
+  grade: number
+  distance: number
+  grip: number
+  controlDelay: number
+}
+
+/** Braking work minus kinetic energy, per kilogram, up to the stop. */
+export function serviceBrakeWorkMargin(vehicle: VehicleSpec, approach: ServiceBrakeApproach, elevationAt: (distance: number) => number) {
+  const { speed, acceleration, grade, distance, grip, controlDelay } = approach
+  const flatRetardation = vehicle.serviceDeceleration * grip + runningResistance(vehicle, 0) / vehicle.massKg
+  const currentRetardation = Math.max(0, flatRetardation + 9.81 * grade)
+  const buildUp = Math.max(0, (acceleration + currentRetardation) / (2 * vehicle.comfortJerk))
+  const end = Math.max(0, distance)
+  const ready = Math.min(end, speed * (buildUp + controlDelay))
+  // Gravity contributes work through the actual change in elevation over the braking interval.
+  const brakingWork = flatRetardation * (end - ready) + 9.81 * (elevationAt(end) - elevationAt(ready))
+  return brakingWork - speed ** 2 / 2
 }
 
 function motionForces(vehicle: VehicleSpec, input: MotionInput, dt: number) {

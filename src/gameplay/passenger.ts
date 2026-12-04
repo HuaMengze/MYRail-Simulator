@@ -1,6 +1,6 @@
 import type { Snapshot, TrainSimulation } from '../engine/simulation'
 import type { RailRoute } from '../routes/model'
-import { serviceStoppingDistance } from '../physics/motion'
+import { serviceBrakeWorkMargin, serviceStoppingDistance } from '../physics/motion'
 import { powerNotches } from '../physics/controls'
 
 export const rideSpeeds = [1, 1.5, 2, 4, 8] as const
@@ -24,14 +24,6 @@ function setNotches(train: TrainSimulation, power: number, brake: number) {
     throttle++
   }
   while (applied < brake) { train.apply('brakeUp'); applied++ }
-}
-
-function approachGrade(route: RailRoute, position: number, remaining: number) {
-  const gradeAt = (s: number) => route.elevation(s + .5) - route.elevation(s - .5)
-  const end = position + Math.max(0, remaining)
-  let grade = gradeAt(position)
-  for (let s = position + 20; s < end; s += 20) grade = Math.min(grade, gradeAt(s))
-  return Math.min(grade, gradeAt(end))
 }
 
 export function awaitingPassengerClearance(route: RailRoute, state: Snapshot) {
@@ -66,14 +58,14 @@ export function drivePassengerTrain(train: TrainSimulation) {
     setNotches(train, 0, 1)
     return
   }
-  // Use the worst grade through the stop, including a descent after a tunnel portal.
-  // A conservative 0.35 m/s² horizon keeps distant gradients out of the hot path.
-  const wetApproach = train.usesAdhesionLimit && state.stoppingGrip < 1 && speed > 0 && remaining < speed ** 2 / .70 + 130
-  const grade = wetApproach
-    ? approachGrade(train.route, position, remaining)
-    : train.route.elevation(position + .5) - train.route.elevation(position - .5)
-  const stopDistance = serviceStoppingDistance(train.vehicle, speed, acceleration, grade, .15, state.stoppingGrip, wetApproach)
-  if ((speed > 0 && remaining < stopDistance + 3) || (speed > 0 && state.brake === 5 && remaining < 75)) {
+  const grade = train.route.elevation(position + .5) - train.route.elevation(position - .5)
+  const grip = state.stoppingGrip
+  const wetApproach = train.usesAdhesionLimit && grip < 1 && remaining < speed ** 2 / .70 + 130
+  const brakeForStation = wetApproach
+    ? serviceBrakeWorkMargin(train.vehicle, { speed, acceleration, grade, distance: remaining - 3, grip, controlDelay: .15 },
+      distance => train.route.elevation(position + distance)) <= 0
+    : remaining < serviceStoppingDistance(train.vehicle, speed, acceleration, grade, .15, grip) + 3
+  if (speed > 0 && (brakeForStation || (state.brake === 5 && remaining < 75))) {
     setNotches(train, 0, 5)
     return
   }

@@ -1305,10 +1305,11 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   const forecastDescent = stopPastPortal('force-cap')
   assert.equal(forecastDescent.state.phase, 'complete', 'Reach the downhill stop in heavy rain')
   assert(!forecastDescent.state.signalPassed)
-  assert(Number.isFinite(legacyDescent.brakePoint) && forecastDescent.brakePoint < 3500
-    && forecastDescent.brakePoint < legacyDescent.brakePoint - 30,
-    'Start service braking for the wet descent with at least 30 m more margin')
-  console.log('Wet downhill portal braking margin:', Math.round(legacyDescent.brakePoint - forecastDescent.brakePoint), 'm')
+  const margin = legacyDescent.brakePoint - forecastDescent.brakePoint
+  assert(forecastDescent.brakePoint < 3500 && margin > 30 && margin < 400,
+    'Anticipate the wet descent without applying its steepest grade to the entire approach')
+  assert(forecastDescent.state.scores.at(-1).error <= stopTolerance)
+  console.log('Wet downhill portal braking margin:', Math.round(margin), 'm')
   console.log('Independent route and injected vehicle integration passed.')
 }
 

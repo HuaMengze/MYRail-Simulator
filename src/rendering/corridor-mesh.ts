@@ -38,9 +38,16 @@ class MeshBatch {
       this.points = points
       this.colors = colors
     }
-    this.points.set(a, offset)
-    this.points.set(b, offset + 3)
-    this.points.set(c, offset + 6)
+    const points = this.points
+    points[offset] = a[0]
+    points[offset + 1] = a[1]
+    points[offset + 2] = a[2]
+    points[offset + 3] = b[0]
+    points[offset + 4] = b[1]
+    points[offset + 5] = b[2]
+    points[offset + 6] = c[0]
+    points[offset + 7] = c[1]
+    points[offset + 8] = c[2]
     for (let i = offset; i < offset + 9; i += 3) {
       this.colors[i] = color.r
       this.colors[i + 1] = color.g

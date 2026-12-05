@@ -270,6 +270,8 @@ export class StationClearance {
     const sections = [...new Set([...cells(extent)].flatMap(key => volumes.get(key) ?? []))]
       .filter(section => overlap(extent, section))
     if (!sections.length) return
+    // Long roads and large station footprints can span dozens of clearance sections.
+    const local = sections.length > 24 ? indexSections(sections) : undefined
     return (triangle: [Point, Point, Point]) => {
       const [a, b, c] = triangle
       const footprint = {
@@ -278,8 +280,17 @@ export class StationClearance {
       }
       const low = Math.min(a[1], b[1], c[1])
       const high = Math.max(a[1], b[1], c[1])
+      let candidates = sections
+      if (local) {
+        const x = Math.floor(footprint.minX / clearanceCell), z = Math.floor(footprint.minZ / clearanceCell)
+        if (x === Math.floor(footprint.maxX / clearanceCell) && z === Math.floor(footprint.maxZ / clearanceCell)) {
+          const bucket = local.get(x + ':' + z)
+          if (!bucket) return [triangle]
+          candidates = bucket
+        }
+      }
       let pieces: Point[][] = [triangle]
-      for (const section of sections) {
+      for (const section of candidates) {
         if (!pieces.length) break
         if (section.top < low || section.bottom > high || !overlap(footprint, section)) continue
         pieces = pieces.flatMap(piece => subtract(piece, section.planes))

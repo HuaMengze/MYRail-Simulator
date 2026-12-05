@@ -320,6 +320,7 @@ export function App() {
           stage = 'mapError'
           throw map.error
         }
+        interchange?.prepare(environmentFor().localTime)
         stage = 'webgl'
         const { corridor } = map
         const view = new RailwayView(host, route, corridor, fleet, qualityRef.current, unitRef.current, interchange, benchmarkBuffer)

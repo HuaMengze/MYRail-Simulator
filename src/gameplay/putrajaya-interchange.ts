@@ -22,6 +22,10 @@ export function interchangeService(active: DriveRoute, weekday: number) {
     route: opposite,
     playerStop: station.position,
     otherStop: otherStop.position,
+    prepare: (time: number) => {
+      traffic(time)
+      reverse(time)
+    },
     trainsAt: (time: number) => {
       const inbound = nearby(traffic(time), otherStop.position)
       const outbound = nearby(reverse(time), mirrorStop.position)

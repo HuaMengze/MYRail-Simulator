@@ -55,7 +55,14 @@ function trajectory(working: OpposingWorking, limit: number): Path {
 }
 
 function sample(path: Path, time: number) {
-  const leg = path.legs.find(item => time <= item.departure) ?? path.legs.at(-1)!
+  const { legs } = path
+  let low = 0, high = legs.length - 1
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (time <= legs[middle].departure) high = middle
+    else low = middle + 1
+  }
+  const leg = legs[low]
   if (time >= leg.arrival) return { distance: leg.to, speed: 0 }
   const moving = time - leg.start, remaining = leg.arrival - time
   const ramp = leg.cruise / leg.acceleration
@@ -70,9 +77,12 @@ export function buildOpposingSchedule(workings: readonly OpposingWorking[], maxS
   const ordered = workings.map(working => ({ working, path: trajectory(working, maxSpeed), delay: 0 }))
     .sort((a, b) => a.path.start - b.path.start)
   const scheduled: typeof ordered = []
+  let active: typeof ordered = []
   for (const entry of ordered) {
     const { path } = entry
-    const clear = () => scheduled.every(previous => {
+    // Later entries are considered in start order and can only be delayed.
+    active = active.filter(previous => previous.path.end + previous.delay >= path.start)
+    const clear = () => active.every(previous => {
       const start = Math.max(path.start + entry.delay, previous.path.start + previous.delay)
       const end = Math.min(path.end + entry.delay, previous.path.end + previous.delay)
       for (let time = start; time <= end; time = Math.min(end, time + scanInterval)) {
@@ -85,6 +95,7 @@ export function buildOpposingSchedule(workings: readonly OpposingWorking[], maxS
     })
     while (!clear()) entry.delay += 15
     scheduled.push(entry)
+    active.push(entry)
   }
   return clock => {
     const local = ((clock % daySeconds) + daySeconds) % daySeconds

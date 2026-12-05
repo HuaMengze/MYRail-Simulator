@@ -82,6 +82,7 @@ function savedLocale(): Locale {
 
 const qualityStorage = 'myrail-graphics-quality'
 const rideSpeedStorage = 'myrail-ride-speed'
+const screenControlsQuery = '(pointer: coarse), (max-width: 600px), (max-width: 690px) and (orientation: portrait), (max-width: 920px) and (max-height: 500px)'
 const benchmarkParams = new URLSearchParams(window.location.search)
 const benchmarkMode = benchmarkParams.get('benchmark')
 const wantsCruiseBenchmark = benchmarkMode === '1'
@@ -157,7 +158,16 @@ export function App() {
   const [coach, setCoach] = useState<number | null>(null)
   const [inspection, setInspection] = useState<string | null>(null)
   const [setup, setSetup] = useState<RunSetupValues | null>(null)
-  const [screenControls, setScreenControls] = useState(() => matchMedia('(pointer: coarse), (max-width: 600px)').matches)
+  const [automaticScreenControls, setAutomaticScreenControls] = useState(() => matchMedia(screenControlsQuery).matches)
+  const [screenControlsOverride, setScreenControlsOverride] = useState<boolean | null>(null)
+  const screenControls = screenControlsOverride ?? automaticScreenControls
+  useEffect(() => {
+    const query = matchMedia(screenControlsQuery)
+    const update = () => setAutomaticScreenControls(query.matches)
+    query.addEventListener('change', update)
+    update()
+    return () => query.removeEventListener('change', update)
+  }, [])
   const menuEntry = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDialogElement>(null)
   const routeRef = useRef<HTMLDialogElement>(null)
@@ -1009,7 +1019,7 @@ export function App() {
             </div>
             {!ended && <DriverHud state={state} route={route} locale={locale} passenger={passenger} controls={screenControls} wipers={environment.wipers}
               apply={apply} horn={playHorn} cycleWipers={cycleWipers} openHelp={() => helpRef.current?.showModal()}
-              routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControls(value => !value)} />}
+              routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControlsOverride(!screenControls)} />}
           </div>
           {ended && announcement}
           {ended && <div className="finish-overlay">

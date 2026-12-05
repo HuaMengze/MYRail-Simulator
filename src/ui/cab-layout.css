@@ -158,6 +158,10 @@ body { overflow: hidden; }
   .help-dialog select, .help-dialog input { font-size: 16px; }
   .help-dialog { overscroll-behavior: contain; }
 }
+@media (any-pointer: coarse) {
+  .touch-controls > [role="group"] { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+  .touch-controls .glass-button { min-height: 44px; }
+}
 @media (max-width: 590px) {
   .full-route, .map-comparison { grid-template-columns: minmax(0, 1fr); }
   .route-dialog { --route-map-size: min(100%, 420px); }

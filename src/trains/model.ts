@@ -22,7 +22,7 @@ export interface TrainModel {
 
 export interface FleetModels {
   readonly player: TrainModel
-  readonly preceding: TrainModel
-  readonly opposing: TrainModel
+  readonly preceding: { readonly service: string; readonly model: TrainModel }
+  readonly opposing: { readonly service: string; readonly model: TrainModel }
   createServiceTrain?(service: string): TrainModel | undefined
 }

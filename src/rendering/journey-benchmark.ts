@@ -20,6 +20,9 @@ export interface ChunkWork {
 export interface RenderWork {
   chunksBuilt: number
   chunkWork?: ChunkWork[]
+  interchangeBuildMs?: number
+  interchangeDrawMs?: number
+  trafficBuildMs?: number
   streamingMs: number
   sceneMs: number
   submitMs: number
@@ -136,6 +139,9 @@ export class JourneyBenchmark {
       longestFrames: this.longFrames.map(({ intervalMs, positionMetres, render }) => ({
         intervalMs: rounded(intervalMs), positionMetres,
         render: render && { ...render, streamingMs: rounded(render.streamingMs), sceneMs: rounded(render.sceneMs), submitMs: rounded(render.submitMs),
+          ...(render.interchangeBuildMs !== undefined && { interchangeBuildMs: rounded(render.interchangeBuildMs) }),
+          ...(render.interchangeDrawMs !== undefined && { interchangeDrawMs: rounded(render.interchangeDrawMs) }),
+          ...(render.trafficBuildMs !== undefined && { trafficBuildMs: rounded(render.trafficBuildMs) }),
           chunkWork: render.chunkWork?.map(chunk => ({
             startMetres: chunk.startMetres, terrainMs: rounded(chunk.terrainMs), trackMs: rounded(chunk.trackMs),
             sceneryMs: rounded(chunk.sceneryMs), mappedMs: rounded(chunk.mappedMs), structuresMs: rounded(chunk.structuresMs),

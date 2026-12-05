@@ -150,14 +150,18 @@ export class RailwayView {
       route: interchange.route,
       track: s => interchangeTrack(interchange.route, corridor, s),
     })
-    this.trafficModels.set('preceding', [models.preceding])
-    this.trafficModels.set('opposing', [models.opposing])
+    for (const { service, model } of [models.preceding, models.opposing]) {
+      const pool = this.trafficModels.get(service) ?? []
+      pool.push(model)
+      this.trafficModels.set(service, pool)
+      this.scene.add(model.root)
+    }
     this.playerTrain = models.player
     this.playerFrontOffset = trainFrontOffset(route, this.playerTrain.layout)
     const observation = this.playerTrain.observation
     this.coach = observation?.car ?? null
     this.passengerCoaches = observation?.coaches ?? (observation ? [observation.car] : [])
-    this.scene.add(this.rig, models.preceding.root, models.opposing.root, this.playerTrain.root)
+    this.scene.add(this.rig, this.playerTrain.root)
     this.rig.add(this.camera, this.cab)
     this.camera.rotation.x = -0.027
     this.makeCab()
@@ -960,11 +964,18 @@ export class RailwayView {
       for (const group of this.chunks.values()) for (const surface of this.chunkSurfaces.get(group) ?? []) setWetSurface(surface, wetness)
     }
     const chunksBuilt = this.updateChunks(position, work)
+    if (work) {
+      work.interchangeBuildMs = 0
+      work.interchangeDrawMs = 0
+      work.trafficBuildMs = 0
+    }
     if (this.interchange) {
       const distance = Math.abs(position - this.interchange.playerStop)
       if (!this.interchangeView && distance < 420) {
+        const begin = work ? performance.now() : 0
         this.interchangeView = new PutrajayaInterchangeView(this.interchange, this.corridor)
         this.scene.add(this.interchangeView.root)
+        if (work) work.interchangeBuildMs = performance.now() - begin
       } else if (this.interchangeView && distance > 600) {
         const { root } = this.interchangeView
         this.scene.remove(root)
@@ -973,21 +984,27 @@ export class RailwayView {
       }
     }
     const streamEnd = work ? performance.now() : 0
-    this.interchangeView?.draw(position, environment.localTime)
+    if (this.interchangeView) {
+      const begin = work ? performance.now() : 0
+      this.interchangeView.draw(position, environment.localTime)
+      if (work) work.interchangeDrawMs = performance.now() - begin
+    }
     if (this.switchBlades && siding) this.switchBlades.position.copy(this.track(siding.from + 2.8, state.traffic?.turnout === 'diverging' ? -0.19 : -0.04, 0.125))
     for (const pool of this.trafficModels.values()) for (const model of pool) model.root.visible = false
     for (const train of state.traffic?.trains ?? []) {
       if (Math.abs(train.front - position) > 1450) continue
-      const key = train.service ?? train.id
+      const key = train.service ?? (train.id === 'preceding' ? this.models.preceding.service : this.models.opposing.service)
       const pool = this.trafficModels.get(key) ?? []
       let model = pool.find(candidate => !candidate.root.visible)
-      if (!model && train.service) {
-        model = this.models.createServiceTrain?.(train.service)
+      if (!model) {
+        const begin = work ? performance.now() : 0
+        model = this.models.createServiceTrain?.(key)
         if (model) {
           pool.push(model)
           this.trafficModels.set(key, pool)
           this.scene.add(model.root)
         }
+        if (work) work.trafficBuildMs! += performance.now() - begin
       }
       if (!model) continue
       model.root.visible = true
@@ -1079,6 +1096,7 @@ export class RailwayView {
     this.disposeMeshes(this.scene)
     this.signalHeads.clear()
     this.renderer.dispose()
+    this.renderer.forceContextLoss()
     this.renderer.domElement.remove()
   }
 

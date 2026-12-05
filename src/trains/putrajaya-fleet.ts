@@ -24,8 +24,8 @@ const appearance: EmuAppearance = {
 export function createPutrajayaFleet(): FleetModels {
   return {
     player: new EmuModel(appearance, true),
-    preceding: new EmuModel(appearance),
-    opposing: new EmuModel(appearance),
+    preceding: { service: 'mrt-putrajaya', model: new EmuModel(appearance) },
+    opposing: { service: 'mrt-putrajaya', model: new EmuModel(appearance) },
     createServiceTrain: service => service === 'mrt-putrajaya' ? new EmuModel(appearance) : undefined,
   }
 }

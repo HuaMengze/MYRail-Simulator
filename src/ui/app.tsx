@@ -287,6 +287,7 @@ export function App() {
     resizeObserver.observe(hostRef.current)
     const host = hostRef.current
     let cancelled = false
+    let preparingView: RailwayView | undefined
     let sceneLabel: string | null = null
     setCameraMode(passengerRef.current ? 'passenger' : 'cab')
     setSeat('leftSeat')
@@ -295,6 +296,7 @@ export function App() {
     setSceneError(null)
     if (benchmark || journey) setBenchmarkReport(null)
     setLoading(true)
+    worldClock.setPaused(performance.now(), true)
     async function prepareScene() {
       let stage: NonNullable<typeof sceneError> = 'sceneLoadError'
       try {
@@ -320,16 +322,26 @@ export function App() {
           stage = 'mapError'
           throw map.error
         }
+        // Let the loading overlay paint even when the route modules are cached.
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+        if (cancelled) return
         interchange?.prepare(environmentFor().localTime)
         stage = 'webgl'
         const { corridor } = map
         const view = new RailwayView(host, route, corridor, fleet, qualityRef.current, unitRef.current, interchange, benchmarkBuffer)
+        preparingView = view
         if (passengerRef.current) view.setView('passenger')
+        view.draw(simRef.current.state, environmentFor())
+        await view.waitForInitialFrame(() => cancelled)
+        if (cancelled) return
+        preparingView = undefined
         viewRef.current = view
         setCoach(view.currentCoach)
         needsFrame = true
       } catch (error) {
         if (cancelled) return
+        preparingView?.dispose()
+        preparingView = undefined
         console.warn('Railway scene initialization failed', error)
         setSceneError(stage)
       } finally {
@@ -338,7 +350,7 @@ export function App() {
     }
     void prepareScene()
     const tick = (now: number) => {
-      const shouldPause = Boolean(photoRef.current || menuRef.current?.open || routeRef.current?.open || helpRef.current?.open ||
+      const shouldPause = Boolean(!viewRef.current || photoRef.current || menuRef.current?.open || routeRef.current?.open || helpRef.current?.open ||
         historyRef.current?.open || checkpointRef.current?.open)
       worldClock.setPaused(now, shouldPause)
       if (shouldPause || simRef.current.route !== route) {
@@ -495,7 +507,7 @@ export function App() {
         needsFrame = false
       }
       if (journey && view && !document.hidden && cached.elapsed > 0) {
-        journey.record(now, measuredWork ? position : cached.position, measuredWork)
+        const sampleStart = measuredWork ? performance.now() : 0
         const finished = cached.phase === 'complete' || cached.phase === 'overrun'
         if (finished || now >= nextResourceSample) {
           const heapBytes = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize
@@ -506,6 +518,8 @@ export function App() {
           }))
           nextResourceSample = now + 1000
         }
+        if (measuredWork) measuredWork.sampleMs = performance.now() - sampleStart
+        journey.record(now, measuredWork ? position : cached.position, measuredWork)
         if (finished) {
           setBenchmarkReport(JSON.stringify({
             service: route.service, direction: route.direction, outcome: cached.phase,
@@ -530,6 +544,7 @@ export function App() {
       resizeObserver.disconnect()
       document.removeEventListener('visibilitychange', onVisibility)
       document.removeEventListener('fullscreenchange', onFull)
+      preparingView?.dispose()
       viewRef.current?.dispose()
       viewRef.current = null
     }

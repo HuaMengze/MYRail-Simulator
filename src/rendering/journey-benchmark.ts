@@ -23,6 +23,7 @@ export interface RenderWork {
   interchangeBuildMs?: number
   interchangeDrawMs?: number
   trafficBuildMs?: number
+  sampleMs?: number
   streamingMs: number
   sceneMs: number
   submitMs: number
@@ -142,6 +143,7 @@ export class JourneyBenchmark {
           ...(render.interchangeBuildMs !== undefined && { interchangeBuildMs: rounded(render.interchangeBuildMs) }),
           ...(render.interchangeDrawMs !== undefined && { interchangeDrawMs: rounded(render.interchangeDrawMs) }),
           ...(render.trafficBuildMs !== undefined && { trafficBuildMs: rounded(render.trafficBuildMs) }),
+          ...(render.sampleMs !== undefined && { sampleMs: rounded(render.sampleMs) }),
           chunkWork: render.chunkWork?.map(chunk => ({
             startMetres: chunk.startMetres, terrainMs: rounded(chunk.terrainMs), trackMs: rounded(chunk.trackMs),
             sceneryMs: rounded(chunk.sceneryMs), mappedMs: rounded(chunk.mappedMs), structuresMs: rounded(chunk.structuresMs),

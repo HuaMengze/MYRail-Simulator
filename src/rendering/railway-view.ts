@@ -1091,6 +1091,23 @@ export class RailwayView {
     this.switchBlades = null
   }
 
+  async waitForInitialFrame(cancelled: () => boolean) {
+    const gl = this.renderer.getContext()
+    if (!('fenceSync' in gl)) return
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    if (!fence) return
+    gl.flush()
+    const deadline = performance.now() + 1500
+    try {
+      while (!cancelled() && performance.now() < deadline) {
+        await new Promise<void>(resolve => window.setTimeout(resolve, 16))
+        if (cancelled() || gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED) break
+      }
+    } finally {
+      if (!gl.isContextLost()) gl.deleteSync(fence)
+    }
+  }
+
   dispose() {
     this.observer.disconnect()
     this.disposeMeshes(this.scene)

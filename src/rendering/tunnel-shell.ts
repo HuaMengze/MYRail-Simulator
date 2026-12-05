@@ -66,11 +66,14 @@ export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, 
       const previous = T.MathUtils.lerp(from, to, (row - 1) / divisions)
       const previousOther = opposingTrackHeight(route, previous)
       if (Math.abs(previousOther) >= 7.9) {
-        const a = track(previous, -7.19 - 1.7 * stationShoulder(route, previous), Math.max(0, previousOther) - .28)
-        const b = track(previous, tunnelRightWall(route, previous), Math.max(0, previousOther) - .28)
-        const c = track(position, right, Math.max(0, other) - .28)
-        const d = track(position, left, Math.max(0, other) - .28)
-        for (const corner of [a, b, c, a, c, d]) divider.push(corner.x, corner.y, corner.z)
+        // The lower face conceals the upper guideway's 0.465 m deep ballast.
+        for (const slabFace of [-.28, -.58]) {
+          const a = track(previous, -7.19 - 1.7 * stationShoulder(route, previous), Math.max(0, previousOther) + slabFace)
+          const b = track(previous, tunnelRightWall(route, previous), Math.max(0, previousOther) + slabFace)
+          const c = track(position, right, Math.max(0, other) + slabFace)
+          const d = track(position, left, Math.max(0, other) + slabFace)
+          for (const corner of [a, b, c, a, c, d]) divider.push(corner.x, corner.y, corner.z)
+        }
       }
     }
   }

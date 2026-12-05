@@ -283,7 +283,10 @@ function assertTerrainClear(route, geometry, probes) {
         if (kind === 'stacked') {
           assert.equal(lift, route.direction === 'northbound' ? 9 : -9)
           assert.equal(station.platformLayout.level, route.direction === 'northbound' ? 'lower' : 'upper')
-          assert(hall.getObjectByName('Stacked platform slab'))
+          const slab = hall.getObjectByName('Stacked platform slab').geometry.getAttribute('position')
+          const upper = Math.max(0, lift)
+          assert(Math.abs(slab.getY(0) - (upper - .28)) < 1e-5)
+          assert(Math.abs(slab.getY(6) - (upper - .58)) < 1e-5)
         }
         for (const mesh of hall.children) { mesh.geometry.dispose(); mesh.material.dispose() }
       }
@@ -543,6 +546,25 @@ for (const start of [0, 546]) {
   const endHeights = deckEndY(group)
   assert(endHeights.some(y => Math.abs(y - 8.9) < 0.001), 'Raised ramp and overpass surfaces must join across chunks')
   joinSamples.push(Math.max(...endHeights))
+  group.children[0].geometry.dispose()
+  group.children[0].material.dispose()
+}
+{
+  const path = [18, 'road', 1, 4, 1, [-18, 16, 16, 18, 16, 16]]
+  const source = new Corridor(asset('terrain'), { buildings: [], areas: [], paths: [path] })
+  const group = new Group()
+  makeMappedScenery(group, source.region(routes.airport, 0, 546),
+    (_s, x, z) => ({ ground: 0, rail: 0, gap: Math.abs(z), covered: false,
+      opposing: { rail: 9, gap: Math.hypot(x, z - 16) } }),
+    () => {}, () => ({ x: 0, z: 0 }))
+  const deck = group.children[0].geometry.getAttribute('position')
+  assert(deck.count > 0)
+  for (let i = 0; i < deck.count; i++) {
+    const y = deck.getY(i)
+    if (Math.abs(deck.getX(i)) < 9) assert(y >= 16.28,
+      'The mapped overpass must clear the higher opposing rail and leave its track free of piers')
+    assert(y <= 17.54)
+  }
   group.children[0].geometry.dispose()
   group.children[0].material.dispose()
 }

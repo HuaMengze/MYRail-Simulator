@@ -8,7 +8,8 @@ import type { Area, Building, BuildingStyle, Path, Region } from './corridor'
 
 import { offsetPoint, roadApproachLift, roadEndKey, roadOffsets } from './road-surface'
 import type { Offset, Point } from './road-surface'
-type Height = (reference: number, x: number, z: number) => { ground: number; rail: number; gap: number; covered: boolean }
+type TrackHeight = { rail: number; gap: number }
+type Height = (reference: number, x: number, z: number) => TrackHeight & { ground: number; covered: boolean; opposing?: TrackHeight }
 type Label = (text: string, x: number, y: number, z: number, facing: number, width: number) => void
 
 class MeshBatch {
@@ -286,7 +287,9 @@ function bridgeClearance(row: Path, height: Height, cache: Map<Path, number>) {
       const t = p / n
       const h = height(vertices[i + 2] * (1 - t) + vertices[i + 5] * t, vertices[i] * (1 - t) + vertices[i + 3] * t,
         vertices[i + 1] * (1 - t) + vertices[i + 4] * t)
-      if (h.gap < 8 + row[3] / 2) floor = Math.max(floor, h.rail + 7.9)
+      const margin = 8 + row[3] / 2
+      if (h.gap < margin) floor = Math.max(floor, h.rail + 7.9)
+      if (h.opposing && h.opposing.gap < margin) floor = Math.max(floor, h.opposing.rail + 7.9)
     }
   }
   cache.set(row, floor)
@@ -385,7 +388,7 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
     if (decked && paintedMetres - lastPier >= 39) {
       const p = between(a, b, 0.5)
       const base = height((points[i * 3 - 1] + points[i * 3 + 2]) / 2, p[0], p[2])
-      if (base.gap > 9 && p[1] - base.ground > 2.4) {
+      if (Math.min(base.gap, base.opposing?.gap ?? Infinity) > 9 && p[1] - base.ground > 2.4) {
         boxBetween(batch, [p[0] - 0.9, p[1] - 0.4, p[2]], [p[0] + 0.9, p[1] - 0.4, p[2]],
           1.55, p[1] - base.ground, 0, concrete)
         lastPier = paintedMetres

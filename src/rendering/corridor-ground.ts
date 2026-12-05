@@ -49,6 +49,11 @@ export function mappedHeight(route: RailRoute, corridor: ScenerySource, structur
   const center = frame(s)
   const lateral = (x - center.x) * center.nx + (z - center.z) * center.nz
   const gap = Math.hypot(x - center.x, z - center.z)
+  const spacing = opposingTrackOffset(route, s)
+  const opposing = {
+    gap: Math.hypot(x - center.x - spacing * center.nx, z - center.z - spacing * center.nz),
+    rail: center.y + opposingTrackHeight(route, s),
+  }
   const covered = structures.some(([from, to, kind]) => kind === 'tunnel' && s >= from && s < to)
-  return { ground: center.y + groundOffset(route, corridor, structures, center, s, lateral, x, z), rail: center.y, gap, covered }
+  return { ground: center.y + groundOffset(route, corridor, structures, center, s, lateral, x, z), rail: center.y, gap, covered, opposing }
 }

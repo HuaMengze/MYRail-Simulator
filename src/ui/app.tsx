@@ -285,6 +285,7 @@ export function App() {
     let journeyRun = simRef.current
     let journey = wantsJourneyBenchmark ? new JourneyBenchmark(cached.position) : null
     let nextResourceSample = 0
+    let sampledCall = -1
     const journeyConfigurations = new Set<string>()
     const renderWork: RenderWork = { chunksBuilt: 0, streamingMs: 0, sceneMs: 0, submitMs: 0, drawCalls: 0, triangles: 0 }
     const invalidate = () => { needsFrame = true }
@@ -391,6 +392,7 @@ export function App() {
         cached = journeyRun.state
         journey = new JourneyBenchmark(cached.position)
         nextResourceSample = 0
+        sampledCall = -1
         journeyConfigurations.clear()
         setBenchmarkReport(null)
       }
@@ -515,9 +517,14 @@ export function App() {
       if (journey && view && !document.hidden && cached.elapsed > 0) {
         const sampleStart = measuredWork ? performance.now() : 0
         const finished = cached.phase === 'complete' || cached.phase === 'overrun'
-        if (finished || now >= nextResourceSample) {
+        const stationSample = (cached.phase === 'dwelling' || cached.phase === 'complete') && sampledCall !== cached.stationIndex
+          ? { station: route.stations[cached.stationIndex].name, positionMetres: Math.round(cached.position),
+            simulatedSeconds: Number(cached.elapsed.toFixed(2)) }
+          : undefined
+        if (stationSample) sampledCall = cached.stationIndex
+        if (finished || stationSample || now >= nextResourceSample) {
           const heapBytes = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize
-          journey.sampleResources({ ...view.benchmarkResources, heapMiB: heapBytes === undefined ? null : Math.round(heapBytes / 1048576) })
+          journey.sampleResources({ ...view.benchmarkResources, heapMiB: heapBytes === undefined ? null : Math.round(heapBytes / 1048576) }, stationSample)
           journeyConfigurations.add(JSON.stringify({
             ...view.benchmarkConfiguration, rate: passengerRef.current ? rideSpeedRef.current : 1,
             weather: environmentRef.current.weather,

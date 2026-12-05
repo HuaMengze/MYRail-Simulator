@@ -8,6 +8,13 @@ interface ResourceSample {
   heapMiB: number | null
 }
 
+interface StationSample {
+  station: string
+  positionMetres: number
+  simulatedSeconds: number
+  resources: ResourceSample
+}
+
 export interface ChunkWork {
   startMetres: number
   terrainMs: number
@@ -58,6 +65,7 @@ export class JourneyBenchmark {
   private initialResources: ResourceSample | null = null
   private recentResources: ResourceSample | null = null
   private peakResources: ResourceSample | null = null
+  private readonly stationSamples: StationSample[] = []
 
   constructor(readonly origin: number) {}
 
@@ -100,9 +108,10 @@ export class JourneyBenchmark {
     if (this.longFrames.length > 12) this.longFrames.pop()
   }
 
-  sampleResources(sample: ResourceSample) {
+  sampleResources(sample: ResourceSample, stop?: Omit<StationSample, 'resources'>) {
     this.initialResources ??= sample
     this.recentResources = sample
+    if (stop) this.stationSamples.push({ ...stop, resources: sample })
     const peak = this.peakResources ?? sample
     this.peakResources = {
       chunks: Math.max(sample.chunks, peak.chunks),
@@ -150,6 +159,7 @@ export class JourneyBenchmark {
           })) },
       })),
       resources: { first: this.initialResources, last: this.recentResources, sampledPeak: this.peakResources },
+      stationSamples: [...this.stationSamples],
     }
   }
 }

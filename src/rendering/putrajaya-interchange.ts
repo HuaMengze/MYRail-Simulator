@@ -8,6 +8,7 @@ import { opposingTrackOffset } from '../routes/platform-layout'
 import { batch, segment } from './scene-batch'
 import type { Placement } from './scene-batch'
 import { buildPutrajayaPlatform, putrajayaPlatform } from './putrajaya-platform'
+import { buildPutrajayaTransfer, isPutrajayaTransferPath, transferHallBuildingId } from './putrajaya-transfer'
 
 const sectionLength = 145
 const beamLength = 5
@@ -50,7 +51,9 @@ export function interchangeTrack(route: RailRoute, terrain: ScenerySource, s: nu
 export function putrajayaInterchangeRegion(region: Region): Region {
   return {
     ...region,
-    buildings: region.buildings.map(row => {
+    paths: region.paths.filter(path => !isPutrajayaTransferPath(path)),
+    nearbyBuildings: region.nearbyBuildings.filter(row => row[1] !== transferHallBuildingId),
+    buildings: region.buildings.filter(row => row[1] !== transferHallBuildingId).map(row => {
       if (row[1] === 961422433) return [row[0], row[1], 'mrt-terminal', row[3], row[4], row[5], ...row.slice(6)] as typeof row
       if (row[1] === 1164909159) return [row[0], row[1], 'station', 'Putrajaya & Cyberjaya · ERL', row[4], row[5], ...row.slice(6)] as typeof row
       return row
@@ -99,6 +102,7 @@ export class PutrajayaInterchangeView {
       buildPutrajayaPlatform(platform, profile, box, this.track)
       this.root.add(platform)
     }
+    this.root.add(buildPutrajayaTransfer(box, terrain))
   }
 
   private track = (s: number, lateral = 0, lift = 0) =>

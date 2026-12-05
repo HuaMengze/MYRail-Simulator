@@ -465,7 +465,7 @@ for (const [route, stationId, instances, batches, platforms] of [
 ]) {
   const station = route.stations.find(station => station.id === stationId)
   const otherStop = station.position
-  const terrain = { railDatum: () => 0 }
+  const terrain = { railDatum: () => 0, groundElevation: () => 18 }
   const trains = []
   const view = new interchange.PutrajayaInterchangeView({
     route, otherStop, playerStop: 2000,
@@ -488,6 +488,29 @@ for (const [route, stationId, instances, batches, platforms] of [
   assert.equal(slabs.count, Math.ceil(station.platformLength / 5) * platforms)
   assert.equal(edges.count, Math.ceil(station.platformLength / 5) * 2)
   assert.equal(roofs.count, slabs.count)
+  const transfer = view.root.getObjectByName('Putrajaya shared transfer concourse')
+  const transferDecks = transfer.getObjectByName('Transfer walking decks')
+  const transferRoofs = transfer.getObjectByName('Transfer roofs')
+  transfer.updateWorldMatrix(true, true)
+  const down = new Vector3(0, -1, 0)
+  for (const [x, z] of [[-1840, 22498], [-1781.7, 22513.3], [-1745, 22516.6], [-1701.8, 22525.2]]) {
+    const origin = new Vector3(x, 42, z)
+    assert(new Raycaster(origin, down).intersectObject(transferDecks).length, 'The shared concourse deck connects both station landings')
+    assert(new Raycaster(origin, down).intersectObject(transferRoofs).length, 'The transfer route is covered between both station landings')
+  }
+  assert(!new Raycaster(new Vector3(-1813, 42, 22508.1), down).intersectObject(transferDecks).length,
+    'The upper deck leaves the bus stairwell open')
+  const railTerrain = stationId === 'putrajaya' ? model : mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
+  for (let s = otherStop - 90; s <= otherStop + 90; s += 2) {
+    for (const offset of [0, platformLayout.opposingTrackOffset(route, s)]) {
+      for (const height of [.5, 2.4, 4.4]) {
+        const a = interchange.interchangeTrack(route, railTerrain, s, offset - 1.55, height)
+        const b = interchange.interchangeTrack(route, railTerrain, s, offset + 1.55, height)
+        assert(!new Raycaster(a, b.clone().sub(a).normalize(), 0, a.distanceTo(b)).intersectObject(transfer, true).length,
+          route.service + ' has train clearance through the transfer concourse')
+      }
+    }
+  }
   if (stationId === 'mrt-py-35') {
     view.root.updateMatrixWorld(true)
     const rail = (s, x, y) => interchange.interchangeTrack(route, terrain, s, x, y)

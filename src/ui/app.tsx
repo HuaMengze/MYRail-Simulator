@@ -19,7 +19,7 @@ import { lineText, locales, messages } from '../locales/messages'
 import { signalText } from '../locales/signals'
 import { formatServiceClock } from '../gameplay/timetable'
 import { findDiagram, publishedDiagrams } from '../gameplay/erl-timetable'
-import { erlFreeOpposingSchedule, erlOpposingSchedule } from '../gameplay/erl-traffic'
+import { erlFreeOpposingSchedule, erlOpposingSchedule, erlWorkingWeekday } from '../gameplay/erl-traffic'
 import { putrajayaOpposingSchedule } from '../gameplay/putrajaya-traffic'
 import { timetableText } from '../locales/timetable'
 import { readRuns, storeRun } from '../gameplay/run-history'
@@ -33,7 +33,7 @@ import type { LessonStep } from '../gameplay/tutorial'
 import { TutorialPanel } from './tutorial-panel'
 import { tutorialText } from '../locales/tutorial'
 import { continueWeather, defaultEnvironment, environmentAt, weatherRailGrip, wiperModes } from '../environment/weather'
-import { EnvironmentClock } from '../environment/clock'
+import { advanceServiceClock, EnvironmentClock } from '../environment/clock'
 import type { ServiceClock } from '../environment/clock'
 import type { EnvironmentFrame, EnvironmentSettings } from '../environment/weather'
 import { environmentText } from '../locales/environment'
@@ -117,6 +117,7 @@ export function App() {
   const trafficClock = useRef<ServiceClock | undefined>({
     second: defaultEnvironment.startMinute * 60, weekday: new Date(Date.now() + 8 * 3600_000).getUTCDay(),
   })
+  const interchangeOrigin = useRef<ServiceClock>(trafficClock.current!)
   const environmentRef = useRef(environment)
   const [weatherStatus, setWeatherStatus] = useState(() => environmentAt(environment, 0))
   const weatherStatusRef = useRef(weatherStatus)
@@ -324,12 +325,12 @@ export function App() {
             : import('../rendering/putrajaya-scenery').then(({ loadPutrajayaScenery }) => loadPutrajayaScenery()))
             .then(corridor => ({ corridor }), error => ({ error } as const)),
           import('../gameplay/putrajaya-interchange').then(async ({ interchangeService }) => {
-            const weekday = trafficClock.current?.weekday ?? new Date(Date.now() + 8 * 3600_000).getUTCDay()
-            const data = interchangeService(route, weekday)
+            const data = interchangeService(route, () => interchangeOrigin.current)
             if (!data) return
             const makeTrain = isErlRoute(route)
               ? (await import('../trains/putrajaya-fleet')).createPutrajayaTrain
-              : await import('../trains/emu-model').then(({ EmuModel }) => () => new EmuModel('transit'))
+              : await import('../trains/emu-model').then(({ EmuModel }) =>
+                (service?: string) => new EmuModel(service === 'express' ? 'express' : 'transit'))
             return { ...data, makeTrain }
           }),
         ])
@@ -341,7 +342,7 @@ export function App() {
         // Let the loading overlay paint even when the route modules are cached.
         await afterLoadingPaint()
         if (cancelled) return
-        interchange?.prepare(environmentFor().localTime)
+        interchange?.prepare(simRef.current.simulatedSeconds)
         stage = 'webgl'
         const { corridor } = map
         const view = new RailwayView(host, route, corridor, fleet, qualityRef.current, unitRef.current, interchange, benchmarkBuffer)
@@ -678,7 +679,7 @@ export function App() {
     const nextDiagram = selection !== null && erl
       ? findDiagram(nextRoute.serviceId, nextRoute.direction, selection) ?? publishedDiagrams(nextRoute.serviceId, nextRoute.direction)[0] : null
     const start = nextDiagram ? (nextDiagram.startIndex ?? nextRoute.calls[0]) : index
-    const clock = {
+    const clock = transfer ? advanceServiceClock(interchangeOrigin.current, simRef.current.simulatedSeconds) : {
       second: Math.floor(worldClock.read(performance.now())),
       weekday: new Date(Date.now() + 8 * 3600_000).getUTCDay(),
     }
@@ -753,6 +754,10 @@ export function App() {
     const snapshot = sim.state
     const now = performance.now()
     const nextTime = restoredClock ?? snapshot.timetable?.time
+    interchangeOrigin.current = snapshot.timetable
+      ? { second: snapshot.timetable.time - sim.simulatedSeconds, weekday: erlWorkingWeekday(selectedDiagram) }
+      : trafficClock.current ?? { second: (nextTime ?? worldClock.read(now)) - sim.simulatedSeconds,
+        weekday: new Date(Date.now() + 8 * 3600_000).getUTCDay() }
     if (nextTime !== undefined) worldClock.setTime(now, nextTime)
     worldClock.setRate(now, ride ? rideSpeedRef.current : 1)
     setState(snapshot)

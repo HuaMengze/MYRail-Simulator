@@ -1002,7 +1002,7 @@ export class RailwayView {
     const streamEnd = work ? performance.now() : 0
     if (this.interchangeView) {
       const begin = work ? performance.now() : 0
-      this.interchangeView.draw(position, environment.localTime)
+      this.interchangeView.draw(position, environment.seconds)
       if (work) work.interchangeDrawMs = performance.now() - begin
     }
     if (this.switchBlades && siding) this.switchBlades.position.copy(this.track(siding.from + 2.8, state.traffic?.turnout === 'diverging' ? -0.19 : -0.04, 0.125))

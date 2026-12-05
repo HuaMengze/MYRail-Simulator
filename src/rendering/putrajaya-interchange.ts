@@ -17,8 +17,8 @@ export interface InterchangeRenderData {
   route: RailRoute
   playerStop: number
   otherStop: number
-  trainsAt(clock: number): readonly TrafficTrain[]
-  makeTrain(): TrainModel
+  trainsAt(elapsed: number): readonly TrafficTrain[]
+  makeTrain(service: TrafficTrain['service']): TrainModel
 }
 
 export function interchangeRailLift(route: RailRoute, position: number) {
@@ -64,7 +64,7 @@ export function putrajayaInterchangeRegion(region: Region): Region {
 export class PutrajayaInterchangeView {
   readonly root = new T.Group()
   private readonly placement = new TrainPlacement()
-  private readonly trains = new Map<TrafficTrain['direction'], TrainModel>()
+  private readonly trains = new Map<string, TrainModel>()
 
   constructor(private readonly data: InterchangeRenderData, private readonly terrain: ScenerySource) {
     this.root.name = 'Putrajaya adjacent railway'
@@ -108,15 +108,16 @@ export class PutrajayaInterchangeView {
   private track = (s: number, lateral = 0, lift = 0) =>
     interchangeTrack(this.data.route, this.terrain, s, lateral, lift)
 
-  draw(position: number, clock: number) {
+  draw(position: number, elapsed: number) {
     this.root.visible = Math.abs(position - this.data.playerStop) < 420
     if (!this.root.visible) return
     for (const train of this.trains.values()) train.root.visible = false
-    for (const traffic of this.data.trainsAt(clock)) {
-      let train = this.trains.get(traffic.direction)
+    for (const traffic of this.data.trainsAt(elapsed)) {
+      const key = traffic.direction + ':' + (traffic.service ?? '')
+      let train = this.trains.get(key)
       if (!train) {
-        train = this.data.makeTrain()
-        this.trains.set(traffic.direction, train)
+        train = this.data.makeTrain(traffic.service)
+        this.trains.set(key, train)
         this.root.add(train.root)
       }
       train.root.visible = true

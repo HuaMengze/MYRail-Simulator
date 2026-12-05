@@ -14,6 +14,12 @@ export function timeOfDay(seconds: number) {
   return ((seconds % secondsPerDay) + secondsPerDay) % secondsPerDay
 }
 
+export function advanceServiceClock(start: ServiceClock, elapsed: number): ServiceClock {
+  const time = start.second + elapsed
+  const day = start.weekday + Math.floor(time / secondsPerDay)
+  return { second: timeOfDay(time), weekday: ((day % 7) + 7) % 7 }
+}
+
 /** The scene clock uses elapsed milliseconds with explicit pause and playback controls. */
 export class EnvironmentClock {
   private rate = 1

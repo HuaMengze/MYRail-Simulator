@@ -11,10 +11,13 @@ import type { ServiceClock } from '../environment/clock'
 
 const schedules = new WeakMap<Route, Partial<Record<ServiceDay, OpposingSchedule>>>()
 
+export function erlWorkingWeekday(diagramId: string | null) {
+  // Use Saturday for a selected weekend diagram and Monday for weekday or undated diagrams.
+  return diagramId?.startsWith('weekend-') ? 6 : 1
+}
+
 export function erlOpposingSchedule(route: Route, diagram: TimetableDiagram): OpposingSchedule {
-  // Ekspres uses the same published table every day. Its player runs use weekday background traffic.
-  const day = diagram.id.startsWith('weekend-') ? 'weekend' : 'weekday'
-  return erlOpposingForDay(route, day)
+  return erlFreeOpposingSchedule(route, { second: 0, weekday: erlWorkingWeekday(diagram.id) })
 }
 
 export function erlFreeOpposingSchedule(route: Route, start: ServiceClock): OpposingSchedule {

@@ -106,12 +106,38 @@ try {
   const mrtTransfer = southbound.point(networkTransfer.mrt.position)
   assert(Math.hypot(erlTransfer.x - mrtTransfer.x, erlTransfer.z - mrtTransfer.z) < 500)
   for (const weekday of [0, 1]) for (const route of [northbound, ...fromMrt.map(item => item.route)]) {
-    const interchange = interchangeService(route, weekday)
+    const origin = { second: 0, weekday }
+    const interchange = interchangeService(route, () => origin)
     const times = Array.from({ length: 600 }, (_, i) => 8 * 3600 + i * 6)
     assert(times.some(t => interchange.trainsAt(t).some(train => train.speed === 0 && Math.abs(train.front - interchange.otherStop) < 1)),
       route.direction + ' should have a scheduled adjacent train stopping at Putrajaya')
     assert.deepEqual(new Set(times.flatMap(t => interchange.trainsAt(t).map(train => train.direction))), new Set([-1, 1]))
     assert.equal(interchange.trainsAt(4 * 3600).length, 0)
+    if (route === northbound) {
+      assert(times.some(t => interchange.trainsAt(t).some(train => train.service === 'express' && train.speed > 0)),
+        'MRT passengers can see a non-stopping Ekspres passing Putrajaya')
+    }
+  }
+  for (const route of [northbound, erlRoutes.airport]) {
+    let origin = { second: 23 * 3600, weekday: 5 }
+    const interchange = interchangeService(route, () => origin)
+    const nextDay = { second: 0, weekday: 6 }
+    const nextSchedule = interchangeService(route, () => nextDay)
+    const morning = Array.from({ length: 120 }, (_, i) => 6 * 3600 + i * 60)
+    const overnight = morning.map(time => interchange.trainsAt(time + 3600))
+    assert(overnight.some(trains => trains.length > 0))
+    assert.deepEqual(overnight, morning.map(time => nextSchedule.trainsAt(time)),
+      'The adjacent timetable advances from Friday into Saturday')
+    const friday = { second: 0, weekday: 5 }
+    const fridaySchedule = interchangeService(route, () => friday)
+    const late = Array.from({ length: 36 }, (_, i) => i * 60)
+    assert.deepEqual(late.map(time => interchange.trainsAt(time + 3600)),
+      late.map(time => fridaySchedule.trainsAt(time + 86400)),
+      'After midnight, late workings still belong to the preceding operating day')
+    origin = { second: 7 * 3600, weekday: 1 }
+    assert.deepEqual(morning.map(time => interchange.trainsAt(time - 6 * 3600)),
+      morning.map(time => interchangeService(route, () => ({ second: 3600, weekday: 1 })).trainsAt(time)),
+      'A new run on the same view updates the adjacent timetable origin')
   }
   const [physics, announcements, railway, traffic, trainModel, schedule, records, saves, tutorial, environment, atmosphere, stops, rollingStock, routeModel, consist, passenger, camera] = await Promise.all([
     vite.ssrLoadModule('/src/engine/simulation.ts'),
@@ -756,7 +782,7 @@ for (const service of ['transit', 'express']) for (const direction of ['airport'
     const schedule = erlOpposingSchedule(route, diagram)
     const IDs = new Set(), stops = new Set()
     let peak = 0
-    for (let clock = 0; clock < 86400; clock += 5) {
+    for (let clock = 3 * 3600; clock < 86400 + 3 * 3600; clock += 5) {
       const trains = [...schedule(clock)].sort((a, b) => a.front - b.front)
       peak = Math.max(peak, trains.length)
       for (const [index, train] of trains.entries()) {
@@ -773,7 +799,10 @@ for (const service of ['transit', 'express']) for (const direction of ['airport'
     }
     assert(IDs.size > 90 && peak > 1)
     assert(stops.has('transit-putrajaya') && !stops.has('express-putrajaya'))
-    assert.deepEqual(schedule(60), schedule(86460))
+    const weekday = diagram.id.startsWith('weekend-') ? 6 : 1
+    const lateService = erlFreeOpposingSchedule(route, { second: 0, weekday })
+    assert.deepEqual(schedule(86460), lateService(86460),
+      'Scheduled traffic after midnight follows the selected diagram operating day')
     assert.deepEqual(schedule(3 * 3600 + 900), [])
     console.log('Opposite-track dispatch', diagram.id, { workings: IDs.size, peak })
   }

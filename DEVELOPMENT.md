@@ -234,6 +234,7 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 - Alpha 90 加入 MRT 南北向站台双语女声，南向终点车内广播重复机场换乘提示。换乘服务依据运营方资料。 [机场换乘说明](https://www.kliaekspres.com/plan-your-trip/plan/mrt-to-airport/)
 - Alpha 91 按地图轮廓和卫星影像重建 Putrajaya 公共站厅及巴士连廊。两条线路在同一世界坐标使用同一站区模型。层高、支撑和内部交通位置依据照片与游戏轨面估算。 [Esri 站区影像](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=101.6689,2.9298,101.6731,2.9334&bboxSR=4326&imageSR=3857&size=1050,900&format=jpg&f=image) · [MRT 出入口实拍](https://commons.wikimedia.org/wiki/File:PY41_Putrajaya_Sentral_MRT_Entrance_B_20260216_113401.jpg)
 - Alpha 92 在浏览器以 8× 实跑 Cyberjaya City Centre → Putrajaya Sentral 后接机场方向 Transit，以及 Salak Tinggi → Putrajaya & Cyberjaya 后接北向 MRT。核对了开门时的换乘入口、两语提示、接续站和时钟。换乘继承天气时间和种子，回归测试核对风雨、湿轨附着和存档恢复。
+- Alpha 93 的邻线调度使用本线模拟秒数和当前车次的运营班次起点。选周末班表时以周六为代表日，选工作日或无日期班表时以周一为代表日。自动检查覆盖星期五跨到星期六、午夜后尾班车、同一视图重新发车和按服务切换邻线车组。浏览器切到 MRT Putrajaya Sentral 后，在游戏时钟 09:15:39 的摄影视角确认 Ekspres 经过 ERL 股道。
 
 1.0 近期工作按已确认的顺序推进：重点场景穿模 → 长帧和内存 → 手机与电脑操作 → 广播和换乘 → AI 班次和调度 → 两条线全程浏览器验收。
 

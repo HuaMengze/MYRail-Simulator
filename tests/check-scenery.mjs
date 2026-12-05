@@ -471,9 +471,10 @@ for (const [route, stationId, instances, batches, platforms] of [
     route, otherStop, playerStop: 2000,
     trainsAt: time => time === 1 ? [
       { direction: -1, front: otherStop - 30 }, { direction: 1, front: otherStop + 30 },
-    ] : [],
-    makeTrain: () => {
+    ] : time === 3 ? [{ direction: -1, service: 'express', front: otherStop - 20 }] : [],
+    makeTrain: service => {
       const train = { root: new Group(), cars: [], layout: { carLength: 22, carPitch: 23 } }
+      train.root.name = service ?? 'scheduled test train'
       trains.push(train)
       return train
     },
@@ -561,6 +562,12 @@ for (const [route, stationId, instances, batches, platforms] of [
   assert.equal(trains.length, 2)
   view.draw(2000, 2)
   assert(trains.every(train => !train.root.visible))
+  view.draw(2000, 3)
+  assert.equal(trains.length, 3, 'A different service on the same track uses its own rolling stock')
+  assert.equal(trains[2].root.name, 'express')
+  assert(trains[2].root.visible && !trains[0].root.visible)
+  view.draw(2000, 1)
+  assert.equal(trains.length, 3)
   view.draw(2421, 1)
   assert.equal(view.root.visible, false)
 }

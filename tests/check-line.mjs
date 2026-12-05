@@ -398,11 +398,19 @@ try {
   journey.record(5060, 88, { ...work, streamingMs: 2, drawCalls: 89 })
   journey.sampleResources({ chunks: 4, geometries: 90, textures: 7, heapMiB: null })
   const platformResources = { chunks: 5, geometries: 130, textures: 10, heapMiB: 55 }
-  const platformSample = { station: 'Platform stop', positionMetres: 88, simulatedSeconds: 50 }
+  const platformSample = { station: 'Platform stop', positionMetres: 88, simulatedSeconds: 50, stoppingErrorMetres: -1.25 }
+  journey.recordSpeed(139.85 / 3.6)
+  journey.recordSpeed(100 / 3.6)
   journey.sampleResources(platformResources, platformSample)
   journey.sampleResources({ chunks: 4, geometries: 94, textures: 8, heapMiB: 41 })
+  journey.recordSpeed(60 / 3.6)
+  const secondStop = { station: 'Terminal stop', positionMetres: 148, simulatedSeconds: 64, stoppingErrorMetres: 2.5 }
+  journey.sampleResources(platformResources, secondStop)
   const journeyReport = journey.report(148)
-  assert.deepEqual(journeyReport.stationSamples, [{ ...platformSample, resources: platformResources }])
+  assert.deepEqual(journeyReport.stationSamples, [
+    { ...platformSample, legPeakKmh: 139.85, resources: platformResources },
+    { ...secondStop, legPeakKmh: 60, resources: platformResources },
+  ])
   assert.equal(journeyReport.distanceMetres, 88)
   assert.equal(journeyReport.activeSeconds, .11)
   assert.equal(journeyReport.animationFrames, 3)

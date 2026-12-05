@@ -12,6 +12,8 @@ interface StationSample {
   station: string
   positionMetres: number
   simulatedSeconds: number
+  stoppingErrorMetres: number
+  legPeakKmh: number
   resources: ResourceSample
 }
 
@@ -66,6 +68,7 @@ export class JourneyBenchmark {
   private recentResources: ResourceSample | null = null
   private peakResources: ResourceSample | null = null
   private readonly stationSamples: StationSample[] = []
+  private legPeakKmh = 0
 
   constructor(readonly origin: number) {}
 
@@ -108,10 +111,17 @@ export class JourneyBenchmark {
     if (this.longFrames.length > 12) this.longFrames.pop()
   }
 
-  sampleResources(sample: ResourceSample, stop?: Omit<StationSample, 'resources'>) {
+  recordSpeed(speedMetresPerSecond: number) {
+    this.legPeakKmh = Math.max(this.legPeakKmh, speedMetresPerSecond * 3.6)
+  }
+
+  sampleResources(sample: ResourceSample, stop?: Omit<StationSample, 'resources' | 'legPeakKmh'>) {
     this.initialResources ??= sample
     this.recentResources = sample
-    if (stop) this.stationSamples.push({ ...stop, resources: sample })
+    if (stop) {
+      this.stationSamples.push({ ...stop, legPeakKmh: rounded(this.legPeakKmh), resources: sample })
+      this.legPeakKmh = 0
+    }
     const peak = this.peakResources ?? sample
     this.peakResources = {
       chunks: Math.max(sample.chunks, peak.chunks),

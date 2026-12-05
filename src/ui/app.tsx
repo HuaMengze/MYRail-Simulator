@@ -527,10 +527,11 @@ export function App() {
       }
       if (journey && view && !document.hidden && cached.elapsed > 0) {
         const sampleStart = measuredWork ? performance.now() : 0
+        journey.recordSpeed(cached.speed)
         const finished = cached.phase === 'complete' || cached.phase === 'overrun'
         const stationSample = (cached.phase === 'dwelling' || cached.phase === 'complete') && sampledCall !== cached.stationIndex
           ? { station: route.stations[cached.stationIndex].name, positionMetres: Math.round(cached.position),
-            simulatedSeconds: Number(cached.elapsed.toFixed(2)) }
+            simulatedSeconds: Number(cached.elapsed.toFixed(2)), stoppingErrorMetres: Number((-cached.remaining).toFixed(2)) }
           : undefined
         if (stationSample) sampledCall = cached.stationIndex
         if (finished || stationSample || now >= nextResourceSample) {

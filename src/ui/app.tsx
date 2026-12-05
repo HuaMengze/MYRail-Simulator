@@ -32,7 +32,7 @@ import { DrivingLesson, tutorialOrigin, tutorialRoute } from '../gameplay/tutori
 import type { LessonStep } from '../gameplay/tutorial'
 import { TutorialPanel } from './tutorial-panel'
 import { tutorialText } from '../locales/tutorial'
-import { defaultEnvironment, environmentAt, weatherRailGrip, wiperModes } from '../environment/weather'
+import { continueWeather, defaultEnvironment, environmentAt, weatherRailGrip, wiperModes } from '../environment/weather'
 import { EnvironmentClock } from '../environment/clock'
 import type { ServiceClock } from '../environment/clock'
 import type { EnvironmentFrame, EnvironmentSettings } from '../environment/weather'
@@ -671,7 +671,7 @@ export function App() {
     setState(snapshot)
     notify(result ?? null)
   }
-  function configure(nextDirection: DriveDirection, index: number, nextService = service, selection = diagramId, ride = passengerRef.current) {
+  function configure(nextDirection: DriveDirection, index: number, nextService = service, selection = diagramId, ride = passengerRef.current, transfer = false) {
     const nextRoute = findDriveRoute(nextService, nextDirection)
     if (!nextRoute) return
     const erl = isErlRoute(nextRoute)
@@ -686,7 +686,8 @@ export function App() {
     const opposing = erl ? (nextDiagram ? erlOpposingSchedule(nextRoute, nextDiagram) : erlFreeOpposingSchedule(nextRoute, clock))
       : putrajayaOpposingSchedule(nextRoute, clock)
     installRun(new TrainSimulation(nextRoute, start, driveVehicle(nextRoute), Boolean(nextDiagram), nextDiagram, opposing),
-      new AnnouncementCues(nextRoute.stations, start, nextService), createRunId(), start, nextDiagram?.id ?? null, null, null, environmentRef.current, ride)
+      new AnnouncementCues(nextRoute.stations, start, nextService), createRunId(), start, nextDiagram?.id ?? null, null, null, environmentRef.current, ride,
+      transfer ? { transferWeatherTime: simRef.current.simulatedSeconds } : undefined)
   }
   function startLesson() {
     trafficClock.current = undefined
@@ -719,7 +720,7 @@ export function App() {
     }
   }
 
-  function installRun(sim: TrainSimulation<DriveRoute>, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null, settings = environmentRef.current, ride = false, restoredClock?: number) {
+  function installRun(sim: TrainSimulation<DriveRoute>, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null, settings = environmentRef.current, ride = false, continuity?: { restoredClock?: number; transferWeatherTime?: number }) {
     const nextRoute = sim.route
     if (preparingRestore.current) {
       preparingRestore.current = null
@@ -737,9 +738,15 @@ export function App() {
     setDiagramId(selectedDiagram)
     setRunId(id)
     setStartIndex(start)
-    const nextSettings = restoredClock === undefined && settings.weather === 'dynamic'
-      ? { ...settings, weatherSeed: crypto.getRandomValues(new Uint32Array(1))[0] }
-      : settings
+    const restoredClock = continuity?.restoredClock
+    const transferWeatherTime = continuity?.transferWeatherTime
+    let nextSettings = settings
+    if (transferWeatherTime !== undefined) {
+      nextSettings = continueWeather(settings, transferWeatherTime)
+    } else if (restoredClock === undefined) {
+      nextSettings = { ...settings, weatherOffset: undefined,
+        weatherSeed: settings.weather === 'dynamic' ? crypto.getRandomValues(new Uint32Array(1))[0] : settings.weatherSeed }
+    }
     if (restoredClock === undefined) sim.setRailGripSource(weatherRailGrip(nextSettings, nextRoute))
     environmentRef.current = nextSettings
     setEnvironment(nextSettings)
@@ -808,7 +815,7 @@ export function App() {
     if (latest.status !== 'ready') return
     const { sim, cues, identity, announcement, lesson } = latest.run
     trafficClock.current = identity.mrtTraffic ?? identity.erlTraffic
-    installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement, lesson, latest.run.environment, latest.run.passenger, latest.run.environmentClock)
+    installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement, lesson, latest.run.environment, latest.run.passenger, { restoredClock: latest.run.environmentClock })
     checkpointRef.current?.close()
   }
   function reset() {
@@ -961,7 +968,7 @@ export function App() {
     <button key={route.id + route.direction} className="header-button transfer-action" onClick={() => {
       const options = passengerTransfers(simRef.current.route, simRef.current.state)
       if (options.some(option => option.route === route && option.startIndex === startIndex)) {
-        configure(route.direction, startIndex, route.serviceId, null, true)
+        configure(route.direction, startIndex, route.serviceId, null, true, true)
       }
     }}><TrainFront size={16} />{riding.transfer} {route.service} · {route.stations.at(-1)?.name}</button>
   ))

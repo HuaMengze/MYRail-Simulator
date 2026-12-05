@@ -9,7 +9,7 @@ let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, Rai
 let erlOpposingSchedule, erlFreeOpposingSchedule, putrajayaOpposingSchedule
 let driveServices, driveRoutesFor, driveVehicle
 let assessRun, erlTractionReference
-let weatherRailGrip, tunnelSpans, integrateMotion, serviceStoppingDistance, supervisedSpeed
+let continueWeather, weatherRailGrip, tunnelSpans, integrateMotion, serviceStoppingDistance, supervisedSpeed
 try {
   const { putrajayaRoutes } = await vite.ssrLoadModule('/src/routes/putrajaya.ts')
   const { networkTransfer } = await vite.ssrLoadModule('/src/routes/network.ts')
@@ -569,7 +569,7 @@ try {
     assert.equal(loadRun({ getItem: () => JSON.stringify(previous) }).run.sim.state.traffic, null)
   }
   ;({ DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue } = tutorial)
-  ;({ defaultEnvironment, environmentAt, weatherRailGrip } = environment)
+  ;({ continueWeather, defaultEnvironment, environmentAt, weatherRailGrip } = environment)
   ;({ tunnelSpans } = await vite.ssrLoadModule('/src/routes/rail-cover.ts'))
   ;({ supervisedSpeed } = await vite.ssrLoadModule('/src/signalling/protection.ts'))
   ;({ EnvironmentClock } = await vite.ssrLoadModule('/src/environment/clock.ts'))
@@ -1132,11 +1132,23 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert.deepEqual(resumed.environment, settings)
   assert.deepEqual(environmentAt(resumed.environment, resumed.sim.simulatedSeconds, resumed.sim.state.timetable.time),
     environmentAt(settings, sim.simulatedSeconds, sim.state.timetable.time))
+  const onward = continueWeather(continueWeather(settings, firstStorm), 15)
+  for (const elapsed of [0, 1, 42, 180]) {
+    const absolute = firstStorm + 15 + elapsed
+    const expected = environmentAt(settings, absolute, 9 * 3600 + elapsed)
+    assert.deepEqual(environmentAt(onward, elapsed, 9 * 3600 + elapsed), { ...expected, seconds: elapsed },
+      'Changing trains preserves weather, wind and lightning at the same journey time')
+    assert.equal(weatherRailGrip(onward)(elapsed), weatherRailGrip(settings)(absolute))
+  }
+  saveRun(storage, identity, sim, cues, null, null, onward)
+  assert.deepEqual(loadRun(storage).run.environment, onward, 'A checkpoint keeps the transfer weather offset')
   const raw = JSON.parse(storage.encoded)
   delete raw.environment
   assert.equal(defaultEnvironment.weather, 'dynamic')
   assert.deepEqual(loadRun({ getItem: () => JSON.stringify(raw) }).run.environment, { ...defaultEnvironment, weather: 'clear' })
   raw.environment = { ...settings, startMinute: 1440 }
+  assert.equal(loadRun({ getItem: () => JSON.stringify(raw) }).status, 'invalid')
+  raw.environment = { ...settings, weatherOffset: 1e12 }
   assert.equal(loadRun({ getItem: () => JSON.stringify(raw) }).status, 'invalid')
   raw.environment = { ...settings, weatherSeed: 0x100000000 }
   assert.equal(loadRun({ getItem: () => JSON.stringify(raw) }).status, 'invalid')

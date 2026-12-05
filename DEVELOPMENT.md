@@ -233,6 +233,7 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 - Alpha 90 将 MRT Putrajaya Sentral 上层站房绑定到双轨和岛台的局部坐标。下层站厅保留地图轮廓，高度限制在轨面以下。两端各留两个轨道开口，自动测试检查开口净空和两侧玻璃连续性。立面与结构尺寸由实拍估算。 [承建方外观照片](https://mmcgamudamrt.com.my/media/elevated-december-2020/) · [设计方站内照片](https://www.ong-ong.com/projects/civic/mrt-putrajaya-line-phase-two-malaysia/)
 - Alpha 90 加入 MRT 南北向站台双语女声，南向终点车内广播重复机场换乘提示。换乘服务依据运营方资料。 [机场换乘说明](https://www.kliaekspres.com/plan-your-trip/plan/mrt-to-airport/)
 - Alpha 91 按地图轮廓和卫星影像重建 Putrajaya 公共站厅及巴士连廊。两条线路在同一世界坐标使用同一站区模型。层高、支撑和内部交通位置依据照片与游戏轨面估算。 [Esri 站区影像](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=101.6689,2.9298,101.6731,2.9334&bboxSR=4326&imageSR=3857&size=1050,900&format=jpg&f=image) · [MRT 出入口实拍](https://commons.wikimedia.org/wiki/File:PY41_Putrajaya_Sentral_MRT_Entrance_B_20260216_113401.jpg)
+- Alpha 92 在浏览器以 8× 实跑 Cyberjaya City Centre → Putrajaya Sentral 后接机场方向 Transit，以及 Salak Tinggi → Putrajaya & Cyberjaya 后接北向 MRT。核对了开门时的换乘入口、两语提示、接续站和时钟。换乘继承天气时间和种子，回归测试核对风雨、湿轨附着和存档恢复。
 
 1.0 近期工作按已确认的顺序推进：重点场景穿模 → 长帧和内存 → 手机与电脑操作 → 广播和换乘 → AI 班次和调度 → 两条线全程浏览器验收。
 

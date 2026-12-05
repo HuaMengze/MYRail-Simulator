@@ -29,4 +29,5 @@ export function batch(scene: T.Object3D, geometry: T.BufferGeometry, mat: T.Mate
   }
   mesh.computeBoundingSphere()
   scene.add(mesh)
+  return mesh
 }

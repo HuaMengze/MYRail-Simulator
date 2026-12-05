@@ -3,6 +3,7 @@ import type { RailRoute, Station, TrackStructure } from '../routes/model'
 import type { Point } from './road-surface'
 import { boardingEdge, laidOutStations, opposingTrackHeight, opposingTrackOffset, platformTrackApproach, sidePlatformWidth, stackedTrackApproach } from '../routes/platform-layout'
 import { tunnelRightWall } from './tunnel-profile'
+import { putrajayaPlatform } from './putrajaya-platform'
 
 type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number }
 type Plane = (point: Point) => number
@@ -16,6 +17,15 @@ const seam = 1
 const step = 10
 const epsilon = 0.0001
 const clearanceCell = 180
+
+function platformEnvelope(station: Station) {
+  const profile = putrajayaPlatform(station)
+  if (!profile) return platformEdges
+  return {
+    left: Math.min(platformEdges.left, ...profile.roofs.map(roof => roof.center - roof.width / 2 - .15)),
+    right: Math.max(platformEdges.right, ...profile.roofs.map(roof => roof.center + roof.width / 2 + .15)),
+  }
+}
 
 function* cells(extent: Bounds) {
   for (let x = Math.floor(extent.minX / clearanceCell); x <= Math.floor(extent.maxX / clearanceCell); x++) {
@@ -113,7 +123,7 @@ export class StationClearance {
       const to = station.position + station.platformLength / 2 + 3
       // Large terminal footprints can cover the main tracks well beyond the platform.
       this.addSections(track, from - 160, from, trackEdges)
-      this.addSections(track, from, to, platformEdges)
+      this.addSections(track, from, to, platformEnvelope(station))
       if (route.fullSceneryClearance) this.addSections(track, from, to, platformEdges, this.surfaceSections, -.35, 7.09)
       this.addSections(track, to, to + 160, trackEdges)
       if (station.id === 'putrajaya') {
@@ -163,7 +173,9 @@ export class StationClearance {
     if (adjacent) {
       const { track: peer, stop, route: other } = adjacent
       this.addSections(peer, stop - 290, stop + 290, trackEdges)
-      this.addSections(peer, stop - 62, stop + 62, platformEdges)
+      const station = other?.stations.find(station => station.position === stop)
+      const radius = station ? station.platformLength / 2 + 3 : 62
+      this.addSections(peer, stop - radius, stop + radius, station ? platformEnvelope(station) : platformEdges)
       this.addSections(peer, stop - 290, stop + 290, trackEdges, this.surfaceSections, -.18, 7.09)
       if (other) for (let s = stop - 225; s < stop + 225; s += step) {
         const right = Math.max(opposingTrackOffset(other, s), opposingTrackOffset(other, s + step)) + 3.3

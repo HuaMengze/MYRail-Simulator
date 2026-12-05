@@ -3,6 +3,7 @@ import { parallelTrackSpacing } from '../routes/platform-layout'
 import { airportHallHalfLength } from '../routes/rail-cover'
 import { tunnelCrossSection } from './tunnel-shell'
 import { underSalakCanopy } from './salak-platform'
+import { putrajayaPlatform } from './putrajaya-platform'
 
 type Point = { x: number; y: number; z: number }
 type TrackFrame = Point & { nx: number; nz: number }
@@ -58,8 +59,12 @@ export class RailwayWeatherShelter {
       const airport = airportWeatherRoofs(station, this.tunnels)
       if (airport.length) this.airportRoofs.set(station.id, airport)
       this.roofs.push(...airport)
-      const roof = platformWeatherRoof(station, stationShellEdges(station))
-      if (roof) this.roofs.push(roof)
+      const interchange = putrajayaPlatform(station)
+      if (interchange) this.roofs.push(...interchange.roofs)
+      else {
+        const roof = platformWeatherRoof(station, stationShellEdges(station))
+        if (roof) this.roofs.push(roof)
+      }
     }
   }
 

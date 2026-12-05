@@ -26,6 +26,7 @@ import type { PhotoDirection } from './photo-camera'
 import { passengerDisplayFor } from '../gameplay/passenger-display'
 import { makeSalakPlatforms, salakRoofReference } from './salak-platform'
 import { furnishKliaT1Platform } from './klia-t1-platform'
+import { buildPutrajayaPlatform, putrajayaPlatform } from './putrajaya-platform'
 import { erlPlatformInfo } from '../routes/erl-wayfinding'
 import type { ErlPlatformInfo } from '../routes/erl-wayfinding'
 import { erlPlatformSign } from './erl-platform-sign'
@@ -374,13 +375,20 @@ export class RailwayView {
       }
     }
     const salak = this.route.stations.find(station => station.id === 'salak')
+    const putrajaya = this.route.stations.find(station => station.id === 'putrajaya')
     for (let s = start; this.route.electrification !== 'third-rail' && s < end; s += 39) {
-      const mast = salak && Math.abs(s - salak.position) < salak.platformLength / 2 ? 5.66 : 6.6
+      const betweenTracks = putrajaya && Math.abs(s - putrajaya.position) <= putrajaya.platformLength / 2
+      const mast = betweenTracks ? parallelTrackSpacing / 2
+        : salak && Math.abs(s - salak.position) < salak.platformLength / 2 ? 5.66 : 6.6
       const base = this.track(s, mast)
       posts.push(placement(base.x, base.y + 3.35, base.z, 0.22, 7.45, 0.24))
-      footings.push(placement(base.x, base.y - 0.1, base.z, 0.68, 0.63, 0.62))
+      footings.push(placement(base.x, base.y - 0.1, base.z, betweenTracks ? 0.42 : 0.68, 0.63, 0.62))
       posts.push(segment(this.track(s, -1.22, 6.58), this.track(s, mast, 6.58), 0.145, 0.16))
       posts.push(segment(this.track(s, mast, 6.06), this.track(s, mast - 1.85, 6.58), 0.08, 0.08))
+      if (betweenTracks) {
+        posts.push(segment(this.track(s, mast, 6.58), this.track(s, parallelTrackSpacing + 1.22, 6.58), 0.145, 0.16))
+        posts.push(segment(this.track(s, mast, 6.06), this.track(s, mast + 1.85, 6.58), 0.08, 0.08))
+      }
       for (const offset of [0, parallelTrackSpacing]) {
         for (let i = 0; i < 39; i += 6.5) {
           const a = Math.sin(i / 39 * Math.PI) * 0.48
@@ -616,7 +624,9 @@ export class RailwayView {
     const stripe = boardingEdge + .18
     const stripeEdges = island ? [stripe, gap - stripe] : side ? [-stripe, gap + stripe] : [-2.09]
     const level = (lateral: number) => stacked && lateral > gap ? opposingTrackHeight(this.route, s) : 0
-    for (let offset = -length / 2; offset < length / 2; offset += 5) {
+    const interchangePlatform = putrajayaPlatform(station)
+    if (interchangePlatform) buildPutrajayaPlatform(group, interchangePlatform, box, (along, lateral, height) => this.track(along, lateral, height))
+    else for (let offset = -length / 2; offset < length / 2; offset += 5) {
       const from = s + offset
       const to = Math.min(s + length / 2, from + 5)
       const deckHeight = (platformTop + platformBottom) / 2
@@ -682,6 +692,12 @@ export class RailwayView {
       const rearCoach = Math.max(-length / 2 + 8, -carLength / 2 - (this.playerTrain.cars.length - 1) * carPitch)
       for (const offset of [rearCoach, middleCoach, 21]) {
         this.makeErlWayfinding(group, wayfinding, s + offset, -3.48, platformTop, 'own-track')
+      }
+      if (id === 'putrajaya') {
+        const opposite = erlPlatformInfo(this.route, station, true)
+        if (opposite) for (const offset of [-65, 0, 65]) {
+          this.makeErlWayfinding(group, opposite, s + offset, parallelTrackSpacing + 3.48, platformTop, 'opposing-track')
+        }
       }
       if (s > 0) this.makeErlWayfinding(group, wayfinding, s - length * .43, -5.84, platformTop, 'approach')
       if (id === 'terminal1') for (const offset of [-64, -25, 25, 64]) {

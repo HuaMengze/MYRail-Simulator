@@ -459,11 +459,12 @@ for (const route of Object.values(routes)) {
   const eye = { x: point.x - 5.1 * point.nx, y: point.y + 2.85, z: point.z - 5.1 * point.nz }
   assert.equal(cover.fromWorld(eye, center, s => ground.corridorFrame(route, model, s)), 'roof')
 }
-for (const [route, stationId, instances, batches] of [
-  [routes.airport, 'putrajaya', 780, 8],
-  [mrt.putrajayaRoutes.northbound, 'mrt-py-35', 501, 6],
+for (const [route, stationId, instances, batches, platforms] of [
+  [routes.airport, 'putrajaya', 696, 8, 2],
+  [mrt.putrajayaRoutes.northbound, 'mrt-py-35', 480, 6, 1],
 ]) {
-  const otherStop = route.stations.find(station => station.id === stationId).position
+  const station = route.stations.find(station => station.id === stationId)
+  const otherStop = station.position
   const terrain = { railDatum: () => 0 }
   const trains = []
   const view = new interchange.PutrajayaInterchangeView({
@@ -477,9 +478,26 @@ for (const [route, stationId, instances, batches] of [
       return train
     },
   }, terrain)
-  assert.equal(view.root.children.length, batches)
-  assert(view.root.children.every(mesh => mesh instanceof InstancedMesh && mesh.boundingSphere.radius < 90))
-  assert.equal(view.root.children.reduce((sum, mesh) => sum + mesh.count, 0), instances)
+  const trackBatches = view.root.children.filter(mesh => mesh instanceof InstancedMesh)
+  assert.equal(trackBatches.length, batches)
+  assert(trackBatches.every(mesh => mesh.boundingSphere.radius < 90))
+  assert.equal(trackBatches.reduce((sum, mesh) => sum + mesh.count, 0), instances)
+  const slabs = view.root.getObjectByName('Putrajaya platform decks')
+  const edges = view.root.getObjectByName('Putrajaya platform edges')
+  const roofs = view.root.getObjectByName('Putrajaya platform roofs')
+  assert.equal(slabs.count, Math.ceil(station.platformLength / 5) * platforms)
+  assert.equal(edges.count, Math.ceil(station.platformLength / 5) * 2)
+  assert.equal(roofs.count, slabs.count)
+  const shelter = new RailwayWeatherShelter(route, renderedStructures(route))
+  const platformCenters = platforms === 2 ? [-5.05, 8.95] : [station.platformLayout.trackSpacing / 2]
+  for (const x of platformCenters) for (const edge of [-1, 1]) {
+    assert.equal(shelter.at([station.position + edge * (station.platformLength / 2 - .5), x, 3]), 'roof')
+  }
+  if (platforms === 2) {
+    const clearance = new StationClearance(route, s => new Vector3(0, 0, s))
+    for (const side of [-1, 1]) assert(clearance.contains([-12.05, 2, otherStop + side * 98]),
+      'The opposite ERL platform and both ends need mapped-building clearance')
+  }
   const start = otherStop + Math.max(-290, -otherStop - 110)
   const transform = new Matrix4()
   view.root.children[0].getMatrixAt(0, transform)

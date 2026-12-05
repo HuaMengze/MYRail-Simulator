@@ -4,9 +4,10 @@ import type { TrafficTrain } from '../engine/traffic'
 import type { TrainModel } from '../trains/model'
 import type { Region, ScenerySource } from './corridor'
 import { trainFrontOffset, TrainPlacement } from './train-placement'
-import { boardingEdge, opposingTrackOffset } from '../routes/platform-layout'
+import { opposingTrackOffset } from '../routes/platform-layout'
 import { batch, segment } from './scene-batch'
 import type { Placement } from './scene-batch'
+import { buildPutrajayaPlatform, putrajayaPlatform } from './putrajaya-platform'
 
 const sectionLength = 145
 const beamLength = 5
@@ -67,8 +68,7 @@ export class PutrajayaInterchangeView {
     const box = new T.BoxGeometry()
     const steel = new T.MeshStandardMaterial({ color: '#9c9f9f', roughness: .4 })
     const deck = new T.MeshStandardMaterial({ color: '#858a88', roughness: .88 })
-    const isErl = data.route.electrification !== 'third-rail'
-    const island = data.route.stations.find(stop => stop.position === data.otherStop)?.platformLayout
+    const station = data.route.stations.find(stop => stop.position === data.otherStop)
     const start = Math.max(-290, -data.otherStop - 110)
     const end = Math.min(290, data.route.length - data.otherStop + 110)
     let from = interchangeFrame(data.route, terrain, data.otherStop + start)
@@ -87,18 +87,17 @@ export class PutrajayaInterchangeView {
           beam(rails, lateral, .04, .075, .12)
           beam(rails, offset + lateral, .04, .075, .12, nextOffset + lateral)
         }
-        if (Math.abs(at) < 55) {
-          if (island?.kind === 'island') beam(decks, offset / 2, .55, offset - 2 * boardingEdge, 1.86)
-          if (isErl) for (const platform of [-3.75, offset + 3.75]) {
-            beam(decks, platform, -.03, 3.5, .48)
-            beam(rails, platform, 4.8, 3.6, .19)
-          }
-        }
         from = to
         offset = nextOffset
       }
       batch(this.root, box, deck, decks)
       batch(this.root, box, steel, rails)
+    }
+    const profile = station && putrajayaPlatform(station)
+    if (profile) {
+      const platform = new T.Group()
+      buildPutrajayaPlatform(platform, profile, box, this.track)
+      this.root.add(platform)
     }
   }
 

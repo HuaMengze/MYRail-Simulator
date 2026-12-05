@@ -907,7 +907,11 @@ export function App() {
         return
       }
       if (event.repeat) return
-      if (key === 'escape') { menuEntry.current?.click(); return }
+      if (key === 'escape') {
+        event.preventDefault()
+        menuEntry.current?.click()
+        return
+      }
       if (key === 'p') { togglePhoto(); return }
       if (key === 'm') { routeRef.current?.showModal(); return }
       if (key === ' ' && event.target instanceof HTMLElement && event.target.closest('button') && event.target.matches(':focus-visible')) return

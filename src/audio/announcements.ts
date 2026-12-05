@@ -30,12 +30,17 @@ const transfers: Partial<Record<StationId, [string, string]>> = {
   putrajaya: ['Pertukaran ke MRT Laluan Putrajaya.', 'Change here for the MRT Putrajaya Line.'],
   terminal1: ['Sila pastikan terminal yang tertera pada tiket penerbangan anda.', 'Please check the terminal shown on your flight ticket.'],
 }
+const putrajayaMrtTransfer: [string, string] = [
+  'Untuk ke KLIA, tukar ke KLIA Transit.',
+  'For the airport, change to KLIA Transit.',
+]
 
 type CueService = ServiceId | 'mrt-putrajaya'
 type CueStation = { id: string; position: number; name?: string }
 
 export function announcement(kind: AnnouncementKind, station: string, service: CueService = 'transit', stationName?: string): Announcement {
   const mrt = service === 'mrt-putrajaya'
+  const atPutrajayaInterchange = mrt && station === 'mrt-py-35'
   const serviceName = mrt ? 'MRT Putrajaya Line' : services[service].name
   const [ms, en] = mrt ? [stationName, stationName] : names[station as StationId]
   let phrases: [string, string]
@@ -51,7 +56,7 @@ export function announcement(kind: AnnouncementKind, station: string, service: C
       break
     case 'approach': {
       const connection = mrt
-        ? station === 'mrt-py-35' ? ['Pertukaran ke KLIA Transit.', 'Change here for KLIA Transit.'] : undefined
+        ? atPutrajayaInterchange ? ['Pertukaran ke KLIA Transit.', 'Change here for KLIA Transit.'] : undefined
         : transfers[station as StationId]
       phrases = ['Kita akan tiba di ' + ms + '.', 'We are approaching ' + en + '.']
       if (connection) phrases = [phrases[0] + ' ' + connection[0], phrases[1] + ' ' + connection[1]]
@@ -64,6 +69,13 @@ export function announcement(kind: AnnouncementKind, station: string, service: C
       ]
       break
     case 'terminal':
+      if (atPutrajayaInterchange) {
+        phrases = [
+          ms + ', stesen terakhir. ' + putrajayaMrtTransfer[0] + ' Sila bawa semua barang anda.',
+          en + ', the final stop. ' + putrajayaMrtTransfer[1] + ' Please take all your belongings.',
+        ]
+        break
+      }
       phrases = [
         ms + ', stesen terakhir. Sila bawa semua barang anda. Terima kasih kerana menaiki ' + (mrt ? 'MRT Laluan Putrajaya' : serviceName) + '.',
         en + ', the final stop. Please take all your belongings. Thank you for travelling with ' + serviceName + '.',

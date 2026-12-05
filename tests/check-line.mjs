@@ -20,7 +20,7 @@ try {
   ;({ driveServices, driveRoutesFor, driveVehicle } = await vite.ssrLoadModule('/src/gameplay/drive-catalog.ts'))
   const { interchangeService } = await vite.ssrLoadModule('/src/gameplay/putrajaya-interchange.ts')
   const { announcement: stationAnnouncement, announcementAudioPath } = await vite.ssrLoadModule('/src/audio/announcements.ts')
-  const { platformAnnouncements, terminatingPlatformAnnouncement, platformApproachCue } = await vite.ssrLoadModule('/src/audio/station-announcements.ts')
+  const { platformAnnouncements, mrtPlatformAnnouncements, terminatingPlatformAnnouncement, platformApproachCue } = await vite.ssrLoadModule('/src/audio/station-announcements.ts')
   const { serviceRoutes: erlServices } = await vite.ssrLoadModule('/src/routes/erl.ts')
   for (const byDirection of Object.values(erlServices)) for (const route of Object.values(byDirection)) {
     const stop = route.calls[1]
@@ -31,8 +31,17 @@ try {
     const through = route.stations.findIndex((_station, index) => !route.calls.includes(index))
     if (through >= 0) assert.equal(platformApproachCue(route, through, 25, 2), undefined)
   }
-  assert.equal(platformApproachCue(southbound, southbound.calls[1], 60, 8), undefined)
-  for (const cue of [terminatingPlatformAnnouncement, ...Object.values(platformAnnouncements).flatMap(byDirection => Object.values(byDirection))]) {
+  for (const [route, destination] of [[southbound, 'Putrajaya Sentral'], [northbound, 'Kwasa Damansara']]) {
+    const cue = platformApproachCue(route, route.calls[1], 60, 8)
+    assert.equal(cue, mrtPlatformAnnouncements[route.direction])
+    assert(cue.ms.includes(destination) && cue.en.includes(destination))
+    assert.equal(platformApproachCue(route, route.calls.at(-1), 50, 8), terminatingPlatformAnnouncement)
+  }
+  const transfer = stationAnnouncement('terminal', 'mrt-py-35', southbound.serviceId, 'Putrajaya Sentral')
+  assert.match(transfer.ms, /tukar ke KLIA Transit/)
+  assert.match(transfer.en, /change to KLIA Transit/)
+  for (const cue of [terminatingPlatformAnnouncement, ...Object.values(mrtPlatformAnnouncements),
+    ...Object.values(platformAnnouncements).flatMap(byDirection => Object.values(byDirection))]) {
     assert(statSync(new URL('../public/' + announcementAudioPath(cue.id), import.meta.url)).size > 20_000)
   }
   for (const [index, station] of southbound.stations.entries()) {

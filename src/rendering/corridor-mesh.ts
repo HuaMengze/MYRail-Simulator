@@ -172,8 +172,9 @@ function buildingLevel(row: Building, height: Height): readonly [number, number]
   const [reference, , style, , storeys, minHeight, x, z] = row
   const ground = height(reference, x, z)
   const base = (minHeight ? Math.max(ground.ground + minHeight, ground.covered ? ground.rail + 8 : -Infinity) : ground.ground) - 0.28
-  const minimumRoof = style === 'mrt-terminal' ? ground.rail + 9.25 : -Infinity
-  return [base, Math.max(base + 0.45, ground.ground + storeys, minimumRoof)]
+  // The mapped volume represents the lower concourse. The platform hall follows the tracks.
+  const roof = style === 'mrt-terminal' ? Math.min(ground.ground + storeys, ground.rail - 1) : ground.ground + storeys
+  return [base, Math.max(base + 0.45, roof)]
 }
 
 function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: Label, track: (s: number) => { x: number; z: number }) {

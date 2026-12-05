@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Vector3 } from 'three'
+import { BoxGeometry, Group, InstancedMesh, Matrix4, Raycaster, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
@@ -488,6 +488,30 @@ for (const [route, stationId, instances, batches, platforms] of [
   assert.equal(slabs.count, Math.ceil(station.platformLength / 5) * platforms)
   assert.equal(edges.count, Math.ceil(station.platformLength / 5) * 2)
   assert.equal(roofs.count, slabs.count)
+  if (stationId === 'mrt-py-35') {
+    view.root.updateMatrixWorld(true)
+    const rail = (s, x, y) => interchange.interchangeTrack(route, terrain, s, x, y)
+    const gap = station.platformLayout.trackSpacing
+    const portals = view.root.getObjectByName('MRT terminal rail portals')
+    const glazing = view.root.getObjectByName('MRT terminal glazing')
+    const between = (a, b, mesh) => new Raycaster(a, b.clone().sub(a).normalize(), 0, a.distanceTo(b)).intersectObject(mesh).length
+    const half = station.platformLength / 2
+    for (const side of [-1, 1]) {
+      const outside = otherStop + side * (half + 2)
+      const inside = otherStop + side * (half - 2)
+      for (const x of [0, gap]) {
+        for (const height of [.18, 2.6, 4.5]) {
+          assert(!between(rail(outside, x, height), rail(inside, x, height), portals), 'Both MRT tracks remain open at each end')
+        }
+        assert(between(rail(outside, x, 6.6), rail(inside, x, 6.6), portals), 'The end transom closes above the train opening')
+      }
+      for (const s of [otherStop - half + 1, otherStop, otherStop + half - 1]) {
+        const outer = side < 0 ? -5.2 : gap + 5.2
+        const inner = side < 0 ? -3 : gap + 3
+        assert(between(rail(s, outer, 4.3), rail(s, inner, 4.3), glazing), 'Side glazing covers the full length at both ends')
+      }
+    }
+  }
   const shelter = new RailwayWeatherShelter(route, renderedStructures(route))
   const platformCenters = platforms === 2 ? [-5.05, 8.95] : [station.platformLayout.trackSpacing / 2]
   for (const x of platformCenters) for (const edge of [-1, 1]) {

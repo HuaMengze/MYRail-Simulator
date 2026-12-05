@@ -53,7 +53,7 @@ try {
   const { serviceRoutes } = await vite.ssrLoadModule('/src/routes/erl.ts')
   const { putrajayaRoutes } = await vite.ssrLoadModule('/src/routes/putrajaya.ts')
   const { announcement } = await vite.ssrLoadModule('/src/audio/announcements.ts')
-  const { platformAnnouncements, terminatingPlatformAnnouncement } = await vite.ssrLoadModule('/src/audio/station-announcements.ts')
+  const { platformAnnouncements, mrtPlatformAnnouncements, terminatingPlatformAnnouncement } = await vite.ssrLoadModule('/src/audio/station-announcements.ts')
   cues = new Map()
   for (const route of [serviceRoutes.transit.airport, serviceRoutes.express.airport, putrajayaRoutes.southbound]) {
     for (const [call, index] of route.calls.entries()) {
@@ -66,7 +66,8 @@ try {
       }
     }
   }
-  for (const cue of [...Object.values(platformAnnouncements).flatMap(byDirection => Object.values(byDirection)), terminatingPlatformAnnouncement]) {
+  for (const cue of [...Object.values(platformAnnouncements).flatMap(byDirection => Object.values(byDirection)),
+    ...Object.values(mrtPlatformAnnouncements), terminatingPlatformAnnouncement]) {
     cues.set(cue.id, cue)
   }
 } finally { await vite.close() }

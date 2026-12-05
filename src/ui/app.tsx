@@ -94,6 +94,10 @@ function savedQuality(): Quality {
   catch { return defaultQuality }
 }
 
+function afterLoadingPaint() {
+  return new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+}
+
 export function App() {
   const [locale, setLocale] = useState<Locale>(savedLocale)
   const [benchmarkReport, setBenchmarkReport] = useState<string | null>(null)
@@ -164,6 +168,7 @@ export function App() {
   const lessonRef = useRef<DrivingLesson | null>(null)
   const audioRef = useRef<TrainAudio | null>(null)
   const viewRef = useRef<RailwayView | null>(null)
+  const preparingRestore = useRef<TrainSimulation<DriveRoute> | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const helpRef = useRef<HTMLDialogElement>(null)
@@ -323,7 +328,7 @@ export function App() {
           throw map.error
         }
         // Let the loading overlay paint even when the route modules are cached.
-        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+        await afterLoadingPaint()
         if (cancelled) return
         interchange?.prepare(environmentFor().localTime)
         stage = 'webgl'
@@ -350,7 +355,8 @@ export function App() {
     }
     void prepareScene()
     const tick = (now: number) => {
-      const shouldPause = Boolean(!viewRef.current || photoRef.current || menuRef.current?.open || routeRef.current?.open || helpRef.current?.open ||
+      const shouldPause = Boolean(!viewRef.current || preparingRestore.current === simRef.current ||
+        photoRef.current || menuRef.current?.open || routeRef.current?.open || helpRef.current?.open ||
         historyRef.current?.open || checkpointRef.current?.open)
       worldClock.setPaused(now, shouldPause)
       if (shouldPause || simRef.current.route !== route) {
@@ -671,8 +677,37 @@ export function App() {
     const cues = new AnnouncementCues(tutorialRoute.stations, tutorialOrigin, tutorialRoute.serviceId)
     installRun(sim, cues, createRunId(), tutorialOrigin, null, null, new DrivingLesson())
   }
+  async function prepareRestoredView(view: RailwayView, sim: TrainSimulation<DriveRoute>, snapshot: Snapshot) {
+    const obsolete = () => simRef.current !== sim || viewRef.current !== view
+    preparingRestore.current = sim
+    worldClock.setPaused(performance.now(), true)
+    setLoading(true)
+    try {
+      await afterLoadingPaint()
+      if (obsolete()) return
+      view.draw(snapshot, environmentFor())
+      await view.waitForInitialFrame(obsolete)
+      if (!obsolete()) setInspection(view.inspectionName)
+    } catch (error) {
+      if (obsolete()) return
+      console.warn('Could not prepare the saved railway scene', error)
+      view.dispose()
+      viewRef.current = null
+      setSceneError('webgl')
+    } finally {
+      if (preparingRestore.current === sim) {
+        preparingRestore.current = null
+        if (simRef.current === sim) setLoading(false)
+      }
+    }
+  }
+
   function installRun(sim: TrainSimulation<DriveRoute>, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null, settings = environmentRef.current, ride = false, restoredClock?: number) {
     const nextRoute = sim.route
+    if (preparingRestore.current) {
+      preparingRestore.current = null
+      setLoading(false)
+    }
     simRef.current = sim
     cuesRef.current = cues
     lessonRef.current = lesson
@@ -703,8 +738,11 @@ export function App() {
       if (changedRide) setCameraMode(viewRef.current.setView(ride ? 'passenger' : 'cab'))
       setSeat(viewRef.current.currentSeat)
       setCoach(viewRef.current.currentCoach)
-      drawScene(snapshot)
-      setInspection(viewRef.current.inspectionName)
+      if (restoredClock !== undefined) void prepareRestoredView(viewRef.current, sim, snapshot)
+      else {
+        drawScene(snapshot)
+        setInspection(viewRef.current.inspectionName)
+      }
     }
     notify(null)
     clearTimeout(subtitleTimer.current)

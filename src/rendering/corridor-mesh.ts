@@ -12,8 +12,9 @@ type Height = (reference: number, x: number, z: number) => { ground: number; rai
 type Label = (text: string, x: number, y: number, z: number, facing: number, width: number) => void
 
 class MeshBatch {
-  private points: number[] = []
-  private colors: number[] = []
+  private points = new Float32Array(4096)
+  private colors = new Float32Array(4096)
+  private length = 0
   clip?: (triangle: [Point, Point, Point]) => Point[][]
 
   triangle(a: Point, b: Point, c: Point, color: T.Color) {
@@ -21,14 +22,30 @@ class MeshBatch {
       this.write(a, b, c, color)
       return
     }
-    for (const [origin, ...edge] of this.clip([a, b, c])) {
-      for (let i = 0; i + 1 < edge.length; i++) this.write(origin, edge[i], edge[i + 1], color)
+    for (const polygon of this.clip([a, b, c])) {
+      for (let i = 1; i + 1 < polygon.length; i++) this.write(polygon[0], polygon[i], polygon[i + 1], color)
     }
   }
 
   private write(a: Point, b: Point, c: Point, color: T.Color) {
-    this.points.push(...a, ...b, ...c)
-    for (let index = 0; index < 3; index++) this.colors.push(color.r, color.g, color.b)
+    const offset = this.length
+    if (offset + 9 > this.points.length) {
+      const capacity = this.points.length * 2
+      const points = new Float32Array(capacity), colors = new Float32Array(capacity)
+      points.set(this.points)
+      colors.set(this.colors)
+      this.points = points
+      this.colors = colors
+    }
+    this.points.set(a, offset)
+    this.points.set(b, offset + 3)
+    this.points.set(c, offset + 6)
+    for (let i = offset; i < offset + 9; i += 3) {
+      this.colors[i] = color.r
+      this.colors[i + 1] = color.g
+      this.colors[i + 2] = color.b
+    }
+    this.length += 9
   }
 
   quad(a: Point, b: Point, c: Point, d: Point, color: T.Color) {
@@ -49,10 +66,10 @@ class MeshBatch {
   }
 
   add(group: T.Group, roughness = 0.88) {
-    if (!this.points.length) return
+    if (!this.length) return
     const geometry = new T.BufferGeometry()
-    geometry.setAttribute('position', new T.Float32BufferAttribute(this.points, 3))
-    geometry.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
+    geometry.setAttribute('position', new T.BufferAttribute(this.points.slice(0, this.length), 3))
+    geometry.setAttribute('color', new T.BufferAttribute(this.colors.slice(0, this.length), 3))
     geometry.computeVertexNormals()
     const material = new T.MeshStandardMaterial({ vertexColors: true, roughness, side: T.DoubleSide })
     group.add(new T.Mesh(geometry, material))

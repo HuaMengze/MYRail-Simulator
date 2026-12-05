@@ -271,9 +271,13 @@ export class StationClearance {
       .filter(section => overlap(extent, section))
     if (!sections.length) return
     return (triangle: [Point, Point, Point]) => {
-      const footprint = bounds(triangle)
-      const low = Math.min(...triangle.map(p => p[1]))
-      const high = Math.max(...triangle.map(p => p[1]))
+      const [a, b, c] = triangle
+      const footprint = {
+        minX: Math.min(a[0], b[0], c[0]), maxX: Math.max(a[0], b[0], c[0]),
+        minZ: Math.min(a[2], b[2], c[2]), maxZ: Math.max(a[2], b[2], c[2]),
+      }
+      const low = Math.min(a[1], b[1], c[1])
+      const high = Math.max(a[1], b[1], c[1])
       let pieces: Point[][] = [triangle]
       for (const section of sections) {
         if (!pieces.length) break

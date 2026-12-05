@@ -129,17 +129,18 @@ for (const route of [...Object.values(routes), ...Object.values(mrt.putrajayaRou
 console.log('Rain shelter follows camera position above, beside and inside both railway corridors in both directions.')
 const terrainCell = 40
 const cellKey = (x, z) => x + ',' + z
-function terrainProbes(route, frame, structures) {
+function terrainProbes(route, frame, structures, from = 0, to = route.length) {
   const probes = new Map()
-  for (let s = 0; s < route.length; s += 1.25) {
+  for (let s = from; s < to; s += 1.25) {
     const covered = structures.some(([a, b, kind]) => kind === 'tunnel' && a <= s && s < b)
     const platform = route.stations.find(stop => Math.abs(s - stop.position) <= stop.platformLength / 2)
     const { x, z, y, nx, nz } = frame(s)
     const other = platformLayout.opposingTrackOffset(route, s)
     const lift = platformLayout.opposingTrackHeight(route, s)
-    const offsets = covered || platform ? [-8, -7, -5, -3, other + 3.1] : []
+    const coveredPlatform = platform && route.fullSceneryClearance
+    const offsets = covered || coveredPlatform ? [-8, -7, -5, -3, other + 3.1] : []
     offsets.push(-1.5, 0, 1.5, other - 1.5, other, other + 1.5)
-    if (covered || platform) offsets.push(7, 9, 10)
+    if (covered || coveredPlatform) offsets.push(7, 9, 10)
     if (covered) offsets.push(other + 5.9)
     if (platform?.platformLayout?.kind === 'side') offsets.push(other + 5, other + 8)
     for (const offset of offsets) {
@@ -408,6 +409,22 @@ assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')
 const model = new Corridor(asset('terrain'), maps)
+for (const route of Object.values(routes)) {
+  const structures = renderedStructures(route)
+  const frame = s => ground.corridorFrame(route, model, s)
+  const between = (a, b) => [a, b].map(id => route.stations.find(station => station.id === id).position).sort((x, y) => x - y)
+  const putrajaya = route.stations.find(station => station.id === 'putrajaya').position
+  for (const [from, to] of [between('sentral', 'bandar'), [putrajaya - 650, putrajaya + 650], between('terminal1', 'terminal2')]) {
+    const probes = terrainProbes(route, frame, structures, from, to)
+    for (let start = Math.floor((from - 546) / 546) * 546; start < to + 546; start += 546) {
+      const region = model.region(route, start, start + 546)
+      const terrain = terrainMesh.corridorTerrainGeometry(route, model, structures, frame, start, start + 546, region)
+      assertTerrainClear(route, terrain, probes)
+      terrain.dispose()
+    }
+  }
+}
+console.log('ERL terrain clearance verified in both directions at KL Sentral, Putrajaya and the airport tunnel.')
 {
   const route = routes.airport
   const square = (min, max) => [min, min, max, min, max, max, min, max]

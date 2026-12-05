@@ -28,8 +28,7 @@ export function groundOffset(route: RailRoute, corridor: ScenerySource, structur
   const span = structures.find(([start, end, kind]) => kind === 'bridge' && s >= start && s <= end)
   const lower = span ? Math.min(6.5, Math.min(s - span[0], span[1] - s) * 0.25) : 0
   const grade = -0.60 + outside * (world + roughness) - lower * (1 - outside)
-  const tunnel = route.fullSceneryClearance
-    ? structures.find(([start, end, kind]) => kind === 'tunnel' && s >= start - 30 && s <= end + 30) : undefined
+  const tunnel = structures.find(([start, end, kind]) => kind === 'tunnel' && s >= start - 30 && s <= end + 30)
   if (tunnel) {
     const [start, end] = tunnel
     const bank = MathUtils.smoothstep(verge, 13, 54)

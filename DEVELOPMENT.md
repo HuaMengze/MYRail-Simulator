@@ -254,6 +254,8 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 
 六个服务与方向组合的倍速流程均已通过。常速性能验收先复测北向 14.742、33.306 和 35.490 km 的地图分块。 [MRT 北向采样](PERFORMANCE.md#alpha-98--mrt-北向全程验收)
 
+Alpha 99 在 UPM 北向常速复现 14.742 km 的地图长帧。优化重复高度查询及带棚步道的建筑筛选后，三个热点分块的离线网格哈希一致。浏览器首次复测中该分块的动画帧间隔从 72.60 降至 42.30 ms。 [采样记录](PERFORMANCE.md#alpha-99--mrt-地图网格构建)
+
 ### 重新生成车内广播
 
 在独立工具目录安装 `@huggingface/transformers@3.8.1` 和 `kokoro-js@1.2.1`。将 [Yati v0.5.0 对应版本](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0/tree/543e692f1eda4dadd153c34bee19c71464dd9ce4) 的 `config.json`、`js/` 与 `onnx/model_quantized.onnx` 放在工具目录的 `yati/` 下。脚本第一次运行需要获取 Kokoro ONNX 权重。模型和推理依赖只供开发时使用，玩家端加载已编码音频。

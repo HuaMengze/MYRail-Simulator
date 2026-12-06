@@ -185,9 +185,17 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
   const accent = accentColors[style] ? new T.Color(accentColors[style]!) : null
   const nearest = track(reference)
   const glass = !['roof', 'platform', 'depot', 'parking', 'tower', 'towerGlass'].includes(style)
-  const foundation = (px: number, pz: number) => minHeight ? base : Math.min(base, height(reference, px, pz).ground - 0.35)
+  const shelter = openShelter.has(style)
+  const edgeBase = top - 0.38
   let labelEdge: { x: number; z: number; face: number; width: number; score: number } | undefined
   for (const ring of [outline, ...holes]) {
+    const levels = shelter || minHeight ? undefined : new Float64Array(ring.length / 2).fill(NaN)
+    const foundation = (i: number) => {
+      if (!levels) return shelter ? edgeBase : base
+      const index = i / 2
+      if (Number.isNaN(levels[index])) levels[index] = Math.min(base, height(reference, ring[i], ring[i + 1]).ground - 0.35)
+      return levels[index]
+    }
     for (let i = 0; i < ring.length; i += 2) {
       const j = (i + 2) % ring.length
       const ax = ring[i], az = ring[i + 1], bx = ring[j], bz = ring[j + 1]
@@ -195,9 +203,7 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
       if (length < 0.3) continue
       const midX = (ax + bx) / 2, midZ = (az + bz) / 2
       const edgeShade = color.clone().multiplyScalar(0.9 + ((i + id) % 9) / 48)
-      const shelter = openShelter.has(style)
-      const edgeBase = top - 0.38
-      batch.quad([ax, shelter ? edgeBase : foundation(ax, az), az], [bx, shelter ? edgeBase : foundation(bx, bz), bz], [bx, top, bz], [ax, top, az], edgeShade)
+      batch.quad([ax, foundation(i), az], [bx, foundation(j), bz], [bx, top, bz], [ax, top, az], edgeShade)
       if (style === 'platform' && ring === outline && length > 5) {
         for (let distance = 2.5; distance < length - 1.3; distance += 8.4) {
           const fraction = distance / length

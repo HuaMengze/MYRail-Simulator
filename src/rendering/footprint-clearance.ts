@@ -3,6 +3,22 @@ import type { Building } from './corridor'
 import type { Point } from './road-surface'
 
 export type Span = readonly [from: number, to: number]
+const footprintBounds = new WeakMap<number[], readonly [number, number, number, number]>()
+
+function bounds(ring: number[]) {
+  const cached = footprintBounds.get(ring)
+  if (cached) return cached
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity
+  for (let i = 0; i < ring.length; i += 2) {
+    minX = Math.min(minX, ring[i])
+    maxX = Math.max(maxX, ring[i])
+    minZ = Math.min(minZ, ring[i + 1])
+    maxZ = Math.max(maxZ, ring[i + 1])
+  }
+  const result = [minX, maxX, minZ, maxZ] as const
+  footprintBounds.set(ring, result)
+  return result
+}
 
 function intersectRing(a: Point, b: Point, ring: number[], boundaries: number[]) {
   const dx = b[0] - a[0], dz = b[2] - a[2]
@@ -24,6 +40,9 @@ export function exposedWalkway(a: Point, b: Point, buildings: readonly Building[
   const dx = b[0] - a[0], dz = b[2] - a[2]
   const span = Math.hypot(dx, dz) || 1
   const sideX = -dz / span * halfWidth, sideZ = dx / span * halfWidth
+  const minX = Math.min(a[0], b[0]) - Math.abs(sideX), maxX = Math.max(a[0], b[0]) + Math.abs(sideX)
+  const minZ = Math.min(a[2], b[2]) - Math.abs(sideZ), maxZ = Math.max(a[2], b[2]) + Math.abs(sideZ)
+  const minY = Math.min(a[1], b[1]), maxY = Math.max(a[1], b[1]) + 2.85
   const probes = halfWidth ? [-1, 0, 1] : [0]
   const inside = (x: number, z: number, outer: number[], holes: number[][]) => probes.some(side => {
     const px = x + side * sideX, pz = z + side * sideZ
@@ -33,9 +52,11 @@ export function exposedWalkway(a: Point, b: Point, buildings: readonly Building[
   for (const building of buildings) {
     const { 2: style, 8: outer, 9: holes } = building
     if (style === 'platform' || style === 'roof') continue
+    const [left, right, north, south] = bounds(outer)
+    if (right < minX || left > maxX || south < minZ || north > maxZ) continue
     const [bottom, roof] = levels(building)
     const top = roof + (halfWidth ? .85 : 0)
-    if (top < Math.min(a[1], b[1]) || bottom > Math.max(a[1], b[1]) + 2.85) continue
+    if (top < minY || bottom > maxY) continue
     const points: number[] = []
     for (const side of probes) {
       const start: Point = [a[0] + side * sideX, a[1], a[2] + side * sideZ]

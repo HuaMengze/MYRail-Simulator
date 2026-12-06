@@ -88,6 +88,8 @@ const benchmarkParams = new URLSearchParams(window.location.search)
 const benchmarkMode = benchmarkParams.get('benchmark')
 const wantsCruiseBenchmark = benchmarkMode === '1'
 const wantsJourneyBenchmark = benchmarkMode === 'journey'
+const requestedSampleMetres = Number(benchmarkParams.get('sampleMetres'))
+const benchmarkSampleMetres = requestedSampleMetres > 0 && Number.isFinite(requestedSampleMetres) ? requestedSampleMetres : undefined
 const benchmarkBuffer = (wantsCruiseBenchmark || wantsJourneyBenchmark) && benchmarkParams.get('buffer') === '1080p'
   ? { width: 1920, height: 1080 } : undefined
 
@@ -533,12 +535,13 @@ export function App() {
         const sampleStart = measuredWork ? performance.now() : 0
         journey.recordSpeed(cached.speed)
         const finished = cached.phase === 'complete' || cached.phase === 'overrun'
+        const sampleComplete = benchmarkSampleMetres !== undefined && cached.position - journey.origin >= benchmarkSampleMetres
         const stationSample = (cached.phase === 'dwelling' || cached.phase === 'complete') && sampledCall !== cached.stationIndex
           ? { station: route.stations[cached.stationIndex].name, positionMetres: Math.round(cached.position),
             simulatedSeconds: Number(cached.elapsed.toFixed(2)), stoppingErrorMetres: Number((-cached.remaining).toFixed(2)) }
           : undefined
         if (stationSample) sampledCall = cached.stationIndex
-        if (finished || stationSample || now >= nextResourceSample) {
+        if (finished || sampleComplete || stationSample || now >= nextResourceSample) {
           const heapBytes = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize
           journey.sampleResources({ ...view.benchmarkResources, heapMiB: heapBytes === undefined ? null : Math.round(heapBytes / 1048576) }, stationSample)
           journeyConfigurations.add(JSON.stringify({
@@ -549,9 +552,9 @@ export function App() {
         }
         if (measuredWork) measuredWork.sampleMs = performance.now() - sampleStart
         journey.record(now, measuredWork ? position : cached.position, measuredWork)
-        if (finished) {
+        if (finished || sampleComplete) {
           setBenchmarkReport(JSON.stringify({
-            version, service: route.service, direction: route.direction, outcome: cached.phase,
+            version, service: route.service, direction: route.direction, outcome: finished ? cached.phase : 'sample',
             simulatedSeconds: Number(cached.elapsed.toFixed(2)), renderer: view.benchmarkRenderer,
             configurations: [...journeyConfigurations].map(entry => JSON.parse(entry)),
             ...journey.report(cached.position),

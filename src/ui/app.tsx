@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { version } from '../../package.json'
 import {
   Layers3, Menu, Camera, CircleHelp, History, HardDrive, MapPin, Megaphone, Armchair,
   Maximize, Minimize, RotateCcw, ScanEye, TrainFront, TriangleAlert, Trophy, X,
@@ -512,7 +513,7 @@ export function App() {
             const result = benchmark.record(now, current.position, JSON.stringify(configuration))
             if (result) {
               setBenchmarkReport(JSON.stringify({
-                service: route.service, direction: route.direction, ...configuration,
+                version, service: route.service, direction: route.direction, ...configuration,
                 renderer: view.benchmarkRenderer, ...result,
               }, null, 2))
               benchmark = null
@@ -547,7 +548,7 @@ export function App() {
         journey.record(now, measuredWork ? position : cached.position, measuredWork)
         if (finished) {
           setBenchmarkReport(JSON.stringify({
-            service: route.service, direction: route.direction, outcome: cached.phase,
+            version, service: route.service, direction: route.direction, outcome: cached.phase,
             simulatedSeconds: Number(cached.elapsed.toFixed(2)), renderer: view.benchmarkRenderer,
             configurations: [...journeyConfigurations].map(entry => JSON.parse(entry)),
             ...journey.report(cached.position),

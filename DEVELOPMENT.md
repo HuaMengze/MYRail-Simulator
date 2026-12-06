@@ -239,6 +239,19 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 
 1.0 近期工作按已确认的顺序推进：重点场景穿模 → 长帧和内存 → 手机与电脑操作 → 广播和换乘 → AI 班次和调度 → 两条线全程浏览器验收。
 
+### 1.0 全程浏览器验收
+
+| 服务与方向 | 浏览器全程观光 |
+| --- | --- |
+| KLIA Transit · KL Sentral → KLIA T2 | Alpha 93，8×，五次到站并结算 |
+| KLIA Transit · KLIA T2 → KL Sentral | 待测 |
+| KLIA Ekspres · KL Sentral → KLIA T2 | 待测 |
+| KLIA Ekspres · KLIA T2 → KL Sentral | 待测 |
+| MRT Putrajaya Line · Kwasa Damansara → Putrajaya Sentral | Alpha 94，8×，35 次到站并结算 |
+| MRT Putrajaya Line · Putrajaya Sentral → Kwasa Damansara | 待测 |
+
+在生产预览加上 `?benchmark=journey&buffer=1080p`。每趟对照线路站序核对所有开门停站、终点结算和报站字幕。以 8× 覆盖流程，再以 1× 采样稳定性。实际设备、画质和逐站指标见 [性能与行程报告](PERFORMANCE.md)。
+
 ### 重新生成车内广播
 
 在独立工具目录安装 `@huggingface/transformers@3.8.1` 和 `kokoro-js@1.2.1`。将 [Yati v0.5.0 对应版本](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0/tree/543e692f1eda4dadd153c34bee19c71464dd9ce4) 的 `config.json`、`js/` 与 `onnx/model_quantized.onnx` 放在工具目录的 `yati/` 下。脚本第一次运行需要获取 Kokoro ONNX 权重。模型和推理依赖只供开发时使用，玩家端加载已编码音频。

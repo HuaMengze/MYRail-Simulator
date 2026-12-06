@@ -704,8 +704,14 @@ Git 导入前 · 本地开发 · 1.0.0-alpha.1
 
 - 记录 KLIA Transit 从 KLIA T2 到 KL Sentral 的浏览器全程验收。
 
+## Alpha 98 · MRT 北向全程验收
+
+2026-12-06 · 本地开发 · 1.0.0-alpha.98 · 标签 `v1.0.0-alpha.98`
+
+- 记录 MRT Putrajaya Line 从 Putrajaya Sentral 到 Kwasa Damansara 的浏览器全程验收。
+
 ## 后续维护
 
 1. 新条目加在时间线末尾，保留版本名、马来西亚时间、版本类型、包版本、Git 引用及实际改动。
-2. 本地迭代从 Alpha 98 继续。下一次公开网页发布使用 Beta 5，Beta 条目注明涵盖的 Alpha 范围。
+2. 本地迭代从 Alpha 99 继续。下一次公开网页发布使用 Beta 5，Beta 条目注明涵盖的 Alpha 范围。
 3. 提交前运行 `pnpm build` 和 `pnpm test`。发布前检查发车、停站、结算、重新发车及存档恢复，并验证线上子目录的地景和报站资源。

@@ -248,9 +248,11 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 | KLIA Ekspres · KL Sentral → KLIA T2 | Alpha 95，8×，只停 T1 和 T2，正常结算 |
 | KLIA Ekspres · KLIA T2 → KL Sentral | Alpha 96，8×，只停 T1 和 KL Sentral，七条自动广播 |
 | MRT Putrajaya Line · Kwasa Damansara → Putrajaya Sentral | Alpha 94，8×，35 次到站并结算 |
-| MRT Putrajaya Line · Putrajaya Sentral → Kwasa Damansara | 待测 |
+| MRT Putrajaya Line · Putrajaya Sentral → Kwasa Damansara | Alpha 97，8×，35 次到站、106 条自动广播并结算 |
 
 在生产预览加上 `?benchmark=journey&buffer=1080p`。每趟对照线路站序核对所有开门停站、终点结算和报站字幕。以 8× 覆盖流程，再以 1× 采样稳定性。实际设备、画质和逐站指标见 [性能与行程报告](PERFORMANCE.md)。
+
+六个服务与方向组合的倍速流程均已通过。常速性能验收先复测北向 14.742、33.306 和 35.490 km 的地图分块。 [MRT 北向采样](PERFORMANCE.md#alpha-98--mrt-北向全程验收)
 
 ### 重新生成车内广播
 

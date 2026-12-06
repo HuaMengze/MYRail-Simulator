@@ -244,7 +244,7 @@ Alpha 37 将相同的遮雨系数写入各段轨道的实例属性。天气变�
 | 服务与方向 | 浏览器全程观光 |
 | --- | --- |
 | KLIA Transit · KL Sentral → KLIA T2 | Alpha 93，8×，五次到站并结算 |
-| KLIA Transit · KLIA T2 → KL Sentral | 待测 |
+| KLIA Transit · KLIA T2 → KL Sentral | Alpha 96，8×，五次到站、16 条自动广播并结算 |
 | KLIA Ekspres · KL Sentral → KLIA T2 | Alpha 95，8×，只停 T1 和 T2，正常结算 |
 | KLIA Ekspres · KLIA T2 → KL Sentral | Alpha 96，8×，只停 T1 和 KL Sentral，七条自动广播 |
 | MRT Putrajaya Line · Kwasa Damansara → Putrajaya Sentral | Alpha 94，8×，35 次到站并结算 |

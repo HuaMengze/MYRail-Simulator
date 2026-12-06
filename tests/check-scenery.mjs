@@ -4,9 +4,9 @@ import { BoxGeometry, Group, InstancedMesh, Matrix4, Raycaster, Vector3 } from '
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter, kliaPlatform
+let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter, kliaPlatform, railwayView
 try {
-  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter, kliaPlatform] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter, kliaPlatform, railwayView] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
@@ -27,6 +27,7 @@ try {
     vite.ssrLoadModule('/src/routes/erl-wayfinding.ts'),
     vite.ssrLoadModule('/src/rendering/weather-shelter.ts'),
     vite.ssrLoadModule('/src/rendering/klia-t1-platform.ts'),
+    vite.ssrLoadModule('/src/rendering/railway-view.ts'),
   ])
 } finally {
   await vite.close()
@@ -53,6 +54,39 @@ const { StationClearance, stationShoulder } = clearance
 const { renderedStructures, makeTunnelShell, tunnelCrossSection } = tunnel
 const { overviewPlatformAt, platformLens } = overview
 const { RailwayWeatherShelter } = weatherShelter
+{
+  const emptyRegion = { buildings: [], paths: [], areas: [] }
+  const signalsBuilt = [], disposed = []
+  const view = Object.assign(Object.create(railwayView.RailwayView.prototype), {
+    quality: 'medium', lastChunk: NaN, chunks: new Map(), scene: new Group(), chunkSurfaces: new WeakMap(), signalHeads: new Map(),
+    corridor: { region: () => emptyRegion },
+    makeTerrain() {}, makeRailway() {}, makeScenery() {}, makeStructures() {}, makeSiding() {},
+    makeSignals(_group, index) { signalsBuilt.push(index) },
+    disposeMeshes(group) { disposed.push(group) },
+  })
+  const work = {}
+  assert.equal(view.updateChunks(0, work), 4, 'Initial frames install all required chunks synchronously')
+  assert.equal(view.updateChunks(405, work), 0)
+  assert.equal(view.preparedChunk, undefined)
+  assert.equal(view.updateChunks(410, work), 0)
+  const pending = view.preparedChunk
+  assert.equal(pending.index, 3)
+  assert.equal(pending.group.parent, null)
+  assert.equal(pending.mapped, false)
+  view.updateChunks(411, work)
+  assert.equal(pending.mapped, true)
+  assert(!signalsBuilt.includes(3), 'Only visible chunks publish signal heads')
+  assert.equal(view.updateChunks(546, work), 1)
+  assert.equal(view.chunks.get(3), pending.group)
+  assert.equal(pending.group.parent, view.scene)
+  assert.equal(signalsBuilt.filter(index => index === 3).length, 1)
+  view.updateChunks(1000, work)
+  const abandoned = view.preparedChunk.group
+  assert.equal(view.updateChunks(546 * 12, work), 4, 'A seek fills its new scene immediately')
+  assert(disposed.includes(abandoned))
+  assert.equal(view.preparedChunk, undefined)
+  assert.equal(view.scene.children.length, 4)
+}
 {
   const room = new Group(), box = new BoxGeometry(), matrix = new Matrix4(), point = new Vector3()
   for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {

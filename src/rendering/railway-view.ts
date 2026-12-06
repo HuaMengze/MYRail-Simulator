@@ -39,12 +39,13 @@ import { platformWeatherRoof, RailwayWeatherShelter, stationShellEdges } from '.
 import type { TrackEye } from './weather-shelter'
 import { batch, segment } from './scene-batch'
 import type { Placement } from './scene-batch'
-import type { RenderWork } from './journey-benchmark'
+import type { ChunkWork, RenderWork } from './journey-benchmark'
 
 const cameraModes = ['cab', 'window', 'overview', 'chase', 'passenger'] as const
 export type CameraMode = typeof cameraModes[number]
 
 const chunkSize = 546
+const chunkPreparationDistance = 140
 const mrtBoardingHeight = 1.48
 const box = new T.BoxGeometry(1, 1, 1)
 const trunk = new T.CylinderGeometry(0.24, 0.43, 1, 7)
@@ -69,6 +70,13 @@ function addBox(parent: T.Object3D, mat: T.Material, x: number, y: number, z: nu
 }
 
 type TrackPlacement = Placement & { rainExposure: number }
+type ChunkBuild = {
+  index: number
+  group: T.Group
+  region: Region
+  frames: Map<number, ReturnType<typeof corridorFrame>>
+  mapped: boolean
+}
 function placement(x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0): Placement {
   return { p: new T.Vector3(x, y, z), s: new T.Vector3(sx, sy, sz), yaw }
 }
@@ -107,6 +115,7 @@ export class RailwayView {
   private wetness = 0
   private chunkSurfaces = new WeakMap<T.Group, T.MeshStandardMaterial[]>()
   private chunks = new Map<number, T.Group>()
+  private preparedChunk?: ChunkBuild
   private signalHeads = new Map<number, { chunk: number; lenses: Record<SignalAspect, T.MeshBasicMaterial>; aspect?: SignalAspect }>()
   private lastChunk = Number.NaN
   private quality: Quality
@@ -192,10 +201,21 @@ export class RailwayView {
   private updateChunks(position: number, work?: RenderWork) {
     if (work) work.chunkWork = undefined
     const current = Math.floor(position / chunkSize)
-    if (current === this.lastChunk) return 0
-    this.lastChunk = current
     const ahead = qualityPresets[this.quality].ahead
+    if (current === this.lastChunk) {
+      const index = current + ahead + 1
+      // Prepare at most one chunk, in two draws, before its existing visibility boundary.
+      if ((current + 1) * chunkSize - position <= chunkPreparationDistance && !this.chunks.has(index)) {
+        if (!this.preparedChunk) this.preparedChunk = this.buildChunkBase(index, this.chunkTiming(index, work))
+        else if (!this.preparedChunk.mapped) this.buildChunkMap(this.preparedChunk, this.chunkTiming(index, work))
+      }
+      return 0
+    }
+    this.lastChunk = current
     let built = 0
+    if (this.preparedChunk && (this.preparedChunk.index < current - 1 || this.preparedChunk.index > current + ahead)) {
+      this.discardPreparedChunk()
+    }
     for (const [index, group] of this.chunks) {
       if (index >= current - 1 && index <= current + ahead) continue
       if (this.switchBlades?.parent === group) this.switchBlades = null
@@ -206,20 +226,52 @@ export class RailwayView {
     }
     for (let index = current - 1; index <= current + ahead; index++) {
       if (this.chunks.has(index)) continue
-      const start = index * chunkSize
-      const end = start + chunkSize
-      const group = new T.Group()
-      const begin = work ? performance.now() : 0
-      this.sampleCache = new Map()
+      const timing = this.chunkTiming(index, work)
+      const chunk = this.preparedChunk?.index === index ? this.preparedChunk : this.buildChunkBase(index, timing)
+      if (chunk === this.preparedChunk) this.preparedChunk = undefined
+      if (!chunk.mapped) this.buildChunkMap(chunk, timing)
+      this.installChunk(chunk, timing)
+      built++
+    }
+    return built
+  }
+
+  private chunkTiming(index: number, work?: RenderWork) {
+    if (!work) return
+    const sample: ChunkWork = { startMetres: index * chunkSize, terrainMs: 0, trackMs: 0, sceneryMs: 0, mappedMs: 0, structuresMs: 0 }
+    ;(work.chunkWork ??= []).push(sample)
+    return sample
+  }
+
+  private buildChunkBase(index: number, timing?: ChunkWork): ChunkBuild {
+    const start = index * chunkSize, end = start + chunkSize
+    const group = new T.Group()
+    const frames: ChunkBuild['frames'] = new Map()
+    const begin = timing ? performance.now() : 0
+    this.sampleCache = frames
+    try {
       const mapped = this.corridor.region(this.route, start, end)
       const region = this.interchange && start < this.interchange.playerStop + 480 && end > this.interchange.playerStop - 480
         ? putrajayaInterchangeRegion(mapped) : mapped
       this.makeTerrain(group, start, end, region)
-      const terrainEnd = work ? performance.now() : 0
+      const terrainEnd = timing ? performance.now() : 0
       this.makeRailway(group, start, end)
-      const trackEnd = work ? performance.now() : 0
+      const trackEnd = timing ? performance.now() : 0
       this.makeScenery(group, start, end, region)
-      const sceneryEnd = work ? performance.now() : 0
+      if (timing) {
+        timing.terrainMs = terrainEnd - begin
+        timing.trackMs = trackEnd - terrainEnd
+        timing.sceneryMs = performance.now() - trackEnd
+      }
+      return { index, group, region, frames, mapped: false }
+    } finally { this.sampleCache = undefined }
+  }
+
+  private buildChunkMap(chunk: ChunkBuild, timing?: ChunkWork) {
+    const { group, region, frames } = chunk
+    const begin = timing ? performance.now() : 0
+    this.sampleCache = frames
+    try {
       makeMappedScenery(group, region, (s, x, z) => mappedHeight(this.route, this.corridor, this.structures, position => this.frame(position), s, x, z),
         (name, x, y, z, facing, width) => {
           const label = new T.Group()
@@ -228,27 +280,37 @@ export class RailwayView {
           this.sign(label, name, 0, 0, 0, width, Math.max(1.45, width * 0.11), '#1f5061', '#fff4d3')
           group.add(label)
         }, s => this.route.point(this.corridor.position(this.route, s)), this.stationClearance)
-      const mappedEnd = work ? performance.now() : 0
+      chunk.mapped = true
+      if (timing) timing.mappedMs = performance.now() - begin
+    } finally { this.sampleCache = undefined }
+  }
+
+  private installChunk({ group, index, frames }: ChunkBuild, timing?: ChunkWork) {
+    const start = index * chunkSize, end = start + chunkSize
+    const begin = timing ? performance.now() : 0
+    this.sampleCache = frames
+    try {
+      // Signal heads and switch blades become live only when the whole chunk enters the scene.
       this.makeStructures(group, start, end)
       this.makeSignals(group, index, start, end)
       this.makeSiding(group, start, end)
-      this.sampleCache = undefined
-      const surfaces: T.MeshStandardMaterial[] = []
-      group.traverse(object => {
-        if (!(object instanceof T.Mesh) || !(object.material instanceof T.MeshStandardMaterial) || !object.material.userData.wetSurface) return
-        surfaces.push(object.material)
-        setWetSurface(object.material, this.wetness)
-      })
-      this.chunkSurfaces.set(group, surfaces)
-      this.chunks.set(index, group)
-      this.scene.add(group)
-      if (work) (work.chunkWork ??= []).push({
-        startMetres: start, terrainMs: terrainEnd - begin, trackMs: trackEnd - terrainEnd,
-        sceneryMs: sceneryEnd - trackEnd, mappedMs: mappedEnd - sceneryEnd, structuresMs: performance.now() - mappedEnd,
-      })
-      built++
-    }
-    return built
+    } finally { this.sampleCache = undefined }
+    const surfaces: T.MeshStandardMaterial[] = []
+    group.traverse(object => {
+      if (!(object instanceof T.Mesh) || !(object.material instanceof T.MeshStandardMaterial) || !object.material.userData.wetSurface) return
+      surfaces.push(object.material)
+      setWetSurface(object.material, this.wetness)
+    })
+    this.chunkSurfaces.set(group, surfaces)
+    this.chunks.set(index, group)
+    this.scene.add(group)
+    if (timing) timing.structuresMs = performance.now() - begin
+  }
+
+  private discardPreparedChunk() {
+    if (!this.preparedChunk) return
+    this.disposeMeshes(this.preparedChunk.group)
+    this.preparedChunk = undefined
   }
 
   private makeSiding(group: T.Group, start: number, end: number) {
@@ -789,6 +851,7 @@ export class RailwayView {
   setQuality(quality: Quality) {
     if (quality === this.quality) return
     this.quality = quality
+    this.discardPreparedChunk()
     this.lastChunk = Number.NaN
     this.applyQuality()
     this.resize()
@@ -1098,6 +1161,7 @@ export class RailwayView {
   }
 
   private clearChunks() {
+    this.discardPreparedChunk()
     for (const group of this.chunks.values()) {
       this.scene.remove(group)
       this.disposeMeshes(group)
@@ -1126,6 +1190,7 @@ export class RailwayView {
 
   dispose() {
     this.observer.disconnect()
+    this.discardPreparedChunk()
     this.disposeMeshes(this.scene)
     this.signalHeads.clear()
     this.renderer.dispose()

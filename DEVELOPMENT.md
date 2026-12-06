@@ -258,6 +258,8 @@ Alpha 99 在 UPM 北向常速复现 14.742 km 的地图长帧。优化重复高�
 
 Alpha 100 以 1× 从 Persiaran KLCC 行驶 2800 米，确认北向 33.306、34.944 和 35.490 km 分块仍有超过 50 ms 的长帧，地图网格和地形生成是主要成本。 [常速采样](PERFORMANCE.md#alpha-100--mrt-市中心常速分块采样)
 
+Alpha 101 把前方一块地形和地图网格放在不同的帧生成，并在原边界接入。检查首次加载、逐帧准备、信号挂接和跨段跳转清理。相同 MRT 区段常速复测中，三个热点均低于 50 ms。 [常速复测](PERFORMANCE.md#alpha-101--前方分块分帧构建)
+
 ### 重新生成车内广播
 
 在独立工具目录安装 `@huggingface/transformers@3.8.1` 和 `kokoro-js@1.2.1`。将 [Yati v0.5.0 对应版本](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0/tree/543e692f1eda4dadd153c34bee19c71464dd9ce4) 的 `config.json`、`js/` 与 `onnx/model_quantized.onnx` 放在工具目录的 `yati/` 下。脚本第一次运行需要获取 Kokoro ONNX 权重。模型和推理依赖只供开发时使用，玩家端加载已编码音频。

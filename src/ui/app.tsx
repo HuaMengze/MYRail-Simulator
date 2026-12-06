@@ -490,7 +490,10 @@ export function App() {
         doorRun = simRef.current
         lastPublished = cached
         const cue = cuesRef.current.cue(cached)
-        if (cue) present(cue)
+        if (cue) {
+          journey?.recordAnnouncement(cue.id, cached.elapsed)
+          present(cue)
+        }
         lastPublish = now
       }
       const movingTraffic = cached.traffic?.trains.some(train => train.speed > 0 && Math.abs(train.front - cached.position) < 1530)

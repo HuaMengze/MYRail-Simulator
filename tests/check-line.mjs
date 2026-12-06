@@ -401,12 +401,18 @@ try {
   const platformSample = { station: 'Platform stop', positionMetres: 88, simulatedSeconds: 50, stoppingErrorMetres: -1.25 }
   journey.recordSpeed(139.85 / 3.6)
   journey.recordSpeed(100 / 3.6)
+  journey.recordAnnouncement('approach-terminal1', 42.123)
+  journey.recordAnnouncement('arrival-terminal1', 50)
   journey.sampleResources(platformResources, platformSample)
   journey.sampleResources({ chunks: 4, geometries: 94, textures: 8, heapMiB: 41 })
   journey.recordSpeed(60 / 3.6)
   const secondStop = { station: 'Terminal stop', positionMetres: 148, simulatedSeconds: 64, stoppingErrorMetres: 2.5 }
   journey.sampleResources(platformResources, secondStop)
   const journeyReport = journey.report(148)
+  assert.deepEqual(journeyReport.announcementCues, [
+    { id: 'approach-terminal1', simulatedSeconds: 42.12 },
+    { id: 'arrival-terminal1', simulatedSeconds: 50 },
+  ])
   assert.deepEqual(journeyReport.stationSamples, [
     { ...platformSample, legPeakKmh: 139.85, resources: platformResources },
     { ...secondStop, legPeakKmh: 60, resources: platformResources },

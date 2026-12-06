@@ -68,6 +68,7 @@ export class JourneyBenchmark {
   private recentResources: ResourceSample | null = null
   private peakResources: ResourceSample | null = null
   private readonly stationSamples: StationSample[] = []
+  private readonly announcementCues: { id: string; simulatedSeconds: number }[] = []
   private legPeakKmh = 0
 
   constructor(readonly origin: number) {}
@@ -113,6 +114,10 @@ export class JourneyBenchmark {
 
   recordSpeed(speedMetresPerSecond: number) {
     this.legPeakKmh = Math.max(this.legPeakKmh, speedMetresPerSecond * 3.6)
+  }
+
+  recordAnnouncement(id: string, simulatedSeconds: number) {
+    this.announcementCues.push({ id, simulatedSeconds: rounded(simulatedSeconds) })
   }
 
   sampleResources(sample: ResourceSample, stop?: Omit<StationSample, 'resources' | 'legPeakKmh'>) {
@@ -170,6 +175,7 @@ export class JourneyBenchmark {
       })),
       resources: { first: this.initialResources, last: this.recentResources, sampledPeak: this.peakResources },
       stationSamples: [...this.stationSamples],
+      announcementCues: [...this.announcementCues],
     }
   }
 }

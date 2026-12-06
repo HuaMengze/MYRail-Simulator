@@ -409,6 +409,10 @@ try {
   const secondStop = { station: 'Terminal stop', positionMetres: 148, simulatedSeconds: 64, stoppingErrorMetres: 2.5 }
   journey.sampleResources(platformResources, secondStop)
   const journeyReport = journey.report(148)
+  assert.deepEqual(journeyReport.chunkSamples, [
+    { ...chunk, terrainMs: 3.14, positionMetres: 60, intervalMs: 16 },
+    { ...chunk, terrainMs: 3.14, positionMetres: 62, intervalMs: 36 },
+  ])
   assert.deepEqual(journeyReport.announcementCues, [
     { id: 'approach-terminal1', simulatedSeconds: 42.12 },
     { id: 'arrival-terminal1', simulatedSeconds: 50 },

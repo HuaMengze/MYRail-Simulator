@@ -48,6 +48,13 @@ interface LongFrame {
 
 function rounded(ms: number) { return Number(ms.toFixed(2)) }
 
+function roundedChunk(chunk: ChunkWork): ChunkWork {
+  return {
+    startMetres: chunk.startMetres, terrainMs: rounded(chunk.terrainMs), trackMs: rounded(chunk.trackMs),
+    sceneryMs: rounded(chunk.sceneryMs), mappedMs: rounded(chunk.mappedMs), structuresMs: rounded(chunk.structuresMs),
+  }
+}
+
 export class JourneyBenchmark {
   private readonly buckets = new Uint32Array(lastBucket + 1)
   private previous: number | null = null
@@ -55,6 +62,7 @@ export class JourneyBenchmark {
   private previousRendered = false
   private readonly previousWork: RenderWork = { chunksBuilt: 0, streamingMs: 0, sceneMs: 0, submitMs: 0, drawCalls: 0, triangles: 0 }
   private readonly longFrames: LongFrame[] = []
+  private readonly chunkSamples: Array<ChunkWork & { positionMetres: number; intervalMs: number }> = []
   private peakDrawCalls = 0
   private peakTriangles = 0
   private count = 0
@@ -85,6 +93,11 @@ export class JourneyBenchmark {
       this.buckets[Math.min(Math.ceil(interval * bucketsPerMs), lastBucket)]++
       this.count++
       if (this.previousRendered) this.drawn++
+      if (this.previousRendered && this.previousWork.chunkWork) {
+        for (const chunk of this.previousWork.chunkWork) {
+          this.chunkSamples.push({ ...roundedChunk(chunk), positionMetres: Math.round(this.previousPosition), intervalMs: rounded(interval) })
+        }
+      }
       this.duration += interval
       this.worst = Math.max(this.worst, interval)
       if (interval > 33.34) this.recordLongFrame(interval)
@@ -95,6 +108,7 @@ export class JourneyBenchmark {
     this.previousRendered = work !== undefined
     if (work) {
       Object.assign(this.previousWork, work)
+      this.previousWork.chunkWork = work.chunkWork
       this.peakDrawCalls = Math.max(this.peakDrawCalls, work.drawCalls)
       this.peakTriangles = Math.max(this.peakTriangles, work.triangles)
     }
@@ -161,6 +175,7 @@ export class JourneyBenchmark {
       interruptions: this.interruptions,
       peakDrawCalls: this.peakDrawCalls,
       peakTriangles: this.peakTriangles,
+      chunkSamples: [...this.chunkSamples],
       longestFrames: this.longFrames.map(({ intervalMs, positionMetres, render }) => ({
         intervalMs: rounded(intervalMs), positionMetres,
         render: render && { ...render, streamingMs: rounded(render.streamingMs), sceneMs: rounded(render.sceneMs), submitMs: rounded(render.submitMs),
@@ -168,10 +183,7 @@ export class JourneyBenchmark {
           ...(render.interchangeDrawMs !== undefined && { interchangeDrawMs: rounded(render.interchangeDrawMs) }),
           ...(render.trafficBuildMs !== undefined && { trafficBuildMs: rounded(render.trafficBuildMs) }),
           ...(render.sampleMs !== undefined && { sampleMs: rounded(render.sampleMs) }),
-          chunkWork: render.chunkWork?.map(chunk => ({
-            startMetres: chunk.startMetres, terrainMs: rounded(chunk.terrainMs), trackMs: rounded(chunk.trackMs),
-            sceneryMs: rounded(chunk.sceneryMs), mappedMs: rounded(chunk.mappedMs), structuresMs: rounded(chunk.structuresMs),
-          })) },
+          chunkWork: render.chunkWork?.map(roundedChunk) },
       })),
       resources: { first: this.initialResources, last: this.recentResources, sampledPeak: this.peakResources },
       stationSamples: [...this.stationSamples],

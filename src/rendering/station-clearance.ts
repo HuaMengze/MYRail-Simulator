@@ -90,7 +90,13 @@ function split(polygon: Point[], plane: Plane): { inside: Point[]; outside: Poin
 }
 
 function subtract(polygon: Point[], sides: Plane[]) {
-  if (sides.some(plane => polygon.every(point => plane(point) < 0))) return [polygon]
+  for (const plane of sides) {
+    let outside = true
+    for (const point of polygon) {
+      if (plane(point) >= 0) { outside = false; break }
+    }
+    if (outside) return
+  }
   const kept: Point[][] = []
   let interior = polygon
   for (const plane of sides) {
@@ -254,21 +260,33 @@ export class StationClearance {
   }
 
   cutTerrain(triangle: [Point, Point, Point]) {
-    const footprint = bounds(triangle)
-    const low = Math.min(...triangle.map(p => p[1]))
-    const high = Math.max(...triangle.map(p => p[1]))
-    const sections = new Set<Section>()
-    for (const key of cells(footprint)) {
-      for (const section of this.buildingIndex.get(key) ?? []) {
-        if (section.top + .5 >= low && section.bottom <= high && overlap(footprint, section)) sections.add(section)
+    const [a, b, c] = triangle
+    const footprint = {
+      minX: Math.min(a[0], b[0], c[0]), maxX: Math.max(a[0], b[0], c[0]),
+      minZ: Math.min(a[2], b[2], c[2]), maxZ: Math.max(a[2], b[2], c[2]),
+    }
+    const x = Math.floor(footprint.minX / clearanceCell), z = Math.floor(footprint.minZ / clearanceCell)
+    let sections: Iterable<Section> | undefined
+    if (x === Math.floor(footprint.maxX / clearanceCell) && z === Math.floor(footprint.maxZ / clearanceCell)) {
+      sections = this.buildingIndex.get(x + ':' + z)
+    } else {
+      const unique = new Set<Section>()
+      for (const key of cells(footprint)) {
+        for (const section of this.buildingIndex.get(key) ?? []) unique.add(section)
       }
+      sections = unique
     }
-    let pieces: Point[][] = [triangle]
+    if (!sections) return
+    const low = Math.min(a[1], b[1], c[1]), high = Math.max(a[1], b[1], c[1])
+    let pieces: Point[][] | undefined
     for (const section of sections) {
-      pieces = pieces.flatMap(piece => subtract(piece, section.terrainPlanes))
-      if (!pieces.length) break
+      if (section.top + .5 < low || section.bottom > high || !overlap(footprint, section)) continue
+      pieces = pieces
+        ? pieces.flatMap(piece => subtract(piece, section.terrainPlanes) ?? [piece])
+        : subtract(triangle, section.terrainPlanes)
+      if (pieces?.length === 0) break
     }
-    return pieces.length !== 1 || pieces[0] !== triangle ? pieces : undefined
+    return pieces
   }
 
   private forGeometry(ring: number[], volumes: Map<string, Section[]>, padding = 0, stride = 2) {
@@ -305,7 +323,7 @@ export class StationClearance {
       for (const section of candidates) {
         if (!pieces.length) break
         if (section.top < low || section.bottom > high || !overlap(footprint, section)) continue
-        pieces = pieces.flatMap(piece => subtract(piece, section.planes))
+        pieces = pieces.flatMap(piece => subtract(piece, section.planes) ?? [piece])
       }
       return pieces
     }

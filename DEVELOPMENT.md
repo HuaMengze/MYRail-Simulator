@@ -266,6 +266,8 @@ Alpha 102 按卫星影像核对 Putrajaya Sentral 的西侧巴士总站、停车
 
 Alpha 103 将换乘区静态模型提前至距站 560 米以内的空闲分块帧建立，按班表可见的邻线车在后续帧逐列建立。仍在 420 米以内接入、600 米以外释放。直接在站内发车时立即补齐必要场景。自动回归覆盖分块与换乘区构建错峰、预载列车的显示与调度、跳过进站区间后的即时接入，以及放弃进站时回收未挂接模型。 [进站帧时间](PERFORMANCE.md#alpha-103--布城换乘区常速接入)
 
+Alpha 104 在地形净空裁切中复用索引桶，按原索引顺序处理跨桶的候选截面。分配裁切多边形前先检查高度、平面范围和截面各侧。13 块地形在改动前后的坐标、颜色、法线及索引哈希一致，现有 MRT 和 ERL 双向净空回归通过。 [离线及浏览器结果](PERFORMANCE.md#alpha-104--地形净空裁切)
+
 ### 重新生成车内广播
 
 在独立工具目录安装 `@huggingface/transformers@3.8.1` 和 `kokoro-js@1.2.1`。将 [Yati v0.5.0 对应版本](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0/tree/543e692f1eda4dadd153c34bee19c71464dd9ce4) 的 `config.json`、`js/` 与 `onnx/model_quantized.onnx` 放在工具目录的 `yati/` 下。脚本第一次运行需要获取 Kokoro ONNX 权重。模型和推理依赖只供开发时使用，玩家端加载已编码音频。

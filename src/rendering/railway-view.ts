@@ -30,7 +30,7 @@ import { buildPutrajayaPlatform, putrajayaPlatform } from './putrajaya-platform'
 import { erlPlatformInfo } from '../routes/erl-wayfinding'
 import type { ErlPlatformInfo } from '../routes/erl-wayfinding'
 import { erlPlatformSign } from './erl-platform-sign'
-import { interchangeTrack, putrajayaInterchangeRegion, PutrajayaInterchangeView } from './putrajaya-interchange'
+import { interchangeDrawDistance, interchangeTrack, putrajayaInterchangeRegion, PutrajayaInterchangeView } from './putrajaya-interchange'
 import type { InterchangeRenderData } from './putrajaya-interchange'
 import { makeTunnelShell, renderedStructures } from './tunnel-shell'
 import { tunnelRightWall, tunnelStationLight } from './tunnel-profile'
@@ -46,6 +46,8 @@ export type CameraMode = typeof cameraModes[number]
 
 const chunkSize = 546
 const chunkPreparationDistance = 140
+const interchangePreparationDistance = 560
+const interchangeReleaseDistance = 600
 const mrtBoardingHeight = 1.48
 const box = new T.BoxGeometry(1, 1, 1)
 const trunk = new T.CylinderGeometry(0.24, 0.43, 1, 7)
@@ -1031,6 +1033,46 @@ export class RailwayView {
       this.track(s, offset(s), (train.direction === -1 ? opposingTrackHeight(this.route, s) : 0) + .13))
   }
 
+  private updateInterchange(position: number, elapsed: number, chunkBusy: boolean, work?: RenderWork) {
+    if (work) {
+      work.interchangeBuildMs = 0
+      work.interchangeDrawMs = 0
+      work.interchangePreloadMs = 0
+      work.interchangeActivated = false
+    }
+    if (!this.interchange) return
+    const distance = Math.abs(position - this.interchange.playerStop)
+    const visible = distance < interchangeDrawDistance
+    if (distance > interchangeReleaseDistance) {
+      this.releaseInterchange()
+      return
+    }
+    const canPrepare = distance <= interchangePreparationDistance && !chunkBusy
+    let built = false
+    if (!this.interchangeView && (visible || canPrepare)) {
+      const begin = work ? performance.now() : 0
+      this.interchangeView = new PutrajayaInterchangeView(this.interchange, this.corridor)
+      if (work) work.interchangeBuildMs = performance.now() - begin
+      built = true
+    }
+    const root = this.interchangeView?.root
+    if (root && visible && !root.parent) {
+      this.scene.add(root)
+      if (work) work.interchangeActivated = true
+    } else if (this.interchangeView && root && !root.parent && canPrepare && !built) {
+      const begin = work ? performance.now() : 0
+      if (this.interchangeView.prepareTrain(elapsed) && work) work.interchangePreloadMs = performance.now() - begin
+    }
+  }
+
+  private releaseInterchange() {
+    if (!this.interchangeView) return
+    const { root } = this.interchangeView
+    root.removeFromParent()
+    this.disposeMeshes(root)
+    this.interchangeView = undefined
+  }
+
   draw(state: Snapshot, environment: EnvironmentFrame, work?: RenderWork) {
     const { position, speed } = state
     const drawStart = work ? performance.now() : 0
@@ -1042,28 +1084,14 @@ export class RailwayView {
       this.wetness = wetness
       for (const group of this.chunks.values()) for (const surface of this.chunkSurfaces.get(group) ?? []) setWetSurface(surface, wetness)
     }
+    const pending = this.preparedChunk
+    const mapped = pending?.mapped
     const chunksBuilt = this.updateChunks(position, work)
-    if (work) {
-      work.interchangeBuildMs = 0
-      work.interchangeDrawMs = 0
-      work.trafficBuildMs = 0
-    }
-    if (this.interchange) {
-      const distance = Math.abs(position - this.interchange.playerStop)
-      if (!this.interchangeView && distance < 420) {
-        const begin = work ? performance.now() : 0
-        this.interchangeView = new PutrajayaInterchangeView(this.interchange, this.corridor)
-        this.scene.add(this.interchangeView.root)
-        if (work) work.interchangeBuildMs = performance.now() - begin
-      } else if (this.interchangeView && distance > 600) {
-        const { root } = this.interchangeView
-        this.scene.remove(root)
-        this.disposeMeshes(root)
-        this.interchangeView = undefined
-      }
-    }
+    this.updateInterchange(position, environment.seconds,
+      chunksBuilt > 0 || this.preparedChunk !== pending || this.preparedChunk?.mapped !== mapped, work)
+    if (work) work.trafficBuildMs = 0
     const streamEnd = work ? performance.now() : 0
-    if (this.interchangeView) {
+    if (this.interchangeView?.root.parent) {
       const begin = work ? performance.now() : 0
       this.interchangeView.draw(position, environment.seconds)
       if (work) work.interchangeDrawMs = performance.now() - begin
@@ -1191,6 +1219,7 @@ export class RailwayView {
   dispose() {
     this.observer.disconnect()
     this.discardPreparedChunk()
+    this.releaseInterchange()
     this.disposeMeshes(this.scene)
     this.signalHeads.clear()
     this.renderer.dispose()

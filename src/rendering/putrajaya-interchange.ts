@@ -12,6 +12,7 @@ import { buildPutrajayaTransfer, isPutrajayaTransferPath, transferHallBuildingId
 
 const sectionLength = 145
 const beamLength = 5
+export const interchangeDrawDistance = 420
 
 export interface InterchangeRenderData {
   route: RailRoute
@@ -108,18 +109,29 @@ export class PutrajayaInterchangeView {
   private track = (s: number, lateral = 0, lift = 0) =>
     interchangeTrack(this.data.route, this.terrain, s, lateral, lift)
 
+  private trainKey(traffic: TrafficTrain) { return traffic.direction + ':' + (traffic.service ?? '') }
+
+  private createTrain(traffic: TrafficTrain) {
+    const train = this.data.makeTrain(traffic.service)
+    train.root.visible = false
+    this.trains.set(this.trainKey(traffic), train)
+    this.root.add(train.root)
+    return train
+  }
+
+  prepareTrain(elapsed: number) {
+    const traffic = this.data.trainsAt(elapsed).find(train => !this.trains.has(this.trainKey(train)))
+    if (!traffic) return false
+    this.createTrain(traffic)
+    return true
+  }
+
   draw(position: number, elapsed: number) {
-    this.root.visible = Math.abs(position - this.data.playerStop) < 420
+    this.root.visible = Math.abs(position - this.data.playerStop) < interchangeDrawDistance
     if (!this.root.visible) return
     for (const train of this.trains.values()) train.root.visible = false
     for (const traffic of this.data.trainsAt(elapsed)) {
-      const key = traffic.direction + ':' + (traffic.service ?? '')
-      let train = this.trains.get(key)
-      if (!train) {
-        train = this.data.makeTrain(traffic.service)
-        this.trains.set(key, train)
-        this.root.add(train.root)
-      }
+      const train = this.trains.get(this.trainKey(traffic)) ?? this.createTrain(traffic)
       train.root.visible = true
       const front = traffic.front + traffic.direction * trainFrontOffset(this.data.route, train.layout)
       this.placement.place(train, front, traffic.direction, s =>

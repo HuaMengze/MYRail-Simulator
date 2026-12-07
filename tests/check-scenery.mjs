@@ -522,7 +522,7 @@ for (const [route, stationId, instances, batches, platforms] of [
   const otherStop = station.position
   const terrain = { railDatum: () => 0, groundElevation: () => 18 }
   const trains = []
-  const view = new interchange.PutrajayaInterchangeView({
+  const data = {
     route, otherStop, playerStop: 2000,
     trainsAt: time => time === 1 ? [
       { direction: -1, front: otherStop - 30 }, { direction: 1, front: otherStop + 30 },
@@ -533,7 +533,8 @@ for (const [route, stationId, instances, batches, platforms] of [
       trains.push(train)
       return train
     },
-  }, terrain)
+  }
+  const view = new interchange.PutrajayaInterchangeView(data, terrain)
   const trackBatches = view.root.children.filter(mesh => mesh instanceof InstancedMesh)
   assert.equal(trackBatches.length, batches)
   assert(trackBatches.every(mesh => mesh.boundingSphere.radius < 90))
@@ -615,6 +616,9 @@ for (const [route, stationId, instances, batches, platforms] of [
   assert(actual.distanceTo(expected) < .002)
   view.draw(2000, 0)
   assert.equal(trains.length, 0)
+  assert.equal(view.prepareTrain(1), true, 'Preload only one nearby train per frame')
+  assert.equal(trains.length, 1)
+  assert.equal(trains[0].root.visible, false, 'Preloaded trains stay invisible until placed by the timetable')
   view.draw(2000, 1)
   assert.equal(trains.length, 2)
   assert(trains.every(train => train.root.visible))
@@ -630,6 +634,37 @@ for (const [route, stationId, instances, batches, platforms] of [
   assert.equal(trains.length, 3)
   view.draw(2421, 1)
   assert.equal(view.root.visible, false)
+  const retired = []
+  const streamer = Object.assign(Object.create(railwayView.RailwayView.prototype), {
+    interchange: data, corridor: terrain, scene: new Group(), disposeMeshes: group => retired.push(group),
+  })
+  const work = {}
+  streamer.updateInterchange(1450, 1, true, work)
+  assert(!streamer.interchangeView, 'Track chunk work takes precedence before the visibility boundary')
+  streamer.updateInterchange(1450, 1, false, work)
+  const detached = streamer.interchangeView.root
+  assert.equal(detached.parent, null)
+  assert.equal(trains.length, 3, 'Static geometry and trains prepare in separate frames')
+  streamer.updateInterchange(1451, 1, false, work)
+  assert.equal(trains.length, 4)
+  streamer.updateInterchange(1580, 1, false, work)
+  assert.equal(detached.parent, null, 'The neighbouring scene stays detached up to the original visibility boundary')
+  streamer.updateInterchange(1581, 1, true, work)
+  assert.equal(detached.parent, streamer.scene)
+  assert.equal(work.interchangeActivated, true)
+  streamer.updateInterchange(2601, 1, false, work)
+  assert.deepEqual(retired, [detached])
+  assert.equal(detached.parent, null)
+  streamer.updateInterchange(1450, 1, false, work)
+  const abandoned = streamer.interchangeView.root
+  streamer.updateInterchange(1399, 1, false, work)
+  assert.deepEqual(retired, [detached, abandoned], 'Discard prepared scenery when an approach is abandoned')
+  streamer.updateInterchange(2000, 1, true, work)
+  const direct = streamer.interchangeView.root
+  assert.equal(direct.parent, streamer.scene, 'Starting inside the station range attaches even while track chunks build')
+  assert.equal(work.interchangeActivated, true)
+  streamer.releaseInterchange()
+  assert.deepEqual(retired, [detached, abandoned, direct])
 }
 console.log('Putrajaya adjacent tracks preserve instance placement and load neighbouring trains on demand.')
 const styles = ['sentral', 'tbs', 'metro', 'depot', 't1', 't2', 'gateway', 'platform', 'pier', 'hotel', 'tower', 'towerGlass']

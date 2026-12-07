@@ -413,6 +413,17 @@ try {
     { ...chunk, terrainMs: 3.14, positionMetres: 60, intervalMs: 16 },
     { ...chunk, terrainMs: 3.14, positionMetres: 62, intervalMs: 36 },
   ])
+  const interchangeJourney = new JourneyBenchmark(0)
+  interchangeJourney.record(0, 100, { ...work, interchangeBuildMs: 4.111 })
+  interchangeJourney.record(12, 105, { ...work, interchangePreloadMs: 7.345 })
+  interchangeJourney.record(26, 109, { ...work, interchangeActivated: true, interchangeDrawMs: .778 })
+  interchangeJourney.record(37, 112, work)
+  interchangeJourney.record(48, 114, work)
+  assert.deepEqual(interchangeJourney.report(114).interchangeSamples, [
+    { positionMetres: 100, intervalMs: 12, buildMs: 4.11, preloadMs: 0, activated: false, drawMs: 0 },
+    { positionMetres: 105, intervalMs: 14, buildMs: 0, preloadMs: 7.34, activated: false, drawMs: 0 },
+    { positionMetres: 109, intervalMs: 11, buildMs: 0, preloadMs: 0, activated: true, drawMs: .78 },
+  ])
   assert.deepEqual(journeyReport.announcementCues, [
     { id: 'approach-terminal1', simulatedSeconds: 42.12 },
     { id: 'arrival-terminal1', simulatedSeconds: 50 },

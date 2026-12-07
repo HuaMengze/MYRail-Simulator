@@ -1,5 +1,6 @@
 const bucketsPerMs = 4
 const lastBucket = 4000 * bucketsPerMs
+const interchangeWorkKeys = ['interchangeBuildMs', 'interchangePreloadMs', 'interchangeDrawMs', 'interchangeActivated'] as const
 
 interface ResourceSample {
   chunks: number
@@ -31,6 +32,8 @@ export interface RenderWork {
   chunkWork?: ChunkWork[]
   interchangeBuildMs?: number
   interchangeDrawMs?: number
+  interchangePreloadMs?: number
+  interchangeActivated?: boolean
   trafficBuildMs?: number
   sampleMs?: number
   streamingMs: number
@@ -63,6 +66,9 @@ export class JourneyBenchmark {
   private readonly previousWork: RenderWork = { chunksBuilt: 0, streamingMs: 0, sceneMs: 0, submitMs: 0, drawCalls: 0, triangles: 0 }
   private readonly longFrames: LongFrame[] = []
   private readonly chunkSamples: Array<ChunkWork & { positionMetres: number; intervalMs: number }> = []
+  private readonly interchangeSamples: Array<{
+    positionMetres: number; intervalMs: number; buildMs: number; preloadMs: number; drawMs: number; activated: boolean
+  }> = []
   private peakDrawCalls = 0
   private peakTriangles = 0
   private count = 0
@@ -98,6 +104,13 @@ export class JourneyBenchmark {
           this.chunkSamples.push({ ...roundedChunk(chunk), positionMetres: Math.round(this.previousPosition), intervalMs: rounded(interval) })
         }
       }
+      const { interchangeBuildMs = 0, interchangePreloadMs = 0, interchangeDrawMs = 0, interchangeActivated = false } = this.previousWork
+      if (this.previousRendered && (interchangeBuildMs || interchangePreloadMs || interchangeActivated)) {
+        this.interchangeSamples.push({
+          positionMetres: Math.round(this.previousPosition), intervalMs: rounded(interval), buildMs: rounded(interchangeBuildMs),
+          preloadMs: rounded(interchangePreloadMs), drawMs: rounded(interchangeDrawMs), activated: interchangeActivated,
+        })
+      }
       this.duration += interval
       this.worst = Math.max(this.worst, interval)
       if (interval > 33.34) this.recordLongFrame(interval)
@@ -109,6 +122,7 @@ export class JourneyBenchmark {
     if (work) {
       Object.assign(this.previousWork, work)
       this.previousWork.chunkWork = work.chunkWork
+      for (const key of interchangeWorkKeys) if (work[key] === undefined) delete this.previousWork[key]
       this.peakDrawCalls = Math.max(this.peakDrawCalls, work.drawCalls)
       this.peakTriangles = Math.max(this.peakTriangles, work.triangles)
     }
@@ -176,11 +190,13 @@ export class JourneyBenchmark {
       peakDrawCalls: this.peakDrawCalls,
       peakTriangles: this.peakTriangles,
       chunkSamples: [...this.chunkSamples],
+      interchangeSamples: [...this.interchangeSamples],
       longestFrames: this.longFrames.map(({ intervalMs, positionMetres, render }) => ({
         intervalMs: rounded(intervalMs), positionMetres,
         render: render && { ...render, streamingMs: rounded(render.streamingMs), sceneMs: rounded(render.sceneMs), submitMs: rounded(render.submitMs),
           ...(render.interchangeBuildMs !== undefined && { interchangeBuildMs: rounded(render.interchangeBuildMs) }),
           ...(render.interchangeDrawMs !== undefined && { interchangeDrawMs: rounded(render.interchangeDrawMs) }),
+          ...(render.interchangePreloadMs !== undefined && { interchangePreloadMs: rounded(render.interchangePreloadMs) }),
           ...(render.trafficBuildMs !== undefined && { trafficBuildMs: rounded(render.trafficBuildMs) }),
           ...(render.sampleMs !== undefined && { sampleMs: rounded(render.sampleMs) }),
           chunkWork: render.chunkWork?.map(roundedChunk) },

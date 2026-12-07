@@ -10,6 +10,7 @@ export const weatherModes = ['clear', 'overcast', 'storm', 'fog', 'dynamic'] as 
 export const wiperModes = ['auto', 'on', 'off'] as const
 export type WeatherMode = typeof weatherModes[number]
 export type WiperMode = typeof wiperModes[number]
+export type WeatherShelter = 'open' | 'roof' | 'tunnel'
 const maxSavedWeatherOffset = 7 * secondsPerDay
 
 export interface EnvironmentSettings {

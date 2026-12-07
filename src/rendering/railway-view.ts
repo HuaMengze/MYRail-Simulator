@@ -1018,8 +1018,11 @@ export class RailwayView {
       const [x, height, z] = this.playerTrain.observation.seats[this.seat].eye
       return this.shelter.at([front - carLength / 2 - this.coach * carPitch - z, x, height + .13])
     }
-    return this.shelter.at([front, .09, this.mode === 'cab' ? 3.18 : 2.78])
+    if (this.inCab) return this.cabWeatherShelter(front)
+    return this.shelter.at([front, .09, 2.78])
   }
+
+  private cabWeatherShelter(front: number) { return this.shelter.at([front, .09, 3.18]) }
 
   private drawOverview(position: number) {
     const platform = overviewPlatformAt(this.route.stations, position)
@@ -1180,8 +1183,10 @@ export class RailwayView {
     const cameraSpeed = this.photo || (this.mode === 'overview' && this.lastInspection) ? 0 : speed
     const weather = environment.lightning && (state.phase === 'complete' || state.phase === 'overrun')
       ? { ...environment, lightning: 0 } : environment
-    this.wiper.rotation.z = this.atmosphere.update(weather, cameraSpeed, shelter === 'tunnel', !this.photo && this.mode === 'cab',
-      { x: heading.nz, z: -heading.nx }, shelter !== 'open', tunnelStationLight(this.route, position))
+    const cabVisible = !this.photo && this.inCab
+    this.wiper.rotation.z = this.atmosphere.update(weather, cameraSpeed, shelter, cabVisible,
+      { x: heading.nz, z: -heading.nx }, cabVisible ? shelter : this.cabWeatherShelter(front),
+      tunnelStationLight(this.route, position))
     if (this.cab.visible) this.desk.update(state)
     const beam = this.atmosphere.headlight
     beam.position.copy(this.track(front + .68, 0, 1.17))

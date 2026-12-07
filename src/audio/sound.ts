@@ -2,6 +2,7 @@ import { fetchLocalAsset } from '../local-assets'
 import { brakeNotches, powerNotches } from '../physics/controls'
 import { announcementAudioPath } from './announcements'
 import type { AnnouncementKind } from './announcements'
+import type { WeatherShelter } from '../environment/weather'
 
 export type ListeningPosition = 'cab' | 'passenger' | 'outside'
 export type PlatformSpeaker = { distance: number; pan: number }
@@ -34,6 +35,7 @@ export class TrainAudio {
   private rollingGain?: GainNode
   private rumbleGain?: GainNode
   private rainGain?: GainNode
+  private rainBand?: BiquadFilterNode
   private thunderGain?: GainNode
   private thunderBand?: BiquadFilterNode
   private brakeBand?: BiquadFilterNode
@@ -156,7 +158,7 @@ export class TrainAudio {
     noise.connect(thunderBand).connect(thunderGain).connect(output)
     noise.start()
     Object.assign(this, { output, vehicleMix, reflectionGain, paMix, paLevel, motor, motorGain, motorHarmonic,
-      motorHarmonicGain, rolling, rollingGain, rumbleGain, rainGain, thunderBand, thunderGain, brakeBand, brakeGain, noiseBuffer: buffer })
+      motorHarmonicGain, rolling, rollingGain, rumbleGain, rainBand, rainGain, thunderBand, thunderGain, brakeBand, brakeGain, noiseBuffer: buffer })
   }
 
   update(speed: number, throttle: number, brake: number, listening: ListeningPosition = 'cab', covered = false) {
@@ -183,9 +185,13 @@ export class TrainAudio {
     this.rumbleGain?.gain.setTargetAtTime(Math.min(.145, speed * .011) * (listening === 'outside' ? .76 : 1), now, .18)
   }
 
-  setRain(amount: number, inCab: boolean) {
-    if (!this.context || !this.rainGain) return
-    this.rainGain.gain.setTargetAtTime(amount * (inCab ? .16 : .27), this.context.currentTime, .22)
+  setRain(amount: number, insideTrain: boolean, shelter: WeatherShelter) {
+    if (!this.context || !this.rainGain || !this.rainBand) return
+    const now = this.context.currentTime
+    const roof = shelter === 'roof'
+    this.rainBand.frequency.setTargetAtTime(roof ? 480 : 1140, now, .22)
+    const level = shelter === 'tunnel' ? 0 : roof ? (insideTrain ? .045 : .105) : (insideTrain ? .16 : .27)
+    this.rainGain.gain.setTargetAtTime(amount * level, now, .22)
   }
 
   setThunder(amount: number, insideTrain: boolean, sheltered: boolean) {

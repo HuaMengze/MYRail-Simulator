@@ -204,7 +204,17 @@ try {
     audio.horn('cab')
     assert.equal(oscillators.length, 0, 'Sound is off before the player enables it')
     assert.equal(await audio.toggle(), true)
-    const [master, reflection, announcementGain, tractionGain, tractionHarmonic, rollingGain, rumbleGain, brakeGain, , thunderGain] = gainLevels
+    const [master, reflection, announcementGain, tractionGain, tractionHarmonic, rollingGain, rumbleGain, brakeGain, rainGain, thunderGain] = gainLevels
+    audio.setRain(.8, false, 'open')
+    const openRain = rainGain.value
+    const openRainTone = audio.rainBand.frequency.value
+    audio.setRain(.8, false, 'roof')
+    const roofRain = rainGain.value
+    assert(roofRain > 0 && roofRain < openRain && audio.rainBand.frequency.value < openRainTone)
+    audio.setRain(.8, true, 'roof')
+    assert(rainGain.value > 0 && rainGain.value < roofRain)
+    audio.setRain(.8, true, 'tunnel')
+    assert.equal(rainGain.value, 0)
     audio.setThunder(.5, false, false)
     const openThunder = thunderGain.value
     audio.setThunder(.5, true, true)
@@ -1288,58 +1298,82 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   assert(stormFrames.every(frame => environmentAt(clearWeather, frame.seconds).lightning === 0
     && environmentAt(clearWeather, frame.seconds).thunder === 0))
   assert.deepEqual(environmentAt({ ...stormSettings }, thunder.seconds), thunder, 'Thunder can be restored by simulation time')
-  sky.update(flash, 0, false, true)
+  sky.update(flash, 0, 'open', true)
   assert.equal(sky.sky.material.uniforms.lightning.value, flash.lightning)
-  sky.update(flash, 0, true, true)
+  sky.update(flash, 0, 'tunnel', true)
   assert.equal(sky.sky.material.uniforms.lightning.value, 0)
   const matchMedia = globalThis.matchMedia
   globalThis.matchMedia = () => ({ matches: true })
   try {
     const calm = new Atmosphere(new Scene(), new Group(), new Group())
-    calm.update(flash, 0, false, true)
+    calm.update(flash, 0, 'open', true)
     assert.equal(calm.sky.material.uniforms.lightning.value, 0, 'Reduced motion disables storm flashes')
   } finally {
     if (matchMedia === undefined) delete globalThis.matchMedia
     else globalThis.matchMedia = matchMedia
   }
-  assert.equal(sky.update(rain, 0, false, true), dryWiperAngle)
-  assert.notEqual(sky.update({ ...rain, seconds: 2.5 }, 0, false, true), dryWiperAngle)
+  assert.equal(sky.update(rain, 0, 'open', true), dryWiperAngle)
+  assert.notEqual(sky.update({ ...rain, seconds: 2.5 }, 0, 'open', true), dryWiperAngle)
   assert(rig.children[0].visible && cab.children[0].visible)
   const rainUniforms = rig.children[0].material.uniforms
   const drift = rainUniforms.drift.value.clone()
-  sky.update({ ...rain, seconds: 2.5 }, 38, false, true)
+  sky.update({ ...rain, seconds: 2.5 }, 38, 'open', true)
   assert(rainUniforms.drift.value.equals(drift), 'Speed changes must not jump the rain particle positions')
   assert(rainUniforms.relativeWind.value.y > 2)
   const wetGlass = cab.children[0].material.uniforms.rain
   const initialWater = wetGlass.value
-  sky.update({ ...rain, seconds: 2.8 }, 38, true, true)
+  sky.update({ ...rain, seconds: 2.8 }, 38, 'tunnel', true)
   assert(!rig.children[0].visible && cab.children[0].visible)
   assert(wetGlass.value > 0 && wetGlass.value < initialWater, 'Windshield stays wet when entering a tunnel')
-  assert.equal(sky.update({ ...rain, seconds: 45 }, 0, true, true), dryWiperAngle)
+  assert.equal(sky.update({ ...rain, seconds: 45 }, 0, 'tunnel', true), dryWiperAngle)
   assert(!cab.children[0].visible, 'Wipers park and residual water clears in a dry tunnel')
   assert(!sky.glassAnimationActive)
   sky.resetRainMotion()
-  sky.update(rain, 0, false, true, undefined, true)
+  sky.update(rain, 0, 'roof', true)
   assert(!rig.children[0].visible && !cab.children[0].visible, 'The station roof shelters rain without switching to tunnel lighting')
+  const coveredView = new Group(), coveredCab = new Group()
+  const outsideView = new Group(), outsideCab = new Group()
+  const wetTrain = new Atmosphere(new Scene(), coveredView, coveredCab)
+  const dryTrain = new Atmosphere(new Scene(), outsideView, outsideCab)
+  wetTrain.update({ ...rain, seconds: 0 }, 18, 'tunnel', false, undefined, 'open')
+  dryTrain.update({ ...rain, seconds: 0 }, 0, 'open', false, undefined, 'roof')
+  assert.equal(dryTrain.update({ ...rain, seconds: .6 }, 0, 'open', false, undefined, 'roof'), dryWiperAngle)
+  assert(outsideView.children[0].visible, 'The free camera can see rain outside the sheltered train')
+  assert(!coveredView.children[0].visible, 'An underground exterior view stays dry while the train nose is exposed')
+  assert.notEqual(wetTrain.update({ ...rain, seconds: .6 }, 18, 'open', true), dryWiperAngle)
+  assert(coveredCab.children[0].visible, 'Returning to the cab keeps the water accumulated while the camera was sheltered')
+  dryTrain.update({ ...rain, seconds: .6 }, 0, 'roof', true)
+  assert(!outsideCab.children[0].visible, 'Returning to a sheltered cab does not bring in water from the outside view')
+  const wetGlassAfterParking = step => {
+    const glass = new Group()
+    const atmosphere = new Atmosphere(new Scene(), new Group(), glass)
+    atmosphere.update({ ...rain, seconds: 0 }, 18, 'open', true)
+    atmosphere.update({ ...rain, seconds: .6 }, 18, 'open', true)
+    for (let time = .6 + step; time < 9; time += step) atmosphere.update({ ...rain, seconds: time }, 18, 'tunnel', true)
+    assert.equal(atmosphere.update({ ...rain, seconds: 9 }, 18, 'tunnel', true), dryWiperAngle)
+    return glass.children[0].material.uniforms.rain.value
+  }
+  assert(Math.abs(wetGlassAfterParking(20) - wetGlassAfterParking(.1)) < 1e-12,
+    'Water dissipates consistently when an update spans the wiper parking moment')
   const rainGeometry = rig.children[0].geometry
   sky.setRenderRange(770, .38)
-  sky.update(rain, 10, false, true)
+  sky.update(rain, 10, 'open', true)
   assert(sky.sky.scale.x < 1)
   assert.equal(rainGeometry.drawRange.count % 2, 0)
   assert(rainGeometry.drawRange.count < rainGeometry.getAttribute('position').count)
   const shortFog = scene.fog.density
   sky.setRenderRange(1550, 1)
-  sky.update(rain, 10, false, true)
+  sky.update(rain, 10, 'open', true)
   assert.equal(sky.sky.scale.x, 1)
   assert.equal(rainGeometry.drawRange.count, rainGeometry.getAttribute('position').count)
   assert(scene.fog.density < shortFog)
   const dryVisibility = scene.fog.density
   const fog = environmentAt({ ...defaultEnvironment, weather: 'fog' }, 2.3)
-  sky.update(fog, 10, false, false)
+  sky.update(fog, 10, 'open', false)
   assert(scene.fog.density > dryVisibility)
-  sky.update(environmentAt(defaultEnvironment, 2.3, 0), 0, false, true)
+  sky.update(environmentAt(defaultEnvironment, 2.3, 0), 0, 'open', true)
   assert(sky.headlight.intensity > 400)
-  assert.equal(sky.update({ ...rain, wipers: 'off' }, 0, false, true), dryWiperAngle)
+  assert.equal(sky.update({ ...rain, wipers: 'off' }, 0, 'open', true), dryWiperAngle)
   assert(Math.abs(frames[0].windX - frames[16].windX) + Math.abs(frames[0].windZ - frames[16].windZ) > .1)
   const pavement = tagWetSurface(new MeshStandardMaterial({ color: '#606060', roughness: .85 }), .25, .28)
   const dryColor = pavement.color.clone()

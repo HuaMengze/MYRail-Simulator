@@ -1,4 +1,5 @@
 import type { RailRoute, Station, TrackStructure } from '../routes/model'
+import type { WeatherShelter } from '../environment/weather'
 import { parallelTrackSpacing } from '../routes/platform-layout'
 import { airportHallHalfLength } from '../routes/rail-cover'
 import { tunnelCrossSection } from './tunnel-shell'
@@ -45,8 +46,6 @@ export function stationShellEdges(station: Station) {
   if (layout?.kind === 'side' || layout?.kind === 'stacked') return [-8.23, gap + 8.23] as const
   return [-8.23, 8.16] as const
 }
-
-export type WeatherShelter = 'open' | 'roof' | 'tunnel'
 
 export class RailwayWeatherShelter {
   private readonly tunnels: readonly TrackStructure[]

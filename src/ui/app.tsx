@@ -379,7 +379,7 @@ export function App() {
         journey?.pause()
         if (!paused) {
           sound?.update(0, 0, 0)
-          sound?.setRain(0, true)
+          sound?.setRain(0, true, 'open')
           sound?.setThunder(0, true, false)
           cancelPlatformAnnouncement()
           speakerAt = undefined
@@ -429,7 +429,7 @@ export function App() {
         const shelter = view?.weatherShelter(cached.position)
         const nextCovered = shelter === 'tunnel'
         exposedToRain = shelter === 'open'
-        sound?.setRain(exposedToRain ? frameWeather.rain : 0, view?.insideTrain ?? true)
+        sound?.setRain(frameWeather.rain, view?.insideTrain ?? true, shelter ?? 'tunnel')
         const heardThunder = view && cached.phase !== 'complete' && cached.phase !== 'overrun' ? frameWeather.thunder : 0
         sound?.setThunder(heardThunder, view?.insideTrain ?? true, nextCovered)
         observeLesson(cached)

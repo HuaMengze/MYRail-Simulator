@@ -32,14 +32,15 @@ export class RainMotion {
 
     const demand = mode === 'on' || (mode === 'auto' && rain >= .12)
     const rate = mode === 'on' ? .83 : demand ? .39 + rain * .51 : .53
+    const wipingFor = demand ? delta : this.phase > 0 ? Math.min(delta, (1 - this.phase) / rate) : 0
     if (demand) this.phase = (this.phase + delta * rate) % 1
     else if (this.phase > 0) {
       this.phase += delta * rate
       if (this.phase >= 1) this.phase = 0
     }
     const wiping = demand || this.phase > 0
-    const response = rain > this.water ? 2.6 : wiping ? 3.8 : 11
-    this.water = rain + (this.water - rain) * Math.exp(-delta / response)
+    const decay = rain > this.water ? delta / 2.6 : wipingFor / 3.8 + (delta - wipingFor) / 11
+    this.water = rain + (this.water - rain) * Math.exp(-decay)
     return {
       lateral: this.lateral, forward: this.forward,
       water: this.water, wiping,

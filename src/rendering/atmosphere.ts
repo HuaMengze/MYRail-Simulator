@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { EnvironmentFrame } from '../environment/weather'
+import type { EnvironmentFrame, WeatherShelter } from '../environment/weather'
 import { RainMotion } from './rain-motion'
 
 export { dryWiperAngle } from './rain-motion'
@@ -184,9 +184,10 @@ export class Atmosphere {
 
   resetRainMotion() { this.rainMotion.reset() }
 
-  update(environment: EnvironmentFrame, speed: number, covered: boolean, inCab: boolean,
-    direction?: { x: number; z: number }, rainSheltered = covered, stationLight = 0) {
+  update(environment: EnvironmentFrame, speed: number, shelter: WeatherShelter, inCab: boolean,
+    direction?: { x: number; z: number }, cabShelter = shelter, stationLight = 0) {
     const { daylight, twilight, clouds, rain, fog, seconds, wipers } = environment
+    const covered = shelter === 'tunnel'
     const geographicSun = this.sun.position.set(environment.sunX, environment.sunY, environment.sunZ)
     this.sky.material.uniforms.sunVector.value.copy(geographicSun)
     geographicSun.multiplyScalar(110)
@@ -209,14 +210,14 @@ export class Atmosphere {
     this.headlight.intensity = covered ? 365 : 100 + 390*(1-daylight) + 170*fog
     this.cabLight.intensity = inCab ? .45 + (covered ? 1.1 : (1-daylight)*1.2) : 0
 
-    const outsideRain = rainSheltered ? 0 : rain
+    const outsideRain = shelter === 'open' ? rain : 0
     const wind = this.localWind.set(
       environment.windX - (direction?.x ?? 0) * speed,
       0,
       environment.windZ - (direction?.z ?? 0) * speed,
     ).applyQuaternion(this.inverseView.copy(this.rig.quaternion).invert())
     if (!direction) wind.z += speed
-    const motion = this.rainMotion.update(seconds, outsideRain, wind.x, wind.z, wipers)
+    const motion = this.rainMotion.update(seconds, cabShelter === 'open' ? rain : 0, wind.x, wind.z, wipers)
     const rainUniforms = this.rain.material.uniforms
     this.rain.visible = outsideRain > .025
     rainUniforms.clock.value = seconds

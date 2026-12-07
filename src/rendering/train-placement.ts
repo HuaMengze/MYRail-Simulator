@@ -1,8 +1,33 @@
-import { Matrix4, Vector3 } from 'three'
+import { Line3, Matrix4, Vector3 } from 'three'
 import type { TrainModel } from '../trains/model'
 import { consistLength } from '../trains/consist'
 import type { ConsistLayout } from '../trains/consist'
 import type { RailRoute } from '../routes/model'
+import type { PassingTrainSound } from '../audio/passing-trains'
+
+export type MovingConsist = { id: string; speed: number; model: TrainModel }
+
+const segment = new Line3()
+const nearest = new Vector3()
+const sample = new Vector3()
+
+export function passingTrainSound({ id, speed, model }: MovingConsist, ear: Vector3, right: Vector3): PassingTrainSound | undefined {
+  const { cars } = model
+  if (speed < .3 || cars.length === 0) return
+  nearest.copy(cars[0].position)
+  let distanceSquared = nearest.distanceToSquared(ear)
+  for (let i = 1; i < cars.length; i++) {
+    segment.set(cars[i - 1].position, cars[i].position).closestPointToPoint(ear, true, sample)
+    const candidate = sample.distanceToSquared(ear)
+    if (candidate >= distanceSquared) continue
+    distanceSquared = candidate
+    nearest.copy(sample)
+  }
+  if (distanceSquared >= 140 ** 2) return
+  const distance = Math.sqrt(distanceSquared)
+  const pan = nearest.sub(ear).dot(right) / Math.max(distance * .75, 1)
+  return { id, speed, distance, pan: Math.max(-1, Math.min(1, pan)) }
+}
 
 export function trainFrontOffset(route: Pick<RailRoute, 'positionReference'>, layout: ConsistLayout) {
   return route.positionReference === 'center' ? consistLength(layout) / 2 : 0

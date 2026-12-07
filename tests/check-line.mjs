@@ -204,7 +204,21 @@ try {
     audio.horn('cab')
     assert.equal(oscillators.length, 0, 'Sound is off before the player enables it')
     assert.equal(await audio.toggle(), true)
-    const [master, reflection, announcementGain, tractionGain, tractionHarmonic, rollingGain, rumbleGain, brakeGain, rainGain, thunderGain] = gainLevels
+    const [
+      master, reflection, announcementGain, tractionGain, tractionHarmonic, rollingGain, rumbleGain, brakeGain,
+      rainGain, thunderGain, nearTrainGain, secondTrainGain,
+    ] = gainLevels
+    const nearTrain = { id: 'train-1', distance: 5, speed: 31, pan: -.8 }
+    const secondTrain = { id: 'train-2', distance: 15, speed: 13, pan: .6 }
+    assert.equal(audio.mixPassingTrains([nearTrain, secondTrain, { ...secondTrain, id: 'far', distance: 67 }], false, false), 2)
+    const outsidePass = nearTrainGain.value
+    assert(outsidePass > secondTrainGain.value && secondTrainGain.value > 0)
+    assert.deepEqual(panners.slice(0, 2).map(node => node.pan.value), [-.8, .6])
+    assert.equal(audio.mixPassingTrains([{ ...nearTrain, distance: 30 }], true, true), 1)
+    assert(nearTrainGain.value > 0 && nearTrainGain.value < outsidePass)
+    assert.equal(secondTrainGain.value, 0)
+    assert.equal(audio.mixPassingTrains([{ ...nearTrain, speed: 0 }], false, false), 0)
+    assert.equal(nearTrainGain.value, 0)
     audio.setRain(.8, false, 'open')
     const openRain = rainGain.value
     const openRainTone = audio.rainBand.frequency.value
@@ -410,6 +424,9 @@ try {
   const platformResources = { chunks: 5, geometries: 130, textures: 10, heapMiB: 55 }
   const platformSample = { station: 'Platform stop', positionMetres: 88, simulatedSeconds: 50, stoppingErrorMetres: -1.25 }
   journey.recordSpeed(139.85 / 3.6)
+  journey.recordPassingTrains(0)
+  journey.recordPassingTrains(1)
+  journey.recordPassingTrains(2)
   journey.recordSpeed(100 / 3.6)
   journey.recordAnnouncement('approach-terminal1', 42.123)
   journey.recordAnnouncement('arrival-terminal1', 50)
@@ -419,6 +436,7 @@ try {
   const secondStop = { station: 'Terminal stop', positionMetres: 148, simulatedSeconds: 64, stoppingErrorMetres: 2.5 }
   journey.sampleResources(platformResources, secondStop)
   const journeyReport = journey.report(148)
+  assert.deepEqual(journeyReport.passingTrainMix, { samples: 2, peakVoices: 2 })
   assert.deepEqual(journeyReport.chunkSamples, [
     { ...chunk, terrainMs: 3.14, positionMetres: 60, intervalMs: 16 },
     { ...chunk, terrainMs: 3.14, positionMetres: 62, intervalMs: 36 },

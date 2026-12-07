@@ -381,6 +381,7 @@ export function App() {
           sound?.update(0, 0, 0)
           sound?.setRain(0, true, 'open')
           sound?.setThunder(0, true, false)
+          sound?.mixPassingTrains([], false, false)
           cancelPlatformAnnouncement()
           speakerAt = undefined
         }
@@ -430,8 +431,13 @@ export function App() {
         const nextCovered = shelter === 'tunnel'
         exposedToRain = shelter === 'open'
         sound?.setRain(frameWeather.rain, view?.insideTrain ?? true, shelter ?? 'tunnel')
-        const heardThunder = view && cached.phase !== 'complete' && cached.phase !== 'overrun' ? frameWeather.thunder : 0
+        const running = cached.phase !== 'complete' && cached.phase !== 'overrun'
+        const heardThunder = view && running ? frameWeather.thunder : 0
         sound?.setThunder(heardThunder, view?.insideTrain ?? true, nextCovered)
+        if (audioWanted.current && view && sound) {
+          const voices = sound.mixPassingTrains(running ? view.passingTrainSounds() : [], view.insideTrain, nextCovered)
+          journey?.recordPassingTrains(voices)
+        }
         observeLesson(cached)
         const brakeDemand = cached.emergency || cached.protection === 'intervening' ? brakeNotches : cached.brake
         const nextListening = view?.listeningPosition ?? 'cab'
@@ -498,8 +504,9 @@ export function App() {
         }
         lastPublish = now
       }
-      const movingTraffic = cached.traffic?.trains.some(train => train.speed > 0 && Math.abs(train.front - cached.position) < 1530)
       const view = viewRef.current
+      const movingTraffic = view?.hasMovingAdjacentTrains
+        || cached.traffic?.trains.some(train => train.speed > 0 && Math.abs(train.front - cached.position) < 1530)
       const fastWeather = (frameWeather.rain > .025 && exposedToRain)
         || view?.glassAnimationActive || (view?.inCab && frameWeather.wipers === 'on')
       const environmentPaint = Math.floor(simRef.current.simulatedSeconds * (fastWeather ? 60 : 5))

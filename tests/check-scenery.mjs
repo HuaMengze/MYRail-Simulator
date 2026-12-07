@@ -55,6 +55,16 @@ const { renderedStructures, makeTunnelShell, tunnelCrossSection } = tunnel
 const { overviewPlatformAt, platformLens } = overview
 const { RailwayWeatherShelter } = weatherShelter
 {
+  const cars = [{ position: new Vector3(4, 0, -40) }, { position: new Vector3(4, 0, 20) }]
+  const train = { id: 'passing', speed: 30, model: { cars } }
+  const ear = new Vector3(0, 0, 7)
+  assert.deepEqual(placement.passingTrainSound(train, ear, new Vector3(1, 0, 0)),
+    { id: 'passing', speed: 30, distance: 4, pan: 1 }, 'Use the closest point on the passing consist, not the front')
+  assert.equal(placement.passingTrainSound(train, ear, new Vector3(-1, 0, 0)).pan, -1)
+  assert.equal(placement.passingTrainSound(train, new Vector3(0, 0, 190), new Vector3(1, 0, 0)), undefined)
+  assert.equal(placement.passingTrainSound({ ...train, speed: 0 }, ear, new Vector3(1, 0, 0)), undefined)
+}
+{
   const emptyRegion = { buildings: [], paths: [], areas: [] }
   const signalsBuilt = [], disposed = []
   const view = Object.assign(Object.create(railwayView.RailwayView.prototype), {
@@ -525,8 +535,9 @@ for (const [route, stationId, instances, batches, platforms] of [
   const data = {
     route, otherStop, playerStop: 2000,
     trainsAt: time => time === 1 ? [
-      { direction: -1, front: otherStop - 30 }, { direction: 1, front: otherStop + 30 },
-    ] : time === 3 ? [{ direction: -1, service: 'express', front: otherStop - 20 }] : [],
+      { id: 'inbound', direction: -1, front: otherStop - 30, speed: 12 },
+      { id: 'outbound', direction: 1, front: otherStop + 30, speed: 0 },
+    ] : time === 3 ? [{ id: 'express', direction: -1, service: 'express', front: otherStop - 20, speed: 36 }] : [],
     makeTrain: service => {
       const train = { root: new Group(), cars: [], layout: { carLength: 22, carPitch: 23 } }
       train.root.name = service ?? 'scheduled test train'
@@ -622,6 +633,7 @@ for (const [route, stationId, instances, batches, platforms] of [
   view.draw(2000, 1)
   assert.equal(trains.length, 2)
   assert(trains.every(train => train.root.visible))
+  assert.deepEqual(view.movingTrains.map(train => [train.id, train.speed]), [['adjacent:inbound', 12]])
   view.draw(2000, 1)
   assert.equal(trains.length, 2)
   view.draw(2000, 2)
@@ -634,6 +646,7 @@ for (const [route, stationId, instances, batches, platforms] of [
   assert.equal(trains.length, 3)
   view.draw(2421, 1)
   assert.equal(view.root.visible, false)
+  assert.equal(view.movingTrains.length, 0)
   const retired = []
   const streamer = Object.assign(Object.create(railwayView.RailwayView.prototype), {
     interchange: data, corridor: terrain, scene: new Group(), disposeMeshes: group => retired.push(group),

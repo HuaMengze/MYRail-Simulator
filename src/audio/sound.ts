@@ -3,6 +3,8 @@ import { brakeNotches, powerNotches } from '../physics/controls'
 import { announcementAudioPath } from './announcements'
 import type { AnnouncementKind } from './announcements'
 import type { WeatherShelter } from '../environment/weather'
+import { PassingTrains } from './passing-trains'
+import type { PassingTrainSound } from './passing-trains'
 
 export type ListeningPosition = 'cab' | 'passenger' | 'outside'
 export type PlatformSpeaker = { distance: number; pan: number }
@@ -45,6 +47,7 @@ export class TrainAudio {
   private paMix?: BiquadFilterNode
   private paLevel?: GainNode
   private noiseBuffer?: AudioBuffer
+  private passingTrains?: PassingTrains
   private hornUntil = 0
   private enabled = false
   private wantsSound = false
@@ -67,6 +70,7 @@ export class TrainAudio {
     this.wantsSound = enabled
     if (!enabled) {
       this.enabled = false
+      this.passingTrains?.mix([], false, false)
       this.stopAnnouncement()
       this.stopPlatformAnnouncement()
       this.output?.gain.setTargetAtTime(0, this.context!.currentTime, 0.03)
@@ -156,6 +160,7 @@ export class TrainAudio {
     const thunderGain = context.createGain()
     thunderGain.gain.value = 0
     noise.connect(thunderBand).connect(thunderGain).connect(output)
+    this.passingTrains = new PassingTrains(context, noise, output)
     noise.start()
     Object.assign(this, { output, vehicleMix, reflectionGain, paMix, paLevel, motor, motorGain, motorHarmonic,
       motorHarmonicGain, rolling, rollingGain, rumbleGain, rainBand, rainGain, thunderBand, thunderGain, brakeBand, brakeGain, noiseBuffer: buffer })
@@ -199,6 +204,10 @@ export class TrainAudio {
     const now = this.context.currentTime
     this.thunderBand.frequency.setTargetAtTime(sheltered ? 66 : insideTrain ? 115 : 190, now, .12)
     this.thunderGain.gain.setTargetAtTime(amount * (sheltered ? .13 : insideTrain ? .48 : .76), now, .09)
+  }
+
+  mixPassingTrains(trains: readonly PassingTrainSound[], inside: boolean, tunnel: boolean) {
+    return this.enabled ? this.passingTrains?.mix(trains, inside, tunnel) ?? 0 : 0
   }
 
   horn(listening: ListeningPosition) {

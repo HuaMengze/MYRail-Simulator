@@ -19,7 +19,9 @@ import type { EnvironmentFrame } from '../environment/weather'
 import type { ListeningPosition, PlatformSpeaker } from '../audio/sound'
 import { defaultQuality, qualityPresets, renderRatio } from './quality'
 import type { Quality } from './quality'
-import { trainFrontOffset, TrainPlacement } from './train-placement'
+import { passingTrainSound, trainFrontOffset, TrainPlacement } from './train-placement'
+import type { MovingConsist } from './train-placement'
+import type { PassingTrainSound } from '../audio/passing-trains'
 import { CabDesk } from './cab-desk'
 import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
@@ -136,6 +138,8 @@ export class RailwayView {
   private siding: Siding | null = null
   private switchBlades: T.Group | null = null
   private trafficModels = new Map<string, TrainModel[]>()
+  private readonly movingTrains: MovingConsist[] = []
+  private readonly listeningRight = new T.Vector3()
   private playerTrain: TrainModel
   private readonly playerFrontOffset: number
   private doorAmount = 0
@@ -969,6 +973,19 @@ export class RailwayView {
   resetWeatherEffects() { this.atmosphere.resetRainMotion() }
   get insideTrain() { return this.inCab || this.mode === 'passenger' }
   get listeningPosition(): ListeningPosition { return this.inCab ? 'cab' : this.insideTrain ? 'passenger' : 'outside' }
+  get hasMovingAdjacentTrains() { return (this.interchangeView?.movingTrains.length ?? 0) > 0 }
+
+  passingTrainSounds(): PassingTrainSound[] {
+    const right = this.listeningRight.set(1, 0, 0).applyQuaternion(this.rig.quaternion)
+    const sounds: PassingTrainSound[] = []
+    for (const trains of [this.movingTrains, this.interchangeView?.movingTrains ?? []]) {
+      for (const train of trains) {
+        const sound = passingTrainSound(train, this.rig.position, right)
+        if (sound) sounds.push(sound)
+      }
+    }
+    return sounds
+  }
 
   platformSpeakerAt(position: number): PlatformSpeaker {
     const relative = this.track(position, -4.2, 4.3).sub(this.rig.position)
@@ -1110,6 +1127,7 @@ export class RailwayView {
       if (work) work.interchangeDrawMs = performance.now() - begin
     }
     if (this.switchBlades && siding) this.switchBlades.position.copy(this.track(siding.from + 2.8, state.traffic?.turnout === 'diverging' ? -0.19 : -0.04, 0.125))
+    this.movingTrains.length = 0
     for (const pool of this.trafficModels.values()) for (const model of pool) model.root.visible = false
     for (const train of state.traffic?.trains ?? []) {
       if (Math.abs(train.front - position) > 1450) continue
@@ -1129,6 +1147,7 @@ export class RailwayView {
       if (!model) continue
       model.root.visible = true
       this.placeTrain(model, train, train.id === 'preceding' ? this.siding : null)
+      if (train.speed >= .3) this.movingTrains.push({ id: train.id, speed: train.speed, model })
     }
     this.playerTrain.root.visible = !!this.photo || this.mode === 'chase' || this.mode === 'overview' || this.mode === 'passenger'
     if (this.playerTrain.root.visible) {

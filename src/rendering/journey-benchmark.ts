@@ -84,6 +84,8 @@ export class JourneyBenchmark {
   private readonly stationSamples: StationSample[] = []
   private readonly announcementCues: { id: string; simulatedSeconds: number }[] = []
   private legPeakKmh = 0
+  private passingTrainMixSamples = 0
+  private passingTrainPeakVoices = 0
 
   constructor(readonly origin: number) {}
 
@@ -144,6 +146,12 @@ export class JourneyBenchmark {
     this.legPeakKmh = Math.max(this.legPeakKmh, speedMetresPerSecond * 3.6)
   }
 
+  recordPassingTrains(voices: number) {
+    if (voices <= 0) return
+    this.passingTrainMixSamples++
+    this.passingTrainPeakVoices = Math.max(this.passingTrainPeakVoices, voices)
+  }
+
   recordAnnouncement(id: string, simulatedSeconds: number) {
     this.announcementCues.push({ id, simulatedSeconds: rounded(simulatedSeconds) })
   }
@@ -190,6 +198,7 @@ export class JourneyBenchmark {
       peakDrawCalls: this.peakDrawCalls,
       peakTriangles: this.peakTriangles,
       chunkSamples: [...this.chunkSamples],
+      passingTrainMix: { samples: this.passingTrainMixSamples, peakVoices: this.passingTrainPeakVoices },
       interchangeSamples: [...this.interchangeSamples],
       longestFrames: this.longFrames.map(({ intervalMs, positionMetres, render }) => ({
         intervalMs: rounded(intervalMs), positionMetres,

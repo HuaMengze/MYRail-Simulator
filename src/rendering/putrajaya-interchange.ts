@@ -4,6 +4,7 @@ import type { TrafficTrain } from '../engine/traffic'
 import type { TrainModel } from '../trains/model'
 import type { Region, ScenerySource } from './corridor'
 import { trainFrontOffset, TrainPlacement } from './train-placement'
+import type { MovingConsist } from './train-placement'
 import { opposingTrackOffset } from '../routes/platform-layout'
 import { batch, segment } from './scene-batch'
 import type { Placement } from './scene-batch'
@@ -64,6 +65,7 @@ export function putrajayaInterchangeRegion(region: Region): Region {
 
 export class PutrajayaInterchangeView {
   readonly root = new T.Group()
+  readonly movingTrains: MovingConsist[] = []
   private readonly placement = new TrainPlacement()
   private readonly trains = new Map<string, TrainModel>()
 
@@ -127,6 +129,7 @@ export class PutrajayaInterchangeView {
   }
 
   draw(position: number, elapsed: number) {
+    this.movingTrains.length = 0
     this.root.visible = Math.abs(position - this.data.playerStop) < interchangeDrawDistance
     if (!this.root.visible) return
     for (const train of this.trains.values()) train.root.visible = false
@@ -136,6 +139,7 @@ export class PutrajayaInterchangeView {
       const front = traffic.front + traffic.direction * trainFrontOffset(this.data.route, train.layout)
       this.placement.place(train, front, traffic.direction, s =>
         this.track(s, traffic.direction < 0 ? opposingTrackOffset(this.data.route, s) : 0, .13))
+      if (traffic.speed >= .3) this.movingTrains.push({ id: 'adjacent:' + traffic.id, speed: traffic.speed, model: train })
     }
   }
 

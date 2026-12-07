@@ -182,7 +182,7 @@ export function App() {
   const lessonRef = useRef<DrivingLesson | null>(null)
   const audioRef = useRef<TrainAudio | null>(null)
   const viewRef = useRef<RailwayView | null>(null)
-  const preparingRestore = useRef<TrainSimulation<DriveRoute> | null>(null)
+  const preparingRun = useRef<TrainSimulation<DriveRoute> | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const helpRef = useRef<HTMLDialogElement>(null)
@@ -318,6 +318,7 @@ export function App() {
     setLoading(true)
     worldClock.setPaused(performance.now(), true)
     async function prepareScene() {
+      const obsolete = () => cancelled || simRef.current.route !== route
       let stage: NonNullable<typeof sceneError> = 'sceneLoadError'
       try {
         const [{ RailwayView }, fleet, map, interchange] = await Promise.all([
@@ -337,40 +338,39 @@ export function App() {
             return { ...data, makeTrain }
           }),
         ])
-        if (cancelled) return
+        if (obsolete()) return
         if ('error' in map) {
           stage = 'mapError'
           throw map.error
         }
         // Let the loading overlay paint even when the route modules are cached.
         await afterLoadingPaint()
-        if (cancelled) return
+        if (obsolete()) return
         interchange?.prepare(simRef.current.simulatedSeconds)
         stage = 'webgl'
         const { corridor } = map
         const view = new RailwayView(host, route, corridor, fleet, qualityRef.current, unitRef.current, interchange, benchmarkBuffer)
         preparingView = view
-        if (passengerRef.current) view.setView('passenger')
-        view.draw(simRef.current.state, environmentFor())
-        await view.waitForInitialFrame(() => cancelled)
-        if (cancelled) return
+        await prepareRunFrame(view, obsolete)
+        if (obsolete()) return
         preparingView = undefined
         viewRef.current = view
+        setCameraMode(passengerRef.current ? 'passenger' : 'cab')
         setCoach(view.currentCoach)
         needsFrame = true
       } catch (error) {
-        if (cancelled) return
+        if (obsolete()) return
         preparingView?.dispose()
         preparingView = undefined
         console.warn('Railway scene initialization failed', error)
         setSceneError(stage)
       } finally {
-        if (!cancelled) setLoading(false)
+        if (!obsolete()) setLoading(false)
       }
     }
     void prepareScene()
     const tick = (now: number) => {
-      const shouldPause = Boolean(!viewRef.current || preparingRestore.current === simRef.current ||
+      const shouldPause = Boolean(!viewRef.current || preparingRun.current === simRef.current ||
         photoRef.current || menuRef.current?.open || routeRef.current?.open || helpRef.current?.open ||
         historyRef.current?.open || checkpointRef.current?.open)
       worldClock.setPaused(now, shouldPause)
@@ -624,7 +624,25 @@ export function App() {
     setWeatherStatus(frame)
   }
   function drawScene(snapshot: Snapshot, now?: number, work?: RenderWork) {
-    viewRef.current?.draw(snapshot, environmentFor(now), work)
+    if (!preparingRun.current) viewRef.current?.draw(snapshot, environmentFor(now), work)
+  }
+
+  async function prepareRunFrame(view: RailwayView, obsolete: () => boolean) {
+    while (!obsolete()) {
+      const sim = simRef.current
+      const settings = environmentRef.current
+      const graphics = qualityRef.current
+      const unit = unitRef.current
+      const riding = passengerRef.current
+      view.setQuality(graphics)
+      view.setSpeedUnit(unit)
+      // A same-route launch keeps the chosen seat or exterior camera.
+      if (viewRef.current !== view) view.setView(riding ? 'passenger' : 'cab')
+      view.draw(sim.state, environmentFor())
+      await view.waitForInitialFrame(obsolete)
+      if (sim === simRef.current && settings === environmentRef.current && graphics === qualityRef.current
+        && unit === unitRef.current && riding === passengerRef.current) return
+    }
   }
   function changeQuality(next: Quality) {
     qualityRef.current = next
@@ -664,7 +682,7 @@ export function App() {
   }
   function playHorn() {
     const { phase } = simRef.current.state
-    if (passengerRef.current || photoRef.current || phase === 'complete' || phase === 'overrun') return
+    if (!viewRef.current || preparingRun.current || passengerRef.current || photoRef.current || phase === 'complete' || phase === 'overrun') return
     if (!audioWanted.current) return
     const sound = audioRef.current
     if (sound) void sound.setEnabled(true).then(enabled => {
@@ -673,7 +691,7 @@ export function App() {
   }
 
   function apply(action: Action) {
-    if (passengerRef.current) return
+    if (!viewRef.current || preparingRun.current || passengerRef.current) return
     const result = simRef.current.apply(action)
     const snapshot = simRef.current.state
     observeLesson(snapshot)
@@ -704,26 +722,24 @@ export function App() {
     const cues = new AnnouncementCues(tutorialRoute.stations, tutorialOrigin, tutorialRoute.serviceId)
     installRun(sim, cues, createRunId(), tutorialOrigin, null, null, new DrivingLesson())
   }
-  async function prepareRestoredView(view: RailwayView, sim: TrainSimulation<DriveRoute>, snapshot: Snapshot) {
+  async function prepareRunView(view: RailwayView, sim: TrainSimulation<DriveRoute>) {
     const obsolete = () => simRef.current !== sim || viewRef.current !== view
-    preparingRestore.current = sim
+    preparingRun.current = sim
     worldClock.setPaused(performance.now(), true)
     setLoading(true)
     try {
       await afterLoadingPaint()
-      if (obsolete()) return
-      view.draw(snapshot, environmentFor())
-      await view.waitForInitialFrame(obsolete)
+      await prepareRunFrame(view, obsolete)
       if (!obsolete()) setInspection(view.inspectionName)
     } catch (error) {
       if (obsolete()) return
-      console.warn('Could not prepare the saved railway scene', error)
+      console.warn('Could not prepare the railway scene for this run', error)
       view.dispose()
       viewRef.current = null
       setSceneError('webgl')
     } finally {
-      if (preparingRestore.current === sim) {
-        preparingRestore.current = null
+      if (preparingRun.current === sim) {
+        preparingRun.current = null
         if (simRef.current === sim) setLoading(false)
       }
     }
@@ -731,10 +747,8 @@ export function App() {
 
   function installRun(sim: TrainSimulation<DriveRoute>, cues: AnnouncementCues, id: string, start: number, selectedDiagram: string | null, announcement: Announcement | null, lesson: DrivingLesson | null = null, settings = environmentRef.current, ride = false, continuity?: { restoredClock?: number; transferWeatherTime?: number }) {
     const nextRoute = sim.route
-    if (preparingRestore.current) {
-      preparingRestore.current = null
-      setLoading(false)
-    }
+    preparingRun.current = null
+    if (nextRoute !== route) setLoading(true)
     simRef.current = sim
     cuesRef.current = cues
     lessonRef.current = lesson
@@ -775,11 +789,7 @@ export function App() {
       if (changedRide) setCameraMode(viewRef.current.setView(ride ? 'passenger' : 'cab'))
       setSeat(viewRef.current.currentSeat)
       setCoach(viewRef.current.currentCoach)
-      if (restoredClock !== undefined) void prepareRestoredView(viewRef.current, sim, snapshot)
-      else {
-        drawScene(snapshot)
-        setInspection(viewRef.current.inspectionName)
-      }
+      void prepareRunView(viewRef.current, sim)
     }
     notify(null)
     clearTimeout(subtitleTimer.current)
@@ -837,7 +847,7 @@ export function App() {
   }
   function togglePhoto() {
     const view = viewRef.current
-    if (!view) return
+    if (!view || preparingRun.current) return
     photoRef.current = !photoRef.current
     photoHeld.current.clear()
     setPhoto(photoRef.current)
@@ -880,7 +890,7 @@ export function App() {
     } catch { setPhotoFailed(true) }
   }
   function toggleView() {
-    if (!viewRef.current) return
+    if (!viewRef.current || preparingRun.current) return
     setCameraMode(viewRef.current.toggleView())
     drawScene(simRef.current.state)
     setInspection(viewRef.current.inspectionName)
@@ -971,7 +981,7 @@ export function App() {
     <Megaphone size={17} /><div><p lang="ms">{caption.ms}</p><p lang="en">{caption.en}</p></div>
   </div>
   const cabPointer = useCabPointer(
-    () => !passengerRef.current && !photoRef.current && viewRef.current?.inCab
+    () => !preparingRun.current && !passengerRef.current && !photoRef.current && viewRef.current?.inCab
       && !menuRef.current?.open && !routeRef.current?.open && !helpRef.current?.open
       && !historyRef.current?.open && !checkpointRef.current?.open && !ended ? simRef.current : undefined,
     (x, y) => viewRef.current?.cabControlAt(x, y),
@@ -993,7 +1003,7 @@ export function App() {
           <div className="scene" ref={hostRef} data-testid="scene" {...cabPointer} />
           {photo && <PhotoPanel locale={locale} clean={photoClean} failed={photoFailed} toggleClean={() => setPhotoClean(value => !value)}
             close={togglePhoto} capture={() => void savePhoto()} move={movePhoto} rotate={rotatePhoto} zoom={zoomPhoto} />}
-          {loading && <div className="scene-message">{t.loading}</div>}
+          {loading && <div className="scene-message" role="status" data-testid="scene-loading">{t.loading}</div>}
           {sceneError && <div className="scene-message">{t[sceneError]}</div>}
           {(wantsCruiseBenchmark || wantsJourneyBenchmark) && <BenchmarkPanel locale={locale} report={benchmarkReport} journey={wantsJourneyBenchmark} />}
           <div className="scene-top">

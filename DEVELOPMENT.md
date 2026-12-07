@@ -270,6 +270,8 @@ Alpha 104 在地形净空裁切中复用索引桶，按原索引顺序处理跨�
 
 Alpha 105 复用相邻 3 米轨道节段的坐标和对向线偏移，第三轨随钢轨构建。碎石的随机偏移采样直接取轨道坐标，静态合批直接写入实例矩阵。11 个分块的轨道实例变换、颜色和雨水遮蔽哈希一致。 [构建及行车报告](PERFORMANCE.md#alpha-105--轨道实例构建)
 
+Alpha 106 将同线路发车、重开和恢复存档放入同一个首帧准备流程。浏览器先有机会绘制加载提示，再更新现有场景并等待 GPU 首帧，期间暂停时钟及驾驶指令。切换线路仍会按线路资源加载新场景，过时请求会停止更新。浏览器实测 KL Sentral 换到 KLIA T1 发车并保存，跳到 Putrajaya 后同线路读档，再换到 MRT 后跨线读档。两次恢复均回到 T1，并保留观光模式和存档时钟。跨线恢复后以 8× 到达 T2，正常结算并能重开。 [测试记录](PERFORMANCE.md#alpha-106--发车与读档复测)
+
 ### 重新生成车内广播
 
 在独立工具目录安装 `@huggingface/transformers@3.8.1` 和 `kokoro-js@1.2.1`。将 [Yati v0.5.0 对应版本](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0/tree/543e692f1eda4dadd153c34bee19c71464dd9ce4) 的 `config.json`、`js/` 与 `onnx/model_quantized.onnx` 放在工具目录的 `yati/` 下。脚本第一次运行需要获取 Kokoro ONNX 权重。模型和推理依赖只供开发时使用，玩家端加载已编码音频。

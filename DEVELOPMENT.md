@@ -268,6 +268,8 @@ Alpha 103 将换乘区静态模型提前至距站 560 米以内的空闲分块�
 
 Alpha 104 在地形净空裁切中复用索引桶，按原索引顺序处理跨桶的候选截面。分配裁切多边形前先检查高度、平面范围和截面各侧。13 块地形在改动前后的坐标、颜色、法线及索引哈希一致，现有 MRT 和 ERL 双向净空回归通过。 [离线及浏览器结果](PERFORMANCE.md#alpha-104--地形净空裁切)
 
+Alpha 105 复用相邻 3 米轨道节段的坐标和对向线偏移，第三轨随钢轨构建。碎石的随机偏移采样直接取轨道坐标，静态合批直接写入实例矩阵。11 个分块的轨道实例变换、颜色和雨水遮蔽哈希一致。 [构建及行车报告](PERFORMANCE.md#alpha-105--轨道实例构建)
+
 ### 重新生成车内广播
 
 在独立工具目录安装 `@huggingface/transformers@3.8.1` 和 `kokoro-js@1.2.1`。将 [Yati v0.5.0 对应版本](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0/tree/543e692f1eda4dadd153c34bee19c71464dd9ce4) 的 `config.json`、`js/` 与 `onnx/model_quantized.onnx` 放在工具目录的 `yati/` 下。脚本第一次运行需要获取 Kokoro ONNX 权重。模型和推理依赖只供开发时使用，玩家端加载已编码音频。

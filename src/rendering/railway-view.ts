@@ -72,6 +72,7 @@ function addBox(parent: T.Object3D, mat: T.Material, x: number, y: number, z: nu
 }
 
 type TrackPlacement = Placement & { rainExposure: number }
+type RailFrame = ReturnType<typeof corridorFrame>
 type ChunkBuild = {
   index: number
   group: T.Group
@@ -81,6 +82,9 @@ type ChunkBuild = {
 }
 function placement(x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0): Placement {
   return { p: new T.Vector3(x, y, z), s: new T.Vector3(sx, sy, sz), yaw }
+}
+function railPoint(frame: RailFrame, offset: number, lift: number) {
+  return new T.Vector3(frame.x + offset * frame.nx, frame.y + lift, frame.z + offset * frame.nz)
 }
 function batchWetTrack(scene: T.Object3D, geometry: T.BufferGeometry, mat: T.MeshStandardMaterial, placements: TrackPlacement[]) {
   const wetGeometry = geometry.clone()
@@ -191,8 +195,7 @@ export class RailwayView {
   }
 
   private track(s: number, x = 0, y = 0) {
-    const point = this.frame(s)
-    return new T.Vector3(point.x + x * point.nx, point.y + y, point.z + x * point.nz)
+    return railPoint(this.frame(s), x, y)
   }
 
   private groundOffset(s: number, x: number, worldX?: number, worldZ?: number) {
@@ -406,20 +409,32 @@ export class RailwayView {
     const wires: Placement[] = [], posts: Placement[] = [], hangers: Placement[] = [], footings: Placement[] = []
     const markers: Placement[] = []
     const random = randomGenerator(213 + start)
+    const thirdRail = this.route.electrification === 'third-rail'
+    let fromFrame = this.frame(start)
+    let opposite = opposingTrackOffset(this.route, start), lift = opposingTrackHeight(this.route, start)
     for (let s = start; s < end; s += 3) {
       const rainExposure = this.trackExposure(s + 1.5, s + 1.5)
-      const opposite = opposingTrackOffset(this.route, s), next = opposingTrackOffset(this.route, s + 3)
-      const lift = opposingTrackHeight(this.route, s), nextLift = opposingTrackHeight(this.route, s + 3)
+      const nextFrame = this.frame(s + 3)
+      const next = opposingTrackOffset(this.route, s + 3), nextLift = opposingTrackHeight(this.route, s + 3)
       for (const [offset, to, fromHeight, toHeight] of [[0, 0, 0, 0], [opposite, next, lift, nextLift]]) {
         ballast.push({
-          ...segment(this.track(s, offset, fromHeight - .29), this.track(s + 3, to, toHeight - .29), 2.65, 0.35), rainExposure,
+          ...segment(railPoint(fromFrame, offset, fromHeight - .29), railPoint(nextFrame, to, toHeight - .29), 2.65, 0.35), rainExposure,
         })
         for (const gauge of [-0.755, 0.755]) {
           rails.push({
-            ...segment(this.track(s, offset + gauge, fromHeight + .055), this.track(s + 3, to + gauge, toHeight + .055), 0.069, 0.13), rainExposure,
+            ...segment(railPoint(fromFrame, offset + gauge, fromHeight + .055), railPoint(nextFrame, to + gauge, toHeight + .055), 0.069, 0.13),
+            rainExposure,
           })
         }
       }
+      if (thirdRail) {
+        wires.push(segment(railPoint(fromFrame, -1.25, .13), railPoint(nextFrame, -1.25, .13), .09, .13))
+        wires.push(segment(railPoint(fromFrame, opposite + 1.25, lift + .13),
+          railPoint(nextFrame, next + 1.25, nextLift + .13), .09, .13))
+      }
+      fromFrame = nextFrame
+      opposite = next
+      lift = nextLift
     }
     for (let index = Math.ceil(start / 0.76); index * 0.76 < end; index++) {
       const s = index * 0.76
@@ -429,18 +444,20 @@ export class RailwayView {
       const opposite = opposingTrackOffset(this.route, s)
       for (const offset of [0, opposite]) {
         const lift = offset === 0 ? 0 : opposingTrackHeight(this.route, s)
-        const point = this.track(s, offset, lift - .066)
+        const point = railPoint(frame, offset, lift - .066)
         const next = offset === 0 || opposite === parallelTrackSpacing ? undefined : this.track(s + .5, opposingTrackOffset(this.route, s + .5))
         const heading = next ? Math.atan2(next.x - point.x, next.z - point.z) : yaw
         sleepers.push({ ...placement(point.x, point.y, point.z, 2.16, 0.15, 0.25, heading), rainExposure })
-        const stone = this.track(s + random() * .5, offset + (random() - .5) * 2.55, lift - .11)
+        // Random ballast samples are unique to this instance, so they do not need a cached frame.
+        const stoneFrame = corridorFrame(this.route, this.corridor, s + random() * .5)
+        const stone = railPoint(stoneFrame, offset + (random() - .5) * 2.55, lift - .11)
         stones.push({ ...placement(stone.x, stone.y, stone.z, 0.09 + random() * 0.14, 0.06, 0.09 + random() * 0.15, random() * 6),
           color: new T.Color().setHSL(.08, .15, .23 + random() * .24), rainExposure })
       }
     }
     const salak = this.route.stations.find(station => station.id === 'salak')
     const putrajaya = this.route.stations.find(station => station.id === 'putrajaya')
-    for (let s = start; this.route.electrification !== 'third-rail' && s < end; s += 39) {
+    for (let s = start; !thirdRail && s < end; s += 39) {
       const betweenTracks = putrajaya && Math.abs(s - putrajaya.position) <= putrajaya.platformLength / 2
       const mast = betweenTracks ? parallelTrackSpacing / 2
         : salak && Math.abs(s - salak.position) < salak.platformLength / 2 ? 5.66 : 6.6
@@ -461,13 +478,6 @@ export class RailwayView {
           wires.push(segment(this.track(s + i, offset, 6.51 - a), this.track(s + i + 6.5, offset, 6.51 - b), 0.018, 0.018))
           hangers.push(segment(this.track(s + i, offset, 5.73), this.track(s + i, offset, 6.51 - a), 0.018, 0.018))
         }
-      }
-    }
-    if (this.route.electrification === 'third-rail') {
-      for (let s = start; s < end; s += 3) {
-        wires.push(segment(this.track(s, -1.25, .13), this.track(s + 3, -1.25, .13), .09, .13))
-        wires.push(segment(this.track(s, opposingTrackOffset(this.route, s) + 1.25, opposingTrackHeight(this.route, s) + .13),
-          this.track(s + 3, opposingTrackOffset(this.route, s + 3) + 1.25, opposingTrackHeight(this.route, s + 3) + .13), .09, .13))
       }
     }
     for (let s = Math.ceil(start / 64) * 64; s < end; s += 64) {

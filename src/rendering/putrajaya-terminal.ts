@@ -7,7 +7,18 @@ const fascia = new Color('#687779')
 const timber = new Color('#876854')
 const darkGlass = new Color('#31494f')
 const mullion = new Color('#607475')
-const entrance = { x: -1706.57, z: 22527.74 } // OSM Pintu 1, in the corridor coordinate system.
+// Where the mapped covered link meets the west face of the MRT station.
+// Absolute floor and clear width are estimated in the shared corridor coordinates.
+export const mrtTransferDoor = { x: -1700.9, z: 22525.4, floor: 29.63, width: 8.8 }
+
+export function terminalTransferOpening(ax: number, az: number, dx: number, dz: number, length: number) {
+  const { x, z, floor, width } = mrtTransferDoor
+  const along = ((x - ax) * dx + (z - az) * dz) / length
+  if (along < width / 2 || along > length - width / 2) return
+  const distance = Math.abs((x - ax) * dz - (z - az) * dx) / length
+  if (distance > 1.5) return
+  return { left: (along - width / 2) / length, right: (along + width / 2) / length, floor, head: floor + 3.1 }
+}
 
 // Photo references show layered grey fascia and vertical timber-coloured fins.
 // The dimensions below are visual estimates laid out on the mapped perimeter.
@@ -37,39 +48,22 @@ export function terminalFacade(quad: DrawQuad, edge: {
   }
 }
 
-export function terminalEntrance(quad: DrawQuad, outline: number[], center: { x: number; z: number },
-  ground: (x: number, z: number) => number) {
-  let edge: { x: number; z: number; dx: number; dz: number; distance: number } | undefined
+export function terminalEntrance(quad: DrawQuad, outline: number[], center: { x: number; z: number }) {
   for (let i = 0; i < outline.length; i += 2) {
     const j = (i + 2) % outline.length
     const ax = outline[i], az = outline[i + 1]
     const dx = outline[j] - ax, dz = outline[j + 1] - az
     const length = Math.hypot(dx, dz)
-    if (length < 8) continue
-    const t = Math.max(.1, Math.min(.9, ((entrance.x - ax) * dx + (entrance.z - az) * dz) / (length * length)))
-    const x = ax + dx * t, z = az + dz * t
-    const distance = Math.hypot(entrance.x - x, entrance.z - z)
-    if (!edge || distance < edge.distance) edge = { x, z, dx: dx / length, dz: dz / length, distance }
+    const opening = terminalTransferOpening(ax, az, dx, dz, length)
+    if (!opening) continue
+    const { left, right, head } = opening
+    const mid = (left + right) / 2
+    const x = ax + dx * mid, z = az + dz * mid
+    const side = Math.sign((x - center.x) * -dz + (z - center.z) * dx) || 1
+    const nx = -dz / length * side, nz = dx / length * side
+    const point = (t: number, y: number): Point => [ax + dx * t + nx * .16, y, az + dz * t + nz * .16]
+    quad(point(left, head), point(right, head), point(right, head + .42), point(left, head + .42), fascia)
+    // Hang the sign over the public approach, outside the MRT platform clearance.
+    return { x: x + nx * 12, y: head + .17, z: z + nz * 12, facing: Math.atan2(nx, nz) }
   }
-  if (!edge) return
-  const { x, z, dx, dz } = edge
-  const side = Math.sign((x - center.x) * -dz + (z - center.z) * dx) || 1
-  const nx = -dz * side, nz = dx * side
-  const roof = ground(x, z) + 3.95
-  const canopyDepth = 6.6
-  const columnDepth = canopyDepth - .35
-  const point = (along: number, depth: number, y: number): Point => [x + along * dx + depth * nx, y, z + along * dz + depth * nz]
-  quad(point(-4.2, 0, roof + .25), point(4.2, 0, roof + .25), point(4.2, canopyDepth, roof), point(-4.2, canopyDepth, roof), silver)
-  quad(point(-4.2, canopyDepth, roof - .27), point(4.2, canopyDepth, roof - .27),
-    point(4.2, canopyDepth, roof), point(-4.2, canopyDepth, roof), fascia)
-  for (const along of [-3.72, 3.72]) {
-    const p = point(along, columnDepth, roof)
-    const base = ground(p[0], p[2]) - .12
-    quad(point(along - .12, columnDepth + .12, base), point(along + .12, columnDepth + .12, base),
-      point(along + .12, columnDepth + .12, roof), point(along - .12, columnDepth + .12, roof), fascia)
-    quad(point(along + .12, columnDepth - .12, base), point(along + .12, columnDepth + .12, base),
-      point(along + .12, columnDepth + .12, roof), point(along + .12, columnDepth - .12, roof), mullion)
-  }
-  const label = point(0, canopyDepth + .05, roof - .4)
-  return { x: label[0], y: label[1], z: label[2], facing: Math.atan2(nx, nz) }
 }

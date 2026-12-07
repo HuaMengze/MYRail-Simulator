@@ -61,6 +61,7 @@ const { RailwayWeatherShelter } = weatherShelter
     quality: 'medium', lastChunk: NaN, chunks: new Map(), scene: new Group(), chunkSurfaces: new WeakMap(), signalHeads: new Map(),
     corridor: { region: () => emptyRegion },
     makeTerrain() {}, makeRailway() {}, makeScenery() {}, makeStructures() {}, makeSiding() {},
+    applyQuality() {}, resize() {},
     makeSignals(_group, index) { signalsBuilt.push(index) },
     disposeMeshes(group) { disposed.push(group) },
   })
@@ -86,6 +87,20 @@ const { RailwayWeatherShelter } = weatherShelter
   assert(disposed.includes(abandoned))
   assert.equal(view.preparedChunk, undefined)
   assert.equal(view.scene.children.length, 4)
+
+  const restorePosition = 546 * 12 + 410
+  view.updateChunks(restorePosition, work)
+  const beforeQualityChange = view.preparedChunk.group
+  view.setQuality('ultra')
+  assert(disposed.includes(beforeQualityChange), 'A quality change disposes its invisible chunk')
+  assert.equal(view.preparedChunk, undefined)
+  assert.equal(view.updateChunks(restorePosition, work), 1, 'Ultra fills its longer visible range immediately')
+  assert.equal(view.scene.children.length, 5)
+  view.updateChunks(restorePosition, work)
+  const beforeReset = view.preparedChunk.group
+  view.clearChunks()
+  assert(disposed.includes(beforeReset), 'Resetting scenery also releases its invisible chunk')
+  assert.equal(view.scene.children.length, 0)
 }
 {
   const room = new Group(), box = new BoxGeometry(), matrix = new Matrix4(), point = new Vector3()
@@ -344,6 +359,12 @@ function assertTerrainClear(route, geometry, probes) {
       return { ground: scenery.groundElevation(x, z), rail: heightAt(s), gap: Math.hypot(x - p.x, z - p.z) }
     }, name => labels.push(name), s => route.point(scenery.position(route, s)), envelope)
     assert.deepEqual(labels, ['MRT Putrajaya Sentral · PY41'], route.direction)
+    const walls = rendered.getObjectByName('Mapped buildings')
+    const towardMrt = new Vector3(1, 0, 0)
+    const acrossEntrance = (x, y, z) => new Raycaster(new Vector3(x, y, z), towardMrt, 0, 9)
+      .intersectObject(walls).length
+    assert(!acrossEntrance(-1705, 31.2, 22525.4), 'The transfer doorway stays open through the mapped MRT wall')
+    assert(acrossEntrance(-1705, 31.2, 22518.4), 'The wall beside the transfer doorway stays enclosed')
     const vertices = rendered.getObjectByName('Mapped buildings').geometry.getAttribute('position')
     for (let i = 0; i < vertices.count; i++) {
       assert(!envelope.contains([vertices.getX(i), vertices.getY(i), vertices.getZ(i)], -.025),
@@ -533,6 +554,11 @@ for (const [route, stationId, instances, batches, platforms] of [
     assert(new Raycaster(origin, down).intersectObject(transferDecks).length, 'The shared concourse deck connects both station landings')
     assert(new Raycaster(origin, down).intersectObject(transferRoofs).length, 'The transfer route is covered between both station landings')
   }
+  const linkFloor = (x, z) => new Raycaster(new Vector3(x, 40, z), down).intersectObject(transferDecks)[0]?.point.y
+  assert(Math.abs(linkFloor(-1823.2, 22465.6) - 25.8) < .03, 'The north canopy continues into the mapped parking frontage')
+  assert(Math.abs(linkFloor(-1700, 22525.5) - 29.63) < .03, 'The MRT threshold is flush with the lower landing')
+  const rampA = linkFloor(-1710.9, 22529.1), rampB = linkFloor(-1707, 22529.9)
+  assert(rampA - rampB > .25 && rampA - rampB < .4, 'The ramp connects the upper concourse to the MRT landing')
   assert(!new Raycaster(new Vector3(-1813, 42, 22508.1), down).intersectObject(transferDecks).length,
     'The upper deck leaves the bus stairwell open')
   const railTerrain = stationId === 'putrajaya' ? model : mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))

@@ -260,6 +260,10 @@ Alpha 100 以 1× 从 Persiaran KLCC 行驶 2800 米，确认北向 33.306、34.
 
 Alpha 101 把前方一块地形和地图网格放在不同的帧生成，并在原边界接入。检查首次加载、逐帧准备、信号挂接和跨段跳转清理。相同 MRT 区段常速复测中，三个热点均低于 50 ms。 [常速复测](PERFORMANCE.md#alpha-101--前方分块分帧构建)
 
+Alpha 102 按卫星影像核对 Putrajaya Sentral 的西侧巴士总站、停车楼、横跨 ERL 的公共站厅和东侧 MRT 接驳关系。共用连廊增设宽台阶、侧坡道、盲道和木格栅吊顶，并在地图站房西墙切出开口。停车楼短连廊采用开敞栏杆。平面位置以地图轮廓为基准，室内标高、坡道尺寸和结构细节根据公开实拍估算。回归覆盖 MRT 门洞、坡道与落脚平台、停车楼连廊和双线列车净空。 [Esri 卫星图](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=101.6689,2.9298,101.6731,2.9334&bboxSR=4326&imageSR=3857&size=1050,900&format=jpg&f=image) · [换乘通道实拍](https://travellinggizzard.com/kl-city-to-airport-by-klia-transit/) · [MRT Corp 航拍](https://www.mymrt.com.my/project-updates/putrajaya-sentral-43/)
+
+浏览器从两线摄影机位复核站区。以 8× 观光从 Cyberjaya City Centre 到 Putrajaya Sentral 后，确认两语到站提示及双向换乘入口，实际接续前往 KLIA T2 的 Transit 车次，下一站显示 Salak Tinggi。
+
 ### 重新生成车内广播
 
 在独立工具目录安装 `@huggingface/transformers@3.8.1` 和 `kokoro-js@1.2.1`。将 [Yati v0.5.0 对应版本](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0/tree/543e692f1eda4dadd153c34bee19c71464dd9ce4) 的 `config.json`、`js/` 与 `onnx/model_quantized.onnx` 放在工具目录的 `yati/` 下。脚本第一次运行需要获取 Kokoro ONNX 权重。模型和推理依赖只供开发时使用，玩家端加载已编码音频。

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { tagWetSurface } from './atmosphere'
 import { insideRing } from './corridor'
 import { exposedWalkway } from './footprint-clearance'
-import { terminalEntrance, terminalFacade } from './putrajaya-terminal'
+import { terminalEntrance, terminalFacade, terminalTransferOpening } from './putrajaya-terminal'
 import type { StationClearance } from './station-clearance'
 import type { Area, Building, BuildingStyle, Path, Region } from './corridor'
 
@@ -203,7 +203,20 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
       if (length < 0.3) continue
       const midX = (ax + bx) / 2, midZ = (az + bz) / 2
       const edgeShade = color.clone().multiplyScalar(0.9 + ((i + id) % 9) / 48)
-      batch.quad([ax, foundation(i), az], [bx, foundation(j), bz], [bx, top, bz], [ax, top, az], edgeShade)
+      const portal = style === 'mrt-terminal' && ring === outline ? terminalTransferOpening(ax, az, dx, dz, length) : undefined
+      const y0 = foundation(i), y1 = foundation(j)
+      if (portal && portal.floor < top) {
+        const point = (t: number, py: number): Point => [ax + dx * t, py, az + dz * t]
+        const baseAt = (t: number) => T.MathUtils.lerp(y0, y1, t)
+        const wall = (a: number, b: number, footA: number, footB: number, head: number) => {
+          batch.quad(point(a, footA), point(b, footB), point(b, head), point(a, head), edgeShade)
+        }
+        const { left, right, floor, head } = portal
+        wall(0, left, y0, baseAt(left), top)
+        wall(right, 1, baseAt(right), y1, top)
+        if (floor > Math.max(baseAt(left), baseAt(right))) wall(left, right, baseAt(left), baseAt(right), floor)
+        if (head < top) wall(left, right, head, head, top)
+      } else batch.quad([ax, y0, az], [bx, y1, bz], [bx, top, bz], [ax, top, az], edgeShade)
       if (style === 'platform' && ring === outline && length > 5) {
         for (let distance = 2.5; distance < length - 1.3; distance += 8.4) {
           const fraction = distance / length
@@ -225,7 +238,12 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
       }
       if (style === 'mrt-terminal' && ring === outline) {
         const outside = Math.sign((midX - x) * -dz + (midZ - z) * dx) || 1
-        terminalFacade((...vertices) => batch.quad(...vertices), { ax, az, dx, dz, length, outside, base, top })
+        for (const [from, to] of portal ? [[0, portal.left], [portal.right, 1]] : [[0, 1]]) {
+          const span = to - from
+          terminalFacade((...vertices) => batch.quad(...vertices), {
+            ax: ax + from * dx, az: az + from * dz, dx: span * dx, dz: span * dz, length: span * length, outside, base, top,
+          })
+        }
       }
       if ((glass || style === 'parking') && style !== 'mrt-terminal') for (let floor = 0; floor < floors; floor++) {
         const y = base + 1.03 + floor * bandStep
@@ -266,8 +284,7 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
   if (style === 'tbs') patternedRoof(batch, outline, top, 34, 3.5, new T.Color('#d1d5cc'), true)
   if (style === 't2' || style === 'metro') patternedRoof(batch, outline, top, style === 't2' ? 39 : 13, style === 't2' ? 2.7 : 1.25, new T.Color('#b7c2c2'), true)
   if (style === 'mrt-terminal') {
-    const entrance = terminalEntrance((...vertices) => batch.quad(...vertices), outline, { x, z },
-      (px, pz) => height(reference, px, pz).ground)
+    const entrance = terminalEntrance((...vertices) => batch.quad(...vertices), outline, { x, z })
     if (entrance) label('MRT Putrajaya Sentral · PY41', entrance.x, entrance.y, entrance.z, entrance.facing, 7.8)
     return
   }

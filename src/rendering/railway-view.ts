@@ -34,8 +34,8 @@ import type { ErlPlatformInfo } from '../routes/erl-wayfinding'
 import { erlPlatformSign } from './erl-platform-sign'
 import { interchangeDrawDistance, interchangeTrack, putrajayaInterchangeRegion, PutrajayaInterchangeView } from './putrajaya-interchange'
 import type { InterchangeRenderData } from './putrajaya-interchange'
-import { makeTunnelShell, renderedStructures } from './tunnel-shell'
-import { tunnelRightWall, tunnelStationLight } from './tunnel-profile'
+import { makeTunnelShell, renderedStructures, tunnelCrossSection } from './tunnel-shell'
+import { tunnelStationLight } from './tunnel-profile'
 import { overviewPlatformAt, platformLens } from './overview-camera'
 import { platformWeatherRoof, RailwayWeatherShelter, stationShellEdges } from './weather-shelter'
 import type { TrackEye } from './weather-shelter'
@@ -581,7 +581,8 @@ export class RailwayView {
 
   private makeStructures(group: T.Group, start: number, end: number) {
     const bridgeDeck: Placement[] = [], pillars: Placement[] = []
-    const tunnelLamps: Placement[] = [], walkways: Placement[] = [], seams: Placement[] = []
+    const tunnelLamps: Placement[] = [], lampBrackets: Placement[] = []
+    const walkways: Placement[] = [], seams: Placement[] = []
     for (const [a, b, kind] of this.structures) {
       if (b <= start || a >= end) continue
       if (kind === 'tunnel') {
@@ -593,9 +594,12 @@ export class RailwayView {
         const toShoulder = stationShoulder(this.route, next)
         const average = (fromShoulder + toShoulder) / 2
         if (kind === 'tunnel') {
-          if (!average) walkways.push(segment(this.track(s, -6.78, -0.02), this.track(next, -6.78, -0.02), 0.99, 0.29))
-          walkways.push(segment(this.track(s, tunnelRightWall(this.route, s) - .675, opposingTrackHeight(this.route, s) - .02),
-            this.track(next, tunnelRightWall(this.route, next) - .675, opposingTrackHeight(this.route, next) - .02), .99, .29))
+          const from = tunnelCrossSection(this.route, s), to = tunnelCrossSection(this.route, next)
+          // The tread stays at rail level while its base overlaps the lining and floor.
+          if (!average) walkways.push(segment(this.track(s, from.left + .47, -.105),
+            this.track(next, to.left + .47, -.105), 1.16, .46))
+          walkways.push(segment(this.track(s, from.right - .47, from.other - .105),
+            this.track(next, to.right - .47, to.other - .105), 1.16, .46))
         } else {
           const oppositeFrom = opposingTrackOffset(this.route, s), oppositeTo = opposingTrackOffset(this.route, next)
           const leftFrom = -2.9 - 5.85 * fromShoulder, leftTo = -2.9 - 5.85 * toShoulder
@@ -611,13 +615,14 @@ export class RailwayView {
       for (let s = Math.ceil(Math.max(start, a) / 26) * 26; s < Math.min(end, b); s += 26) {
         const yaw = this.signHeading(s)
         if (kind === 'tunnel') {
-          const rightWall = tunnelRightWall(this.route, s)
-          const otherHeight = opposingTrackHeight(this.route, s)
-          for (const [x, lift] of [[-5.8, 0], [rightWall - 1.885, otherHeight]]) {
+          const { left, right, other } = tunnelCrossSection(this.route, s)
+          for (const [x, wall, lift] of [[-5.8, left, 0], [right - 1.885, right, other]]) {
             const light = this.track(s, x, 6.88 + lift)
-            tunnelLamps.push(placement(light.x, light.y, light.z, 0.24, 0.13, 3.4, yaw))
+            tunnelLamps.push(placement(light.x, light.y, light.z, .24, .13, 3.4, yaw))
+            const bracket = this.track(s, (x + wall) / 2, 6.975 + lift)
+            lampBrackets.push(placement(bracket.x, bracket.y, bracket.z, Math.abs(wall - x) + .28, .12, .26, yaw))
           }
-          for (const [x, lift] of [[-7.12 - 1.7 * stationShoulder(this.route, s), 0], [rightWall - .065, otherHeight]]) {
+          for (const [x, lift] of [[left + .07, 0], [right - .065, other]]) {
             const seam = this.track(s, x, 3.35 + lift)
             seams.push(placement(seam.x, seam.y, seam.z, 0.14, 6.8, 0.22, yaw))
           }
@@ -631,9 +636,11 @@ export class RailwayView {
       }
     }
     if (walkways.length) {
-      batch(group, box, new T.MeshBasicMaterial({ color: '#524e49' }), walkways)
-      batch(group, box, new T.MeshBasicMaterial({ color: '#252e35' }), seams)
-      batch(group, box, new T.MeshBasicMaterial({ color: '#f1d3a8' }), tunnelLamps)
+      batch(group, box, new T.MeshBasicMaterial({ color: '#524e49' }), walkways).name = 'Tunnel maintenance walkways'
+      const metal = new T.MeshBasicMaterial({ color: '#252e35' })
+      batch(group, box, metal, seams)
+      batch(group, box, metal, lampBrackets).name = 'Tunnel lamp brackets'
+      batch(group, box, new T.MeshBasicMaterial({ color: '#f1d3a8' }), tunnelLamps).name = 'Tunnel lamps'
     }
     if (bridgeDeck.length) batch(group, box, material('#7e827e'), bridgeDeck.concat(pillars))
   }

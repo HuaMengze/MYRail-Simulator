@@ -559,6 +559,65 @@ const model = new Corridor(asset('terrain'), maps)
 }
 {
   const mrtTerrain = mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
+  const prototype = railwayView.RailwayView.prototype
+  const matrix = new Matrix4()
+  const insideInstance = (mesh, index, point) => {
+    mesh.getMatrixAt(index, matrix)
+    const local = point.clone().applyMatrix4(matrix.invert())
+    return Math.max(Math.abs(local.x), Math.abs(local.y), Math.abs(local.z)) < .501
+  }
+  for (const route of [...Object.values(routes), ...Object.values(mrt.putrajayaRoutes)]) {
+    const isMrt = route.electrification === 'third-rail'
+    const stations = isMrt ? [route.stations.find(stop => stop.platformLayout?.kind === 'stacked')]
+      : route.stations.filter(stop => stop.id === 'sentral' || stop.id === 'terminal2')
+    const source = isMrt ? mrtTerrain : model
+    const structures = renderedStructures(route).filter(([, , kind]) => kind === 'tunnel')
+    const view = Object.assign(Object.create(prototype), { route, corridor: source, structures })
+    for (const station of stations) {
+      const [from, to] = structures.find(([a, b]) => a <= station.position && station.position <= b)
+      const start = Math.max(from, station.position - 50), end = Math.min(to, station.position + 50)
+      const scene = new Group()
+      view.makeStructures(scene, start, end)
+      scene.updateMatrixWorld(true)
+      const lining = scene.getObjectByName('tunnel lining')
+      const walkway = scene.getObjectByName('Tunnel maintenance walkways')
+      const lamps = scene.getObjectByName('Tunnel lamps')
+      const brackets = scene.getObjectByName('Tunnel lamp brackets')
+      assert(brackets.count > 0 && brackets.count === lamps.count)
+      function wallAt(position, wall, height) {
+        const origin = view.track(position, wall * .83, height)
+        const direction = view.track(position, wall * 1.2, height).sub(origin).normalize()
+        const hit = new Raycaster(origin, direction, 0, 5).intersectObject(lining)[0]
+        assert(hit, station.name + ' tunnel wall must exist')
+        return hit.point
+      }
+      let i = 0
+      for (let position = Math.ceil(start / 26) * 26; position < end; position += 26) {
+        const { left, right, other } = tunnelCrossSection(route, position)
+        for (const [wall, x, lift] of [[left, -5.8, 0], [right, right - 1.885, other]]) {
+          assert(insideInstance(brackets, i, wallAt(position, wall, 6.975 + lift)),
+            route.direction + ' ' + station.name + ' lamp bracket must reach the rendered wall')
+          const joint = view.track(position, x, 6.925 + lift)
+          assert(insideInstance(brackets, i, joint) && insideInstance(lamps, i, joint),
+            route.direction + ' ' + station.name + ' lamp must attach to its bracket')
+          i++
+        }
+      }
+      for (let position = start + 2.5; position < end - 2.5; position += 5) {
+        const { right, other } = tunnelCrossSection(route, position)
+        for (const localHeight of [-.29, .02]) {
+          const joint = wallAt(position, right, other + localHeight)
+          assert(Array.from({ length: walkway.count }, (_, index) => index).some(index => insideInstance(walkway, index, joint)),
+            route.direction + ' ' + station.name + ' maintenance walkway must meet the rendered wall at tread and slab level')
+        }
+      }
+      prototype.disposeMeshes(scene)
+    }
+  }
+  console.log('Tunnel lamp mounts and walkways meet rendered lining at KL Sentral, KLIA T2 and stacked MRT platforms.')
+}
+{
+  const mrtTerrain = mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
   const mrtTrain = mrtFleet.createPutrajayaFleet().player
   const prototype = railwayView.RailwayView.prototype
   for (const route of [...Object.values(routes), ...Object.values(mrt.putrajayaRoutes)]) {

@@ -13,7 +13,7 @@ import { StationClearance, stationShoulder } from './station-clearance'
 import { corridorFrame, groundOffset, mappedHeight } from './corridor-ground'
 import { corridorTerrainGeometry } from './corridor-terrain'
 import { trackRainExposure } from '../routes/rail-cover'
-import { boardingEdge, laidOutStations, opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing, sidePlatformShoulder, sidePlatformWidth } from '../routes/platform-layout'
+import { boardingEdge, opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing, sidePlatformShoulder, sidePlatformWidth } from '../routes/platform-layout'
 import { Atmosphere, dryWiperAngle, setWetSurface, tagTrackWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
 import type { ListeningPosition, PlatformSpeaker } from '../audio/sound'
@@ -911,19 +911,25 @@ export class RailwayView {
 
   enterPhoto(state: Snapshot) {
     const front = state.position + this.playerFrontOffset
-    const tunnel = this.inTunnel(front)
-    const platform = laidOutStations(this.route).find(station => Math.abs(state.position - station.position) <= station.platformLength / 2)
+    const platform = overviewPlatformAt(this.route.stations, state.position)
     const salak = this.salakRoofCenter !== undefined && Math.abs(state.position - this.salakRoofCenter) <= 70
       ? this.track(this.salakRoofCenter + 14, -5.1, 2.85) : undefined
     const terminalOne = this.route.stations.find(station => station.id === 'terminal1' && Math.abs(state.position - station.position) <= 46)
     const airportEye = terminalOne && this.track(front + 7, -3.55, 2.24)
-    const eye = salak ?? airportEye ?? (platform ? this.track(Math.min(front + 4, platform.position + platform.platformLength / 2 - 2),
-      platform.platformLayout.kind === 'island' ? platform.platformLayout.trackSpacing * .68 : -6.2, 4.5)
-      : this.track(front + (tunnel ? -26 : 10), tunnel ? 2.8 : 14, tunnel ? 4.65 : 7.9))
+    const platformEnd = platform ? platform.position + platform.platformLength / 2 : Infinity
+    const layout = platform?.platformLayout
+    const tunnel = this.inTunnel(front)
+    const besidePlatform = platform && platformEnd >= front + 4
+    const eye = salak ?? airportEye ?? (besidePlatform
+      ? this.track(Math.min(front + (layout ? 4 : 12), platformEnd - 2),
+        layout?.kind === 'island' ? layout.trackSpacing * .68 : layout ? -6.2 : -4.55,
+        layout ? 4.5 : 2.65)
+      : tunnel ? this.track(front + 12, -3.5, 2.65) : this.track(front + 10, 14, 7.9))
+    const target = this.track(front - (salak || airportEye || layout ? 19 : 4), 0, 1.85)
     const transfer = this.interchange && Math.abs(state.position - this.interchange.playerStop) <= 50
       ? this.interchangeView?.photoView(this.track(this.interchange.playerStop)) : undefined
     this.photo = transfer ? new PhotoCamera(transfer.eye, transfer.target)
-      : new PhotoCamera(eye, this.track(front - 19, 0, 1.85))
+      : new PhotoCamera(eye, target)
     if (!this.playerTrain.root.visible) this.doorAmount = state.doors ? 1 : 0
     this.cab.visible = false
     this.resize()

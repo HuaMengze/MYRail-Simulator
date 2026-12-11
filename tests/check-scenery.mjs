@@ -521,6 +521,43 @@ const model = new Corridor(asset('terrain'), maps)
   for (const train of trains) railwayView.RailwayView.prototype.disposeMeshes(train.root)
 }
 {
+  const prototype = railwayView.RailwayView.prototype
+  const train = erlFleet.createErlFleet('transit').player
+  const place = new placement.TrainPlacement()
+  for (const route of Object.values(routes)) {
+    const structures = renderedStructures(route)
+    const playerFrontOffset = placement.trainFrontOffset(route, train.layout)
+    const view = Object.assign(Object.create(prototype), {
+      route, corridor: model, structures, playerFrontOffset, playerTrain: train,
+      shelter: new weatherShelter.RailwayWeatherShelter(route, structures),
+      cab: {}, resize() {}, makeErlWayfinding() {}, makeStopSign() {},
+    })
+    const sentral = route.stations.find(stop => stop.id === 'sentral')
+    const scene = new Group()
+    view.makeStation(scene, sentral)
+    const bore = structures.find(([from, to, kind]) => kind === 'tunnel' && from <= sentral.position && to >= sentral.position)
+    assert(bore, route.direction + ': cover the KL Sentral tunnel')
+    tunnel.makeTunnelShell(scene, route, (s, x, y) => view.track(s, x, y),
+      Math.max(bore[0], sentral.position - 130), Math.min(bore[1], sentral.position + 130), false, false)
+    scene.updateMatrixWorld(true)
+    const position = sentral.position
+    place.place(train, position + playerFrontOffset, 1, s => view.track(s, 0, .13))
+    train.root.updateMatrixWorld(true)
+    view.enterPhoto({ position, doors: false })
+    const { position: origin, yaw, pitch } = view.photo
+    const aim = new Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch))
+    const ray = new Raycaster(new Vector3(origin.x, origin.y, origin.z), aim, 0, 40)
+    const carHit = ray.intersectObject(train.cars[0])[0]
+    assert(carHit, route.direction + ': photo must frame the leading car from the nose side')
+    assert(carHit.distance > 8, route.direction + ': photo must start clear of the nose')
+    assert(!ray.intersectObject(scene).some(hit => hit.distance < carHit.distance),
+      route.direction + ': KL Sentral platform and tunnel should leave the leading car visible')
+    prototype.disposeMeshes(scene)
+  }
+  prototype.disposeMeshes(train.root)
+  console.log('KL Sentral photo starts clear of the train and frames the leading car in both directions.')
+}
+{
   const mrtTerrain = mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
   const mrtTrain = mrtFleet.createPutrajayaFleet().player
   const prototype = railwayView.RailwayView.prototype

@@ -941,7 +941,10 @@ export function App() {
     function onKey(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey || menuRef.current?.open || routeRef.current?.open || helpRef.current?.open || historyRef.current?.open || checkpointRef.current?.open) return
       const key = event.key.toLowerCase()
-      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
+      if (event.target instanceof HTMLInputElement && event.target.type === 'range') {
+        // Up and Down must adjust the focused range instead of changing traction elsewhere.
+        if (key === 'arrowup' || key === 'arrowdown') return
+      } else if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
       if (photoRef.current) {
         if (Object.hasOwn(photoKeys, key)) {
           event.preventDefault()

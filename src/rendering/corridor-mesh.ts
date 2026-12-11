@@ -110,6 +110,9 @@ const steel = new T.Color('#889398')
 const openShelter = new Set<BuildingStyle>(['platform', 'roof'])
 const sentralFoundationDepth = 16
 const sentralFoundationEnd = 3500
+// Canonical ERL chainage around both airport terminals, in either travel direction.
+const airportFoundationStart = 55000
+const airportFoundationDepth = 8
 // The city data contains this housing outline twice, including a taller parking volume on the same polygon.
 const duplicateSentralHousing = 1324054859
 
@@ -182,7 +185,7 @@ function buildingLevel(row: Building, height: Height): readonly [number, number]
 }
 
 function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: Label,
-  track: (s: number) => { x: number; z: number }, sentralFoundations: boolean) {
+  track: (s: number) => { x: number; z: number }, erlScenery: boolean) {
   const [reference, id, style, name, , minHeight, x, z, outline, holes] = row
   const [base, top] = buildingLevel(row, height)
   const color = new T.Color(wallColors[style]).multiplyScalar(0.85 + (id % 21) / 100)
@@ -191,10 +194,11 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
   const nearest = track(reference)
   const glass = !['roof', 'platform', 'depot', 'parking', 'tower', 'towerGlass'].includes(style)
   const shelter = openShelter.has(style)
-  const downtown = sentralFoundations && reference < sentralFoundationEnd
-  // The visible terrain is triangulated. The city footing embeds below the
-  // analytical grade so slopes and coarse outer terrain cannot expose a gap.
-  const embed = downtown ? sentralFoundationDepth : .35
+  const downtown = erlScenery && reference < sentralFoundationEnd
+  const airport = erlScenery && reference >= airportFoundationStart
+  // The visible terrain is triangulated. Leave room below the analytical
+  // grade for slopes and coarse outer terrain around KL Sentral and KLIA.
+  const embed = downtown ? sentralFoundationDepth : airport ? airportFoundationDepth : .35
   const grounded = !shelter && (!minHeight || (downtown && style === 'sentral'))
   const edgeBase = top - 0.38
   let labelEdge: { x: number; z: number; face: number; width: number; score: number } | undefined
@@ -527,7 +531,7 @@ function placeAircraft(batch: MeshBatch, region: Region, height: Height) {
 }
 
 export function makeMappedScenery(group: T.Group, region: Region, height: Height, label: Label,
-  track: (s: number) => { x: number; z: number }, stationClearance?: StationClearance, sentralFoundations = false) {
+  track: (s: number) => { x: number; z: number }, stationClearance?: StationClearance, erlScenery = false) {
   const buildings = new MeshBatch()
   const groundFeatures = new MeshBatch()
   const waterFeatures = new MeshBatch()
@@ -542,9 +546,9 @@ export function makeMappedScenery(group: T.Group, region: Region, height: Height
     label(text, x, y, z, facing, width)
   }
   for (const row of region.buildings) {
-    if (sentralFoundations && row[1] === duplicateSentralHousing) continue
+    if (erlScenery && row[1] === duplicateSentralHousing) continue
     buildings.clip = stationClearance?.forFootprint(row[8])
-    makeBuilding(buildings, row, height, clearLabel, track, sentralFoundations)
+    makeBuilding(buildings, row, height, clearLabel, track, erlScenery)
   }
   for (const area of region.areas) {
     groundFeatures.clip = waterFeatures.clip = stationClearance?.forMappedSurface(area[4])

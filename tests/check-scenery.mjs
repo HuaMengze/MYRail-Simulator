@@ -495,9 +495,10 @@ for (const route of Object.values(routes)) {
     return new Vector3(x, y, z)
   }, structures)
   const downtown = [model.position(route, -546), model.position(route, 2184)].sort((a, b) => a - b)
+  const terminals = [model.position(route, 55500), model.position(route, 59450)].sort((a, b) => a - b)
   const land = []
   const groundMaterial = new MeshBasicMaterial({ side: DoubleSide })
-  for (let start = Math.floor(downtown[0] / 546) * 546; start <= downtown[1]; start += 546) {
+  for (const [from, to] of [downtown, terminals]) for (let start = Math.floor(from / 546) * 546; start <= to; start += 546) {
     const region = model.region(route, start, start + 546)
     const geometry = terrainMesh.corridorTerrainGeometry(route, model, structures, frame, start, start + 546, region)
     land.push(new Mesh(geometry, groundMaterial))
@@ -540,15 +541,20 @@ for (const route of Object.values(routes)) {
     }
   }
   assert(piers > 0, 'Cover actual city viaduct supports')
-  for (const [id, edge, fraction] of [[1131917606, 3, .02], [261874705, 10, .02], [638688527, 6, .5]]) {
+  const wallFixtures = [
+    [1131917606, 3, .02], [261874705, 10, .02], [638688527, 6, .5],
+    [6848621, 191, .5], [24668258, 11, .02], [1033454787, 4, .5], [1033454803, 1, .5],
+  ]
+  for (const [id, edge, fraction] of wallFixtures) {
     const building = maps.buildings.find(row => row[1] === id)
     const [reference, , , , , , , , outline] = building
     const i = edge * 2, j = (i + 2) % outline.length
     const a = new Vector3(outline[i], 0, outline[i + 1]), b = new Vector3(outline[j], 0, outline[j + 1])
     const point = a.clone().lerp(b, fraction)
     const grade = new Raycaster(point.clone().setY(350), down, 0, 500).intersectObjects(land)[0]?.point.y
-    assert(Number.isFinite(grade), 'The fixture must sit over the actual city terrain mesh')
-    const flat = model.region(route, downtown[0], downtown[1])
+    assert(Number.isFinite(grade), 'The fixture must sit over the rendered terrain mesh')
+    const s = model.position(route, reference)
+    const flat = model.region(route, s - 100, s + 100)
     const group = new Group()
     makeMappedScenery(group, { ...flat, buildings: [building], areas: [], paths: [] },
       (s, x, z) => ground.mappedHeight(route, model, structures, frame, s, x, z), () => {},
@@ -557,11 +563,11 @@ for (const route of Object.values(routes)) {
     const normal = new Vector3(a.z - b.z, 0, b.x - a.x).normalize()
     point.y = grade + .05
     const ray = new Raycaster(point.clone().addScaledVector(normal, .18), normal.negate(), 0, .36)
-    assert(ray.intersectObject(wall).length, `${route.direction}: city building ${id} meets rendered street grade`)
+    assert(ray.intersectObject(wall).length, `${route.direction}: building ${id} meets rendered ground`)
     const vertices = wall.geometry.getAttribute('position')
     for (let vertex = 0; vertex < vertices.count; vertex++) {
       const point = [vertices.getX(vertex), vertices.getY(vertex), vertices.getZ(vertex)]
-      assert(!envelope.contains(point, -.025), 'City foundations must stay out of the two railway tracks')
+      assert(!envelope.contains(point, -.025), 'Foundations must stay out of the two railway tracks')
     }
     wall.geometry.dispose()
     wall.material.dispose()
@@ -576,7 +582,7 @@ for (const route of Object.values(routes)) {
   for (const terrain of land) terrain.geometry.dispose()
   groundMaterial.dispose()
 }
-console.log('KL Sentral city walls reach the rendered ground, and duplicate surfaces and stop signs clear both directions.')
+console.log('KL Sentral and KLIA terminal walls reach the rendered ground and clear both tracks in both directions.')
 for (const route of Object.values(routes)) {
   const structures = renderedStructures(route)
   const frame = s => ground.corridorFrame(route, model, s)

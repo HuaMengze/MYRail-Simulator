@@ -820,10 +820,6 @@ export function App() {
     else configure(draft.direction, draft.startIndex, draft.service, draft.diagramId, draft.mode === 'passenger')
     menuRef.current?.close()
   }
-  function openMenuDialog(dialog: HTMLDialogElement | null) {
-    menuRef.current?.close()
-    dialog?.showModal()
-  }
   function openCheckpoint() {
     setSlotFeedback(null)
     setSlot(browserSlot())
@@ -850,6 +846,7 @@ export function App() {
     trafficClock.current = identity.mrtTraffic ?? identity.erlTraffic
     installRun(sim, cues, identity.id, identity.startIndex, identity.diagramId, announcement, lesson, latest.run.environment, latest.run.passenger, { restoredClock: latest.run.environmentClock })
     checkpointRef.current?.close()
+    menuRef.current?.close()
   }
   function reset() {
     if (lessonRef.current) startLesson()
@@ -1091,9 +1088,9 @@ export function App() {
           <button className="header-button icon-only" onClick={() => menuRef.current?.close()} aria-label={session.resume} title={session.resume}><X size={19} /></button></div>
         {setup && <RunSetup initial={setup} locale={locale} launch={launchSetup} />}
         <div className="drive-menu-links">
-          <button className="header-button" onClick={() => { menuRef.current?.close(); openCheckpoint() }}><HardDrive size={16} />{checkpoint.title}</button>
-          <button className="header-button" onClick={() => openMenuDialog(historyRef.current)}><History size={16} />{schedule.history}</button>
-          <button className="header-button" onClick={() => openMenuDialog(helpRef.current)}><CircleHelp size={16} />{t.help}</button>
+          <button className="header-button" onClick={openCheckpoint}><HardDrive size={16} />{checkpoint.title}</button>
+          <button className="header-button" onClick={() => historyRef.current?.showModal()}><History size={16} />{schedule.history}</button>
+          <button className="header-button" onClick={() => helpRef.current?.showModal()}><CircleHelp size={16} />{t.help}</button>
           <button className="header-button" onClick={() => { menuRef.current?.close(); reset() }}><RotateCcw size={16} />{t.reset}</button>
         </div>
         <DrivePreferences locale={locale} setLocale={setLocale} audio={audio} toggleAudio={toggleAudio} environment={environment}
@@ -1103,6 +1100,6 @@ export function App() {
     <RouteDialog routeRef={routeRef} route={route} state={state} locale={locale} startIndex={startIndex} diagram={diagram} canReplay={Boolean(lastAnnouncement)} replay={replay} />
     <CheckpointDialog checkpointRef={checkpointRef} locale={locale} slot={slot} slotFeedback={slotFeedback} ended={ended} saveCheckpoint={saveCheckpoint} resumeCheckpoint={resumeCheckpoint} />
     <HistoryDialog historyRef={historyRef} locale={locale} history={history} />
-    <ControlsDialog helpRef={helpRef} locale={locale} lessonActive={Boolean(lessonStep)} startLesson={startLesson} />
+    <ControlsDialog helpRef={helpRef} locale={locale} lessonActive={Boolean(lessonStep)} startLesson={() => { menuRef.current?.close(); startLesson() }} />
   </>
 }

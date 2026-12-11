@@ -20,7 +20,6 @@ body { overflow: hidden; }
 .ride-speed { min-width: 58px; font-size: 12px; padding: 0 6px; color: #edf2f8; background: #0d1622ed; border: 1px solid #8898a544; border-radius: 6px; }
 .hint { min-height: 0; max-width: 390px; }
 .drive-dock .announcement { position: static; max-width: min(480px, 100%); }
-.viewport:has(.finish-overlay) .announcement { max-width: min(450px, calc(100% - 20px)); }
 .finish-overlay { background: #09121951; }
 .finish-card { background: #14232df2; }
 .viewport .tutorial-panel { position: absolute; top: 61px; left: 14px; max-width: min(560px, calc(100vw - 28px)); padding: 8px 10px; background: #102029e8; }
@@ -141,6 +140,8 @@ body { overflow: hidden; }
   .touch-controls > [role="group"] { grid-template-columns: 44px minmax(0, 1fr) 44px; }
   .touch-controls .glass-button { min-height: 44px; }
   .announcement { max-height: 85px; overflow-y: auto; pointer-events: auto; }
+  .finish-overlay { padding-block-start: max(54px, calc(env(safe-area-inset-top) + 52px)); }
+  .finish-actions button { min-height: 44px; }
 }
 @media (max-width: 690px) and (orientation: portrait), (max-width: 460px) {
   .drive-dock { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }

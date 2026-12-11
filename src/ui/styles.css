@@ -124,8 +124,6 @@ kbd { background: #0d1420; border: 1px solid #35445c; border-radius: 4px; paddin
 .announcement { position: absolute; inset: auto auto 59px 14px; max-width: min(570px, calc(100% - 28px)); display: flex; gap: 9px; padding: 8px 10px; border: 1px solid #626477; border-radius: 7px; background: #0b1424ed; color: #eaedf5; z-index: 2; font-size: 12px; line-height: 1.32; }
 .announcement svg { flex: none; color: var(--accent); }
 .announcement p + p { margin-top: 4px; color: #b8c4d8; }
-.viewport:has(.finish-overlay) .announcement { inset: auto 14px 10px; margin: 0 auto; }
-.viewport:has(.finish-overlay) .finish-overlay { padding-bottom: 83px; }
 .geo-map { border: 1px solid #29374c; border-radius: 7px; background: radial-gradient(ellipse at center, #172639, #0f1825); }
 [data-map-service="transit"] { --map-color: #69c9f6; }
 [data-map-service="express"] { --map-color: #c598ff; }
@@ -157,8 +155,9 @@ kbd { background: #0d1420; border: 1px solid #35445c; border-radius: 4px; paddin
 @media (max-width: 650px) {
   .announcement { bottom: 53px; left: 8px; max-width: calc(100% - 16px); font-size: 10px; }
 }
-.finish-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #0a111ac4; padding: 8px; overflow: auto; }
-.finish-card { width: min(100%, 330px); padding: 16px; background: #151f2e; border: 1px solid #455368; border-radius: 12px; text-align: center; }
+.finish-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; background: #0a111ac4; padding: 8px; overflow: auto; }
+.finish-card { flex: none; width: min(100%, 330px); margin-block: auto; padding: 16px; background: #151f2e; border: 1px solid #455368; border-radius: 12px; text-align: center; }
+.finish-overlay .announcement { position: static; flex: none; max-width: min(450px, 100%); }
 .finish-icon { display: inline-grid; place-items: center; width: 39px; height: 39px; color: var(--accent); background: #332a24; border-radius: 10px; margin-bottom: 5px; }
 .finish-card h2 { font-size: 18px; }
 .total { font: 700 43px/1.2 Consolas, monospace; color: var(--accent); margin: 3px 0; }
@@ -194,8 +193,7 @@ kbd { background: #0d1420; border: 1px solid #35445c; border-radius: 4px; paddin
   .viewport { min-height: 255px; height: 58vw; max-height: 420px; }
   .layout:fullscreen .viewport { height: 58vw; min-height: 255px; }
   .scene-top, .scene-bottom { padding: 8px; }
-  .finish-overlay { align-items: start; }
-  .finish-card { margin: auto 0; padding: 8px; }
+  .finish-card { padding: 8px; }
   .finish-icon { width: 31px; height: 31px; }
   .total { font-size: 28px; }
 }

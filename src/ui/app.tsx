@@ -1058,7 +1058,6 @@ export function App() {
               apply={apply} horn={playHorn} cycleWipers={cycleWipers} openHelp={() => helpRef.current?.showModal()}
               routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControlsOverride(!screenControls)} />}
           </div>
-          {ended && announcement}
           {ended && <div className="finish-overlay">
             <div className="finish-card" role="status">
               <span className="finish-icon">{state.phase === 'complete' && lessonOutcome !== 'incomplete' ? <Trophy size={24} /> : <TriangleAlert size={24} />}</span>
@@ -1077,6 +1076,7 @@ export function App() {
                 <button className="header-button" ref={photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)}><Camera size={16} />{photography.title}</button></div>
               {transferActions.length > 0 && <div className="finish-actions">{transferActions}</div>}
             </div>
+            {announcement}
           </div>}
         </section>
       </div>

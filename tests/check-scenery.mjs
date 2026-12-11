@@ -495,7 +495,7 @@ for (const route of Object.values(routes)) {
     const { x, y, z } = frame(s)
     return new Vector3(x, y, z)
   }, structures)
-  const downtown = [model.position(route, -546), model.position(route, 2184)].sort((a, b) => a - b)
+  const downtown = [model.position(route, -546), model.position(route, 2730)].sort((a, b) => a - b)
   const terminals = [model.position(route, 55500), model.position(route, 59450)].sort((a, b) => a - b)
   const land = []
   const groundMaterial = new MeshBasicMaterial({ side: DoubleSide })
@@ -542,6 +542,25 @@ for (const route of Object.values(routes)) {
     }
   }
   assert(piers > 0, 'Cover actual city viaduct supports')
+  const roads = new Group()
+  const cityRegion = model.region(route, downtown[0], downtown[1])
+  makeMappedScenery(roads, {
+    ...cityRegion, buildings: [], areas: [], paths: cityRegion.paths.filter(row => row[1] === 'road' || row[1] === 'street'),
+  }, (s, x, z) => ground.mappedHeight(route, model, structures, frame, s, x, z), () => {},
+  s => route.point(model.position(route, s)), envelope, true)
+  for (const [x, z] of [[-1082.85, 843.145], [-1069.72, 2099.215]]) {
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const face = new Vector3(x + dx * .9, 350, z + dz * .775)
+      const grade = new Raycaster(face, down, 0, 500).intersectObjects(land)[0]?.point.y
+      assert(Number.isFinite(grade), 'The road pier fixture must sit over the rendered ground')
+      face.y = grade + .14
+      const inward = new Vector3(-dx, 0, -dz)
+      const hit = new Raycaster(face.addScaledVector(inward, -.22), inward, 0, .44).intersectObject(roads)[0]
+      assert(hit && Math.abs(hit.distance - .22) < .02,
+        `${route.direction}: road pier at ${x}, ${z} has a closed face at ground level`)
+    }
+  }
+  railwayView.RailwayView.prototype.disposeMeshes(roads)
   const wallFixtures = [
     [1131917606, 3, .02], [261874705, 10, .02], [638688527, 6, .5],
     [6848621, 191, .5], [24668258, 11, .02], [1033454787, 4, .5], [1033454803, 1, .5],

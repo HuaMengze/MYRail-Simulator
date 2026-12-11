@@ -113,6 +113,7 @@ const sentralFoundationEnd = 3500
 // Canonical ERL chainage around both airport terminals, in either travel direction.
 const airportFoundationStart = 55000
 const airportFoundationDepth = 8
+const roadPierEmbed = 5
 // The city data contains this housing outline twice, including a taller parking volume on the same polygon.
 const duplicateSentralHousing = 1324054859
 
@@ -134,6 +135,20 @@ function ribbonBetween(batch: MeshBatch, a: Point, b: Point, na: Offset, nb: Off
 }
 
 function rising(p: Point, offset: number): Point { return [p[0], p[1] + offset, p[2]] }
+
+function makeRoadPier(batch: MeshBatch, [x, deck, z]: Point, ground: number) {
+  const head = deck - .4
+  const foot = ground - roadPierEmbed
+  const corners: Point[] = [
+    [x - .9, head, z - .775], [x - .9, head, z + .775],
+    [x + .9, head, z + .775], [x + .9, head, z - .775],
+  ]
+  for (const [i, a] of corners.entries()) {
+    const b = corners[(i + 1) % corners.length]
+    batch.quad(a, b, [b[0], foot, b[2]], [a[0], foot, a[2]], concrete)
+  }
+}
+
 function between(a: Point, b: Point, t: number): Point {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
@@ -437,8 +452,8 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
       const p = between(a, b, 0.5)
       const base = height((points[i * 3 - 1] + points[i * 3 + 2]) / 2, p[0], p[2])
       if (Math.min(base.gap, base.opposing?.gap ?? Infinity) > 9 && p[1] - base.ground > 2.4) {
-        boxBetween(batch, [p[0] - 0.9, p[1] - 0.4, p[2]], [p[0] + 0.9, p[1] - 0.4, p[2]],
-          1.55, p[1] - base.ground, 0, concrete)
+        // Embed below the mapped grade so valleys in the triangulated ground do not expose a gap.
+        makeRoadPier(batch, p, base.ground)
         lastPier = paintedMetres
       }
     }

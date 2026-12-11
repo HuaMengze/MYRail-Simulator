@@ -35,10 +35,11 @@ if (scripts[0].fileName !== scriptPath?.slice(2) || !style || style.type !== 'as
 const js = scripts[0].code
 const css = String(style.source)
 
-const [geometry, announcements, notices] = await Promise.all([
+const [geometry, announcements, notices, projectLicense] = await Promise.all([
   resourceFiles('geography', '.json'),
   resourceFiles('pa', '.mp3'),
   readdir(new URL('notices/', publicFiles)),
+  readFile(new URL('../LICENSE', import.meta.url), encoding),
 ])
 if (!geometry.includes('geography/corridor.json') || !geometry.includes('geography/terrain.json') || announcements.length === 0) {
   throw new Error('The production build is missing scenery or announcement files.')
@@ -48,7 +49,8 @@ const assets = await Promise.all([
   ...announcements.map(file => makeEmbeddedAsset(file, 'audio/mpeg')),
 ])
 const thirdParty = await Promise.all(notices.sort().map(file => readFile(new URL('notices/' + file, publicFiles), encoding)))
-const licenseText = thirdParty.join('\n\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+const licenseText = [projectLicense, ...thirdParty].join('\n\n')
+  .replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 page = page.replace(scriptTag, () => '<script type="module">\n' + js.replace(/<\/script/gi, '<\\/script') + '\n</script>')
   .replace(cssLink, () => '<style>\n' + css.replace(/<\/style/gi, '<\\/style') + '\n</style>')
   .replace('</body>', () => '\n' + assets.join('\n') +

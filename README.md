@@ -82,7 +82,7 @@ npm run preview
 
 交付包包含预构建的 `dist/`。它可以部署到静态文件服务器，也可以用 `python -m http.server 8080 --bind 127.0.0.1 --directory dist` 在本机运行。地图几何、地形高程和报站音频随项目提供，游戏运行无需后端、地图服务或在线语音 API。
 
-版本历史、Beta 验收和后续维护步骤见 [更新记录](UPDATE.md)。原创项目代码采用 [MIT 许可证](LICENSE)。地图、高程、第三方代码和素材的条款见 [第三方来源和许可](public/notices/README.md)。
+版本历史、Beta 验收和后续维护步骤见 [更新记录](UPDATE.md)。原创项目代码采用 [MIT 许可证](LICENSE)。地图、高程、第三方代码和素材的条款见 [第三方来源和许可](public/notices/README.md)。静态构建在 `dist/notices/` 附带许可，单文件 HTML 在文件内附带相同说明。
 
 ## KLIA Ekspres
 

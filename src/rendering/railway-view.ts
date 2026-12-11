@@ -562,13 +562,20 @@ export class RailwayView {
     for (const station of this.route.stations) {
       if (station.position >= start && station.position < end) this.makeStation(group, station)
     }
+    this.makeSpeedSigns(group, start, end)
+  }
+
+  private makeSpeedSigns(group: T.Group, start: number, end: number) {
+    const lateral = -2.6
     for (const { from, limit } of this.route.speedZones.slice(1)) {
       const s = from + this.playerFrontOffset
       if (s < start || s >= end) continue
+      const onBridge = this.structures.some(([a, b, kind]) => kind === 'bridge' && s >= a && s < b)
+      const foot = onBridge ? -.46 : Math.min(-.05, this.groundOffset(s, lateral) - .12)
       const sign = new T.Group()
-      sign.position.copy(this.track(s, 2.5))
+      sign.position.copy(this.track(s, lateral))
       sign.rotation.y = this.signHeading(s)
-      addBox(sign, material('#7d8377'), 0, 0.98, 0, 0.08, 2, 0.08)
+      addBox(sign, material('#7d8377'), 0, (1.98 + foot) / 2, 0, 0.08, 1.98 - foot, 0.08)
       this.sign(sign, String(limit), 0, 2.1, 0, 0.8, 0.6, '#e9d399', '#1a2226')
       group.add(sign)
     }
@@ -604,7 +611,6 @@ export class RailwayView {
         }
       }
       for (let s = Math.ceil(Math.max(start, a) / 26) * 26; s < Math.min(end, b); s += 26) {
-        const p = this.track(s, kind === 'tunnel' ? -5.8 : opposingTrackOffset(this.route, s) / 2, kind === 'tunnel' ? 6.88 : -3.45)
         const yaw = this.signHeading(s)
         if (kind === 'tunnel') {
           const rightWall = tunnelRightWall(this.route, s)
@@ -617,7 +623,13 @@ export class RailwayView {
             const seam = this.track(s, x, 3.35 + lift)
             seams.push(placement(seam.x, seam.y, seam.z, 0.14, 6.8, 0.22, yaw))
           }
-        } else if (s >= a + 5 && s <= b - 5) pillars.push(placement(p.x, p.y, p.z, 2.46, 5.5, 2, yaw))
+        } else if (s >= a + 5 && s <= b - 5) {
+          const lateral = opposingTrackOffset(this.route, s) / 2
+          const head = -.94
+          const foot = Math.min(head - .15, this.groundOffset(s, lateral) - .45)
+          const p = this.track(s, lateral, (head + foot) / 2)
+          pillars.push(placement(p.x, p.y, p.z, 2.46, head - foot, 2, yaw))
+        }
       }
     }
     if (walkways.length) {

@@ -503,6 +503,43 @@ for (const route of Object.values(routes)) {
     land.push(new Mesh(geometry, groundMaterial))
   }
   const down = new Vector3(0, -1, 0)
+  const view = Object.assign(Object.create(railwayView.RailwayView.prototype), {
+    route, corridor: model, structures, playerFrontOffset: 0,
+    sign: (group, _label, _x, _y, _z, width) => { group.userData.width = width },
+  })
+  const signs = new Group()
+  view.makeSpeedSigns(signs, downtown[0], downtown[1])
+  assert(signs.children.length >= 3, 'Cover the known city speed boards')
+  for (const sign of signs.children) {
+    const zone = route.speedZones.find(({ from }) => view.track(from).distanceTo(sign.position) < 3)
+    assert(zone, 'Each board must remain at its speed zone')
+    const { x, z, nx, nz } = frame(zone.from)
+    for (const edge of [-1, 1]) {
+      const point = sign.localToWorld(new Vector3(edge * sign.userData.width / 2, 2.1, 0))
+      const lateral = (point.x - x) * nx + (point.z - z) * nz
+      assert(lateral < -1.7, `${route.direction}: speed board clears both tracks on the platform side`)
+    }
+  }
+  const viaduct = new Group()
+  view.makeStructures(viaduct, downtown[0], downtown[1])
+  let piers = 0
+  for (const batch of viaduct.children) {
+    if (!batch.isInstancedMesh) continue
+    for (let i = 0; i < batch.count; i++) {
+      const matrix = new Matrix4()
+      batch.getMatrixAt(i, matrix)
+      const width = new Vector3().setFromMatrixColumn(matrix, 0).length()
+      if (Math.abs(width - 2.46) > .01) continue
+      piers++
+      for (const x of [-.48, .48]) for (const z of [-.48, .48]) {
+        const base = new Vector3(x, -.5, z).applyMatrix4(matrix)
+        const grade = new Raycaster(base.clone().setY(350), down, 0, 500).intersectObjects(land)[0]?.point.y
+        assert(Number.isFinite(grade) && base.y <= grade + .02,
+          `${route.direction}: each city bridge pier must reach the rendered terrain across its footing`)
+      }
+    }
+  }
+  assert(piers > 0, 'Cover actual city viaduct supports')
   for (const [id, edge, fraction] of [[1131917606, 3, .02], [261874705, 10, .02], [638688527, 6, .5]]) {
     const building = maps.buildings.find(row => row[1] === id)
     const [reference, , , , , , , , outline] = building

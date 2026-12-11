@@ -6,6 +6,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
 let TrainSimulation, AnnouncementCues, routes, serviceRoutes, stopTolerance, RailTraffic, trainLength, sidingOffsetAt, EmuModel, legacyDiagramsFor, publishedDiagrams, findDiagram, timetableCalls, formatServiceClock, readRuns, storeRun, loadRun, saveRun, DrivingLesson, tutorialRoute, tutorialOrigin, lessonSteps, approachCue, defaultEnvironment, environmentAt, EnvironmentClock, Atmosphere, dryWiperAngle, setWetSurface, tagWetSurface, tagTrackWetSurface, erlVehicle, defineRoute, drivePassengerTrain, PhotoCamera
+let headlightModule
 let erlOpposingSchedule, erlFreeOpposingSchedule, putrajayaOpposingSchedule
 let driveServices, driveRoutesFor, driveVehicle
 let assessRun, erlTractionReference
@@ -48,6 +49,7 @@ try {
   assert.deepEqual(commands, [['powerUp', 2], ['powerUp', 2], ['emergency', undefined]])
   console.log('Cab touch and mouse gestures preserve pointer ownership and cancel safely.')
 
+  headlightModule = await vite.ssrLoadModule('/src/rendering/train-headlight.ts')
   const { putrajayaRoutes } = await vite.ssrLoadModule('/src/routes/putrajaya.ts')
   const { networkTransfer } = await vite.ssrLoadModule('/src/routes/network.ts')
   const { passengerTransfers } = await vite.ssrLoadModule('/src/gameplay/passenger-transfer.ts')
@@ -1438,8 +1440,29 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   const fog = environmentAt({ ...defaultEnvironment, weather: 'fog' }, 2.3)
   sky.update(fog, 10, 'open', false)
   assert(scene.fog.density > dryVisibility)
-  sky.update(environmentAt(defaultEnvironment, 2.3, 0), 0, 'open', true)
-  assert(sky.headlight.intensity > 400)
+  const { TrainHeadlight } = headlightModule
+  const lightScene = new Scene()
+  const headlight = new TrainHeadlight(lightScene)
+  assert.equal(headlight.beam.parent, lightScene)
+  assert.equal(headlight.beam.target.parent, lightScene)
+  const trainFront = { x: 5, y: 3, z: -8, nx: 1, nz: 0 }
+  const day = { daylight: 1, fog: 0 }
+  headlight.update(trainFront, 3, day, true)
+  assert.equal(headlight.beam.intensity, 365)
+  const tunnelBrightness = headlight.beam.intensity
+  sky.update(rain, 0, 'open', false)
+  sky.update(rain, 0, 'tunnel', false)
+  assert.equal(headlight.beam.intensity, tunnelBrightness, 'Moving the camera across a portal must not alter the train beam')
+  const downSlope = headlight.beam.target.position.y
+  assert(headlight.beam.target.position.z < headlight.beam.position.z)
+  headlight.update({ ...trainFront, nx: -1 }, 3.8, day, false)
+  assert(headlight.beam.target.position.z > headlight.beam.position.z, 'Return route must point in the opposite direction')
+  assert(headlight.beam.target.position.y < downSlope, 'A descending guideway lowers the beam')
+  const daylightIntensity = headlight.beam.intensity
+  headlight.update(trainFront, 2.2, { daylight: 0, fog: .5 }, false)
+  assert(headlight.beam.target.position.y > downSlope, 'A rising guideway lifts the beam')
+  assert(headlight.beam.intensity > Math.max(daylightIntensity, 400))
+  console.log('Directional train light follows grade, daylight and train shelter independently of the camera.')
   assert.equal(sky.update({ ...rain, wipers: 'off' }, 0, 'open', true), dryWiperAngle)
   assert(Math.abs(frames[0].windX - frames[16].windX) + Math.abs(frames[0].windZ - frames[16].windZ) > .1)
   const pavement = tagWetSurface(new MeshStandardMaterial({ color: '#606060', roughness: .85 }), .25, .28)

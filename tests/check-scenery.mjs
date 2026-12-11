@@ -34,6 +34,23 @@ try {
   await vite.close()
 }
 const { routes, serviceRoutes } = railway
+{
+  const prototype = railwayView.RailwayView.prototype
+  for (const [train, frontName, rearName] of [
+    [erlFleet.createErlFleet('transit').player, 'ERL headlight lens', 'ERL tail light lens'],
+    [erlFleet.createErlFleet('express').player, 'ERL headlight lens', 'ERL tail light lens'],
+    [mrtFleet.createPutrajayaFleet().player, 'MRT angled lamp', 'MRT angled lamp'],
+  ]) {
+    const headlights = train.cars[0].getObjectsByProperty('name', frontName)
+    const tailLights = train.cars.at(-1).getObjectsByProperty('name', rearName)
+    assert.equal(headlights.length, 2)
+    assert.equal(tailLights.length, 2)
+    assert(headlights.every(lens => lens.material.color.g > .7 && lens.material.color.b > .5))
+    assert(tailLights.every(lens => lens.material.color.r > .65 && lens.material.color.g < .25 && lens.material.color.b < .25))
+    prototype.disposeMeshes(train.root)
+  }
+}
+
 for (const route of Object.values(serviceRoutes).flatMap(Object.values)) {
   for (const [i, station] of route.stations.entries()) {
     const board = wayfinding.erlPlatformInfo(route, station)

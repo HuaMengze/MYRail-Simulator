@@ -164,7 +164,10 @@ export class EmuModel implements TrainModel {
         else {
           add(car, band, 0, 1.31, edge * 11.025, 1.94, 0.48, 0.07)
           add(car, glass, 0, 1.98, edge * 11.035, 1.74, 0.64, 0.07)
-          for (const side of [-1, 1]) add(car, front ? frontLight : rearLight, side * 0.72, 1.32, edge * 11.08, 0.31, 0.16, 0.04)
+          for (const side of [-1, 1]) {
+            const light = add(car, front ? frontLight : rearLight, side * .72, 1.32, edge * 11.08, .31, .16, .04)
+            light.name = front ? 'ERL headlight lens' : 'ERL tail light lens'
+          }
         }
       }
       if (!rear) this.connections.push(add(this.root, trim, 0, 0, 0, 1.74, 1.6 * car.scale.y, 1))

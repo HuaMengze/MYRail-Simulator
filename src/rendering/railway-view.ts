@@ -23,6 +23,7 @@ import { passingTrainSound, trainFrontOffset, TrainPlacement } from './train-pla
 import type { MovingConsist } from './train-placement'
 import type { PassingTrainSound } from '../audio/passing-trains'
 import { CabDesk } from './cab-desk'
+import { TrainHeadlight } from './train-headlight'
 import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
 import { passengerDisplayFor } from '../gameplay/passenger-display'
@@ -116,6 +117,7 @@ export class RailwayView {
   private renderer: T.WebGLRenderer
   private observer: ResizeObserver
   private atmosphere: Atmosphere
+  private headlight: TrainHeadlight
   private stationClearance: StationClearance
   private structures: readonly TrackStructure[]
   private trackExposure: ReturnType<typeof trackRainExposure>
@@ -160,6 +162,7 @@ export class RailwayView {
     if (fixedBuffer) this.renderer.domElement.style.objectFit = 'contain'
     host.append(this.renderer.domElement)
     this.atmosphere = new Atmosphere(this.scene, this.rig, this.cab)
+    this.headlight = new TrainHeadlight(this.scene)
     this.applyQuality()
     this.structures = renderedStructures(route)
     this.salakRoofCenter = route.stations.some(station => station.id === 'salak') ? corridor.position(route, salakRoofReference) : undefined
@@ -1306,9 +1309,7 @@ export class RailwayView {
       { x: heading.nz, z: -heading.nx }, cabVisible ? shelter : this.cabWeatherShelter(front),
       tunnelStationLight(this.route, position))
     if (this.cab.visible) this.desk.update(state)
-    const beam = this.atmosphere.headlight
-    beam.position.copy(this.track(front + .68, 0, 1.17))
-    beam.target.position.set(beam.position.x + heading.nz * 55, beam.position.y - .8, beam.position.z - heading.nx * 55)
+    this.headlight.update(heading, this.frame(TrainHeadlight.sampleBehind(front)).y, weather, this.inTunnel(front))
     const submitStart = work ? performance.now() : 0
     this.renderer.render(this.scene, this.camera)
     if (work) {

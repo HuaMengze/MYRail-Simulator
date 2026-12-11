@@ -6,7 +6,7 @@
 | `src/physics` | `motion.ts` 计算牵引、阻力、坡度、制动与加速度变化，`controls.ts` 定义当前输入档位 |
 | `src/routes` | `model.ts` 定义独立线路契约与校验，`erl.ts`、`track-data.ts` 和 `services.ts` 实现当前线路数据 |
 | `src/trains` | 车辆性能、尺寸、编组、模型接口与 ERL 模型。渲染器接收外部注入的车队模型及可选客厢相机坐标 |
-| `src/rendering` | Three.js 渲染、相机、分块场景与地图库渲染适配。`station-clearance.ts` 负责站台和洞口净空，`footprint-clearance.ts` 裁切重叠的架空通道，`train-placement.ts` 根据转向架采样计算车体姿态和连接。自由摄影位姿独立于列车运行，导出仅写入渲染画布 |
+| `src/rendering` | Three.js 渲染、相机、分块场景与地图库渲染适配。`station-clearance.ts` 负责站台和洞口净空，`footprint-clearance.ts` 裁切重叠的架空通道，`train-placement.ts` 根据转向架采样计算车体姿态和连接。自由摄影位姿独立于列车运行，导出仅写入渲染画布。`train-headlight.ts` 根据车头与轨面计算灯束，镜头环境由 `atmosphere.ts` 管理 |
 | `src/audio` | 声音播放、合成与车内广播 |
 | `src/signalling` | 区间闭塞、信号灯与列车保护曲线 |
 | `src/environment` | `weather-fronts.ts` 生成动态天气和湿度，`storm-lightning.ts` 计算闪电与雷声时序，`weather.ts` 混合天气与昼夜光照。环境时钟处理菜单暂停、倍速及 24 小时循环 |

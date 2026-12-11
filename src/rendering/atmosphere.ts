@@ -157,7 +157,6 @@ export class Atmosphere {
   private rain = rainVolume()
   private glass = cabDrops()
   private cabLight = new T.PointLight('#98c1c7', 0, 3.3, 1.8)
-  readonly headlight = new T.SpotLight('#fff4d7', 0, 110, .37, .64, 1.6)
   private scratchColor = new T.Color()
   private rainMotion = new RainMotion()
   private localWind = new T.Vector3()
@@ -167,7 +166,7 @@ export class Atmosphere {
 
   constructor(scene: T.Scene, private rig: T.Group, cab: T.Group) {
     scene.fog = this.fog
-    scene.add(this.sky, this.fill, this.sun, this.headlight, this.headlight.target)
+    scene.add(this.sky, this.fill, this.sun)
     rig.add(this.rain)
     this.cabLight.position.set(.22, .24, -.86)
     cab.add(this.glass, this.cabLight)
@@ -207,7 +206,6 @@ export class Atmosphere {
     this.fill.intensity = covered ? .40 + daylight*.15 + .84 * stationLight : .16 + daylight*(1.78 - clouds*.53) + .37 * flash
     this.sun.intensity = covered ? .04 : daylight*Math.max(0, environment.sunY) * (2.48 - clouds*2.25)
     this.sun.color.copy(this.scratchColor.copy(whiteSun).lerp(warmSun, twilight))
-    this.headlight.intensity = covered ? 365 : 100 + 390*(1-daylight) + 170*fog
     this.cabLight.intensity = inCab ? .45 + (covered ? 1.1 : (1-daylight)*1.2) : 0
 
     const outsideRain = shelter === 'open' ? rain : 0

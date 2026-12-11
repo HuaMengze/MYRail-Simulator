@@ -18,6 +18,7 @@ const parkAndRide = new Vector3(-1822.45, 25.8, 22462.1)
 const busAccess = new Vector3(-1818.4, busLanding.y, 22507)
 const busUpper = new Vector3(-1808.2, west.y, 22509.05)
 const hallWidth = 25.8
+export const erlTransferLanding = { x: -1756.45, z: 22524.35 }
 
 export function isPutrajayaTransferPath(path: Path) {
   if (path[1] !== 'walk' || (path[2] !== 1 && path[2] !== 2)) return false
@@ -28,7 +29,7 @@ export function isPutrajayaTransferPath(path: Path) {
       || at(0, busNorth.x, busNorth.z) || at(points.length - 3, busNorth.x, busNorth.z))
 }
 
-export function buildPutrajayaTransfer(box: BufferGeometry, terrain: Pick<ScenerySource, 'groundElevation'>) {
+export function buildPutrajayaTransfer(box: BufferGeometry, terrain: Pick<ScenerySource, 'groundElevation'>, erlDeckHeight: number) {
   const group = new Group()
   group.name = 'Putrajaya shared transfer concourse'
   const decks: Placement[] = [], roofs: Placement[] = [], lowerWalls: Placement[] = []
@@ -38,6 +39,13 @@ export function buildPutrajayaTransfer(box: BufferGeometry, terrain: Pick<Scener
   const offset = (p: Vector3, normal: Vector3, lateral: number, height: number) =>
     p.clone().addScaledVector(normal, lateral).setY(p.y + height)
   const widthAxis = (a: Vector3, b: Vector3) => new Vector3(a.z - b.z, 0, b.x - a.x).normalize()
+  const support = (batch: Placement[], head: Vector3, width: number, depth = width) => {
+    const grade = terrain.groundElevation(head.x, head.z)
+    if (head.y <= grade) return
+    // The visible ground is depressed beside the railway and triangulated on both approaches.
+    const foot = grade - 3.8
+    batch.push({ p: head.clone().setY((head.y + foot) / 2), s: new Vector3(width, head.y - foot, depth) })
+  }
   const buildLink = (a: Vector3, b: Vector3, width: number, height: number, stairOpening = false, openSides = false) => {
     const normal = widthAxis(a, b)
     const beam = (x: number, y: number, w: number, h: number) =>
@@ -145,14 +153,10 @@ export function buildPutrajayaTransfer(box: BufferGeometry, terrain: Pick<Scener
   for (const [fraction, lateral] of [[.04, -10.3], [.04, 10.3], [.20, -10.3], [.20, 10.3], [.39, -10.3], [.39, 10.3],
     [.88, -10.3], [.88, 10.3]]) {
     const p = offset(west.clone().lerp(east, fraction), hallNormal, lateral, -.44)
-    const ground = terrain.groundElevation(p.x, p.z)
-    const height = p.y - ground
-    if (height > .4) structure.push({ p: p.setY(ground + height / 2), s: new Vector3(.85, height, .85) })
+    support(structure, p, .85)
   }
   for (const p of [busLanding, busLanding.clone().lerp(busNorth, .48), busNorth]) {
-    const ground = terrain.groundElevation(p.x, p.z)
-    if (p.y - ground > .55) structure.push({ p: p.clone().setY((p.y + ground - .4) / 2),
-      s: new Vector3(.55, p.y - ground - .4, .55) })
+    support(structure, p.clone().setY(p.y - .4), .55)
   }
 
   // The western end is a station building, with the road-facing bays left open below its upper floor.
@@ -167,19 +171,16 @@ export function buildPutrajayaTransfer(box: BufferGeometry, terrain: Pick<Scener
     glass.push(segment(a.clone().setY(hallBase + 1.54), b.clone().setY(hallBase + 1.54), .09, 2.9))
     for (let i = 0; i <= 12; i++) {
       const p = a.clone().lerp(b, i / 12)
-      const ground = terrain.groundElevation(p.x, p.z)
-      if (ground < hallBase) {
-        busHall.push({ p: p.clone().setY((hallBase + ground) / 2), s: new Vector3(.56, hallBase - ground, .58) })
-      }
+      support(busHall, p.clone().setY(hallBase), .56, .58)
       structure.push({ p: p.setY(hallBase + 1.7), s: new Vector3(.16, 3.3, .16) })
     }
   }
 
   // Platform access is outside the western ERL canopy, where a landing can meet the platform without entering either track.
-  const liftBottom = new Vector3(-1760.65, 22.32, 22523.6)
+  const liftBottom = new Vector3(-1760.65, erlDeckHeight, 22523.6)
   const liftTop = liftBottom.clone().setY(west.y)
   const liftHeight = liftTop.y - liftBottom.y
-  const platformLanding = new Vector3(-1756.45, liftBottom.y, 22524.35)
+  const platformLanding = new Vector3(erlTransferLanding.x, erlDeckHeight, erlTransferLanding.z)
   decks.push(segment(liftBottom.clone().setY(liftBottom.y - .12), platformLanding.clone().setY(platformLanding.y - .12), 2.9, .24))
   for (const [dx, dz] of [[-1.35, -1.2], [-1.35, 1.2], [1.35, -1.2], [1.35, 1.2]]) {
     structure.push({ p: liftBottom.clone().add(new Vector3(dx, liftHeight / 2, dz)), s: new Vector3(.19, liftHeight, .19) })

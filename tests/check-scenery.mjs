@@ -4,9 +4,9 @@ import { BoxGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasic
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
-let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter, kliaPlatform, railwayView
+let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter, kliaPlatform, railwayView, putrajayaPlatform
 try {
-  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter, kliaPlatform, railwayView] = await Promise.all([
+  [railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter, kliaPlatform, railwayView, putrajayaPlatform] = await Promise.all([
     vite.ssrLoadModule('/src/routes/erl.ts'),
     vite.ssrLoadModule('/src/rendering/corridor.ts'),
     vite.ssrLoadModule('/src/rendering/corridor-mesh.ts'),
@@ -28,6 +28,7 @@ try {
     vite.ssrLoadModule('/src/rendering/weather-shelter.ts'),
     vite.ssrLoadModule('/src/rendering/klia-t1-platform.ts'),
     vite.ssrLoadModule('/src/rendering/railway-view.ts'),
+    vite.ssrLoadModule('/src/rendering/putrajaya-platform.ts'),
   ])
 } finally {
   await vite.close()
@@ -600,6 +601,58 @@ for (const route of Object.values(routes)) {
 }
 console.log('ERL terrain clearance verified in both directions at KL Sentral, Putrajaya and the airport tunnel.')
 {
+  const mrtTerrain = mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
+  const groundMaterial = new MeshBasicMaterial({ side: DoubleSide })
+  const down = new Vector3(0, -1, 0)
+  for (const route of [...Object.values(routes), ...Object.values(mrt.putrajayaRoutes)]) {
+    const isMrt = route.electrification === 'third-rail'
+    const modelForRoute = isMrt ? mrtTerrain : model
+    const peer = isMrt ? routes.airport : mrt.putrajayaRoutes.northbound
+    const station = route.stations.find(stop => stop.id === (isMrt ? 'mrt-py-35' : 'putrajaya'))
+    const otherStop = peer.stations.find(stop => stop.id === (isMrt ? 'putrajaya' : 'mrt-py-35')).position
+    const view = new interchange.PutrajayaInterchangeView({ route: peer, otherStop, playerStop: station.position }, modelForRoute, route)
+    view.root.updateMatrixWorld(true)
+    const transfer = view.root.getObjectByName('Putrajaya shared transfer concourse')
+    const span = renderedStructures(route)
+    const frame = s => ground.corridorFrame(route, modelForRoute, s)
+    const land = []
+    for (let s = Math.floor((station.position - 600) / 546) * 546; s < station.position + 600; s += 546) {
+      const region = modelForRoute.region(route, s, s + 546)
+      land.push(new Mesh(terrainMesh.corridorTerrainGeometry(route, modelForRoute, span, frame, s, s + 546, region), groundMaterial))
+    }
+    const matrix = new Matrix4()
+    let columns = 0
+    for (const [name, widths] of [['Transfer supports and railings', [.85, .55]], ['Transfer bus terminal frontage', [.56]]]) {
+      const batch = transfer.getObjectByName(name)
+      for (let i = 0; i < batch.count; i++) {
+        batch.getMatrixAt(i, matrix)
+        const width = new Vector3().setFromMatrixColumn(matrix, 0).length()
+        if (!widths.some(size => Math.abs(width - size) < .005)) continue
+        columns++
+        const base = new Vector3(0, -.5, 0).applyMatrix4(matrix)
+        const grade = new Raycaster(base.clone().setY(100), down).intersectObjects(land)[0]?.point.y
+        assert(Number.isFinite(grade) && base.y < grade,
+          `${route.direction}: column at ${base.x}, ${base.z} has foot ${base.y} and rendered grade ${grade}`)
+      }
+    }
+    assert(columns > 20)
+    const deck = transfer.getObjectByName('Transfer walking decks')
+    const threshold = new Raycaster(new Vector3(-1756.5, 24, 22524.35), down)
+    const erl = isMrt ? peer : route
+    const erlStop = erl.stations.find(stop => stop.id === 'putrajaya')
+    const platform = new Group()
+    putrajayaPlatform.buildPutrajayaPlatform(platform, putrajayaPlatform.putrajayaPlatform(erlStop), new BoxGeometry(),
+      (s, x, y) => interchange.interchangeTrack(erl, modelForRoute, s, x, y))
+    const platformHeight = threshold.intersectObject(platform.getObjectByName('Putrajaya platform decks'))[0]?.point.y
+    assert(Math.abs(threshold.intersectObject(deck)[0]?.point.y - platformHeight) < .035,
+      `${route.direction}: the lift landing is level with the ERL platform`)
+    for (const mesh of land) mesh.geometry.dispose()
+    railwayView.RailwayView.prototype.disposeMeshes(view.root)
+    railwayView.RailwayView.prototype.disposeMeshes(platform)
+  }
+  groundMaterial.dispose()
+}
+{
   const route = routes.airport
   const square = (min, max) => [min, min, max, min, max, max, min, max]
   const source = new Corridor(asset('terrain'), {
@@ -651,7 +704,8 @@ for (const [route, stationId, instances, batches, platforms] of [
       return train
     },
   }
-  const view = new interchange.PutrajayaInterchangeView(data, terrain)
+  const primary = stationId === 'putrajaya' ? mrt.putrajayaRoutes.northbound : routes.airport
+  const view = new interchange.PutrajayaInterchangeView(data, terrain, primary)
   const trackBatches = view.root.children.filter(mesh => mesh instanceof InstancedMesh)
   assert.equal(trackBatches.length, batches)
   assert(trackBatches.every(mesh => mesh.boundingSphere.radius < 90))
@@ -755,7 +809,7 @@ for (const [route, stationId, instances, batches, platforms] of [
   assert.equal(view.movingTrains.length, 0)
   const retired = []
   const streamer = Object.assign(Object.create(railwayView.RailwayView.prototype), {
-    interchange: data, corridor: terrain, scene: new Group(), disposeMeshes: group => retired.push(group),
+    route: primary, interchange: data, corridor: terrain, scene: new Group(), disposeMeshes: group => retired.push(group),
   })
   const work = {}
   streamer.updateInterchange(1450, 1, true, work)

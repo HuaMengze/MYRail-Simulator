@@ -1094,7 +1094,7 @@ export class RailwayView {
     let built = false
     if (!this.interchangeView && (visible || canPrepare)) {
       const begin = work ? performance.now() : 0
-      this.interchangeView = new PutrajayaInterchangeView(this.interchange, this.corridor)
+      this.interchangeView = new PutrajayaInterchangeView(this.interchange, this.corridor, this.route)
       if (work) work.interchangeBuildMs = performance.now() - begin
       built = true
     }

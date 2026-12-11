@@ -9,7 +9,7 @@ import { opposingTrackOffset } from '../routes/platform-layout'
 import { batch, segment } from './scene-batch'
 import type { Placement } from './scene-batch'
 import { buildPutrajayaPlatform, putrajayaPlatform } from './putrajaya-platform'
-import { buildPutrajayaTransfer, isPutrajayaTransferPath, transferHallBuildingId } from './putrajaya-transfer'
+import { buildPutrajayaTransfer, erlTransferLanding, isPutrajayaTransferPath, transferHallBuildingId } from './putrajaya-transfer'
 
 const sectionLength = 145
 const beamLength = 5
@@ -50,6 +50,20 @@ export function interchangeTrack(route: RailRoute, terrain: ScenerySource, s: nu
   return offsetPoint(interchangeFrame(route, terrain, s), lateral, lift)
 }
 
+function erlLandingHeight(route: RailRoute, terrain: ScenerySource) {
+  const station = route.stations.find(stop => stop.id === 'putrajaya')!
+  const platform = putrajayaPlatform(station)!
+  let position = station.position, nearest = Infinity
+  for (let s = platform.from; s <= platform.to; s++) {
+    const { x, z } = route.point(s)
+    const distance = (x - erlTransferLanding.x) ** 2 + (z - erlTransferLanding.z) ** 2
+    if (distance >= nearest) continue
+    nearest = distance
+    position = s
+  }
+  return interchangeFrame(route, terrain, position).y + platform.top
+}
+
 export function putrajayaInterchangeRegion(region: Region): Region {
   return {
     ...region,
@@ -69,7 +83,7 @@ export class PutrajayaInterchangeView {
   private readonly placement = new TrainPlacement()
   private readonly trains = new Map<string, TrainModel>()
 
-  constructor(private readonly data: InterchangeRenderData, private readonly terrain: ScenerySource) {
+  constructor(private readonly data: InterchangeRenderData, private readonly terrain: ScenerySource, primaryRoute: RailRoute) {
     this.root.name = 'Putrajaya adjacent railway'
     const box = new T.BoxGeometry()
     const steel = new T.MeshStandardMaterial({ color: '#9c9f9f', roughness: .4 })
@@ -105,7 +119,8 @@ export class PutrajayaInterchangeView {
       buildPutrajayaPlatform(platform, profile, box, this.track)
       this.root.add(platform)
     }
-    this.root.add(buildPutrajayaTransfer(box, terrain))
+    const erl = primaryRoute.electrification === 'third-rail' ? data.route : primaryRoute
+    this.root.add(buildPutrajayaTransfer(box, terrain, erlLandingHeight(erl, terrain)))
   }
 
   private track = (s: number, lateral = 0, lift = 0) =>

@@ -1,9 +1,16 @@
 import type { Locale } from '../locales/messages'
-import type { Action } from '../engine/simulation'
+import { lineText, messages } from '../locales/messages'
+import type { Action, Snapshot } from '../engine/simulation'
 
 export const railwayKeys: Record<string, Action> = {
   w: 'powerUp', arrowup: 'powerUp', s: 'powerDown', arrowdown: 'powerDown',
   q: 'brakeUp', e: 'brakeDown', d: 'doors', ' ': 'emergency', r: 'acknowledge',
+}
+
+export function stopHeading(phase: Snapshot['phase'], locale: Locale) {
+  if (phase === 'complete') return messages[locale].complete
+  if (phase === 'berth' || phase === 'dwelling') return lineText[locale].stopped
+  return messages[locale].next
 }
 
 export function formatDistance(signedMeters: number, locale: Locale) {

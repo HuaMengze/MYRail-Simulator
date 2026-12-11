@@ -10,14 +10,14 @@ import type { WiperMode } from '../environment/weather'
 import { sessionText } from '../locales/session'
 import { signalText } from '../locales/signals'
 import { brakeNotches, powerNotches } from '../physics/controls'
-import { formatClock, formatDistance } from './format'
+import { formatClock, formatDistance, stopHeading } from './format'
 
 export function DriverHud({ state, route, locale, passenger, controls, wipers, routeDetails, openHelp, toggleControls, apply, horn, cycleWipers }: {
   state: Snapshot; route: RailRoute; locale: Locale; passenger: boolean; controls: boolean
   wipers: WiperMode; routeDetails(): void; openHelp(): void; toggleControls(): void; apply(action: Action, steps?: number): void
   horn(): void; cycleWipers(): void
 }) {
-  const t = messages[locale], line = lineText[locale], signal = signalText[locale]
+  const t = messages[locale], signal = signalText[locale]
   const session = sessionText[locale], climate = environmentText[locale]
   const first = route.stations[0], last = route.stations.at(-1)!
   const [north, south] = route.point(first.position).z <= route.point(last.position).z ? [first, last] : [last, first]
@@ -64,8 +64,8 @@ export function DriverHud({ state, route, locale, passenger, controls, wipers, r
         <div className={'hud-speed' + (speed > state.limit + 0.5 ? ' is-fast' : '')}><strong data-testid="speed">{Math.round(speed)}</strong><small>{t.speedUnit}</small></div>
         <strong className="hud-limit" data-testid="limit" aria-label={t.limit + ' ' + state.limit + ' ' + t.speedUnit}>{state.limit}</strong>
         <div className="hud-stop">
-          <small>{stopped ? line.dwell : t.next}</small><strong data-testid="station">{route.stations[state.stationIndex].name}</strong>
-          <span data-testid="remaining">{stopped ? formatClock(Math.ceil(state.dwellRemaining)) : formatDistance(state.remaining, locale)}</span>
+          <small>{stopHeading(state.phase, locale)}</small><strong data-testid="station">{route.stations[state.stationIndex].name}</strong>
+          <span data-testid="remaining" title={stopped ? lineText[locale].dwell : t.distance}>{stopped ? formatClock(Math.ceil(state.dwellRemaining)) : formatDistance(state.remaining, locale)}</span>
         </div>
       </div>
       <div className="hud-readings">
@@ -95,7 +95,7 @@ export function DriverHud({ state, route, locale, passenger, controls, wipers, r
     </aside>
     <button type="button" className="hud-route" onClick={routeDetails} aria-label={t.route} aria-haspopup="dialog" aria-keyshortcuts="M" title={t.route + ' (M)'}>
       <Map className="compact-map-icon" size={20} aria-hidden="true" />
-      <GeographicMap route={route} position={state.position} locale={locale} next={state.stationIndex} />
+      <GeographicMap route={route} position={state.position} locale={locale} compact activeStop={state.stationIndex} />
       <span className="hud-route-labels"><span>{north.name}</span><span>{south.name}</span></span>
     </button>
   </div>

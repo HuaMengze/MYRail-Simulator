@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { version } from '../../package.json'
 import {
-  Layers3, Menu, Camera, CircleHelp, History, HardDrive, MapPin, Megaphone, Armchair,
+  Layers3, Menu, Camera, CircleHelp, History, HardDrive, Map, MapPin, Megaphone, Armchair,
   Maximize, Minimize, RotateCcw, ScanEye, TrainFront, TriangleAlert, Trophy, X,
 } from 'lucide-react'
 import { railwayKeys, formatClock } from './format'
@@ -174,6 +174,7 @@ export function App() {
   const menuEntry = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDialogElement>(null)
   const routeRef = useRef<HTMLDialogElement>(null)
+  const [routeOpen, setRouteOpen] = useState(false)
   const [full, setFull] = useState(false)
   const [loading, setLoading] = useState(true)
   const [sceneError, setSceneError] = useState<'webgl' | 'mapError' | 'sceneLoadError' | null>(null)
@@ -809,6 +810,13 @@ export function App() {
     audioRef.current?.stopAnnouncement()
     cancelPlatformAnnouncement()
   }
+  function openRouteDetails() {
+    const dialog = routeRef.current
+    if (!dialog || dialog.open) return
+    setState(simRef.current.state)
+    dialog.showModal()
+    setRouteOpen(true)
+  }
   function openDriveMenu() {
     const snapshot = simRef.current.state
     setSetup({ service, direction, startIndex, diagramId, mode: lessonRef.current ? 'tutorial' : passengerRef.current ? 'passenger' : diagramId ? 'scheduled' : 'free' })
@@ -963,7 +971,7 @@ export function App() {
         return
       }
       if (key === 'p') { togglePhoto(); return }
-      if (key === 'm') { routeRef.current?.showModal(); return }
+      if (key === 'm') { openRouteDetails(); return }
       if (key === ' ' && event.target instanceof HTMLElement && event.target.closest('button') && event.target.matches(':focus-visible')) return
       if (key === 'v') { toggleView(); return }
       if (key === 'f') { cycleWipers(); return }
@@ -1060,7 +1068,7 @@ export function App() {
             </div>
             {!ended && <DriverHud state={state} route={route} locale={locale} passenger={passenger} controls={screenControls} wipers={environment.wipers}
               apply={apply} horn={playHorn} cycleWipers={cycleWipers} openHelp={() => helpRef.current?.showModal()}
-              routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControls(value => !value)} />}
+              routeDetails={openRouteDetails} toggleControls={() => setScreenControls(value => !value)} />}
           </div>
           {ended && <div className="finish-overlay">
             <div className="finish-card" role="status">
@@ -1077,7 +1085,8 @@ export function App() {
                 </dl>
               </>}
               <div className="finish-actions"><button className="primary" onClick={reset}><RotateCcw size={15} />{t.reset}</button>
-                <button className="header-button" ref={photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)}><Camera size={16} />{photography.title}</button></div>
+                <button className="header-button" ref={photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)}><Camera size={16} />{photography.title}</button>
+                <button className="header-button" onClick={openRouteDetails} aria-haspopup="dialog"><Map size={16} />{t.route}</button></div>
               {transferActions.length > 0 && <div className="finish-actions">{transferActions}</div>}
             </div>
             {announcement}
@@ -1100,7 +1109,7 @@ export function App() {
           changeEnvironment={changeEnvironment} quality={quality} changeQuality={changeQuality} scheduled={Boolean(diagram)} weatherStatus={weatherStatus} />
       </div>
     </dialog>
-    <RouteDialog routeRef={routeRef} route={route} state={state} locale={locale} startIndex={startIndex} diagram={diagram} canReplay={Boolean(lastAnnouncement)} replay={replay} />
+    <RouteDialog routeRef={routeRef} open={routeOpen} onClose={() => setRouteOpen(false)} route={route} state={state} locale={locale} startIndex={startIndex} diagram={diagram} canReplay={Boolean(lastAnnouncement)} replay={replay} />
     <CheckpointDialog checkpointRef={checkpointRef} locale={locale} slot={slot} slotFeedback={slotFeedback} ended={ended} saveCheckpoint={saveCheckpoint} resumeCheckpoint={resumeCheckpoint} />
     <HistoryDialog historyRef={historyRef} locale={locale} history={history} />
     <ControlsDialog helpRef={helpRef} locale={locale} lessonActive={Boolean(lessonStep)} startLesson={() => { menuRef.current?.close(); startLesson() }} />

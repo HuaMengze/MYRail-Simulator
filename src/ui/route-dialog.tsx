@@ -1,5 +1,5 @@
 import { Clock3, ExternalLink, Play, Route as RouteIcon, X } from 'lucide-react'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { Snapshot } from '../engine/simulation'
 import { formatServiceClock, timetableCalls } from '../gameplay/timetable'
@@ -11,7 +11,7 @@ import { timetableText } from '../locales/timetable'
 import { routeMapText } from '../locales/route-map'
 import { driveServices } from '../gameplay/drive-catalog'
 import type { DriveRoute } from '../gameplay/drive-catalog'
-import { formatClock, formatDistance } from './format'
+import { formatClock, formatDistance, stopHeading } from './format'
 import { GeographicMap, NetworkMap } from './geographic-map'
 
 const officialSource = 'https://www.mymrt.com.my/projects/travel-with-mrt/'
@@ -40,15 +40,26 @@ function NetworkComparison({ route, position, locale }: { route: DriveRoute; pos
   </div>
 }
 
-export function RouteDialog({ routeRef, route, state, locale, startIndex, diagram, canReplay, replay }: {
-  routeRef: RefObject<HTMLDialogElement | null>; route: DriveRoute; state: Snapshot; locale: Locale; startIndex: number
+export function RouteDialog({ routeRef, open, onClose, route, state, locale, startIndex, diagram, canReplay, replay }: {
+  routeRef: RefObject<HTMLDialogElement | null>; open: boolean; onClose(): void; route: DriveRoute; state: Snapshot; locale: Locale; startIndex: number
   diagram?: TimetableDiagram; canReplay: boolean; replay(): Promise<void>
 }) {
   const t = messages[locale], line = lineText[locale], schedule = timetableText[locale]
   const map = routeMapText[locale]
   const [view, setView] = useState<'current' | 'network'>('current')
+  const activeStop = state.phase === 'overrun' ? undefined : state.stationIndex
+  const stopList = useRef<HTMLOListElement>(null)
+  useLayoutEffect(() => {
+    const list = stopList.current
+    const row = list?.querySelector('[aria-current="step"]')
+    if (!open || view !== 'current' || !list || !row) return
+    const viewport = list.getBoundingClientRect(), stop = row.getBoundingClientRect()
+    if (stop.top < viewport.top || stop.bottom > viewport.bottom) {
+      list.scrollTop += stop.top - viewport.top - (viewport.height - stop.height) / 2
+    }
+  }, [open, view, route, activeStop])
   const lastScore = state.scores.at(-1)
-  return <dialog className="help-dialog route-dialog" ref={routeRef} aria-label={t.route} onClose={() => setView('current')}
+  return <dialog className="help-dialog route-dialog" ref={routeRef} aria-label={t.route} onClose={() => { setView('current'); onClose() }}
     onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
     <div className="help-content">
       <div className="section-line"><div className="panel-heading"><RouteIcon size={20} /><h2>{t.route}</h2></div>
@@ -65,7 +76,7 @@ export function RouteDialog({ routeRef, route, state, locale, startIndex, diagra
         </div>
         <div className="full-route">
           <div className="route-graphic">
-            <GeographicMap route={route} position={state.position} locale={locale} />
+            <GeographicMap route={route} position={state.position} locale={locale} activeStop={activeStop} />
             <a className="osm-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
           </div>
           <div className="line-detail">
@@ -73,13 +84,15 @@ export function RouteDialog({ routeRef, route, state, locale, startIndex, diagra
             </div>
             {!diagram && state.traffic?.scheduledOpposing && <p data-testid="opposing-count">{map.opposing}
               {' · '}<strong>{state.traffic.trains.filter(train => train.direction === -1).length}</strong></p>}
-            <ol className="station-list" tabIndex={0} aria-label={map.stops}>
+            <ol ref={stopList} className="station-list" tabIndex={0} aria-label={map.stops}>
               {route.calls.map((index, call) => {
                 const station = route.stations[index]
                 const previous = call > 0 ? route.stations[route.calls[call - 1]] : undefined
-                return <li key={station.id} className={index >= startIndex && (index < state.stationIndex || state.scores.some(score => score.stationIndex === index)) ? 'served' : index === state.stationIndex ? 'target' : ''} aria-current={index === state.stationIndex ? 'step' : undefined}>
+                const active = activeStop === index
+                const status = active ? 'target' : index < startIndex ? 'bypassed' : index < state.stationIndex ? 'served' : undefined
+                return <li key={station.id} className={status} aria-current={active ? 'step' : undefined}>
                 <span className="station-node" aria-hidden="true" />
-                <strong>{station.name}</strong>
+                <div><strong>{station.name}</strong>{active && <span className="stop-status">{stopHeading(state.phase, locale)}</span>}</div>
                 <small title={previous ? line.segment + ' · ' + formatDistance(station.position - previous.position, locale) : t.start}>{index === 0 ? '0 km' : formatDistance(station.position, locale)}</small>
               </li>})}
             </ol>

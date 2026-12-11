@@ -559,7 +559,7 @@ try {
     assert(!map.includes('class="map-train"'), 'A static map must not show a moving train')
   }
   for (const route of [routes.airport, routes.city, serviceRoutes.express.airport, serviceRoutes.express.city, southbound, northbound]) {
-    const mini = position => renderToStaticMarkup(createElement(GeographicMap, { route, position, locale: 'en', next: route.calls[1] }))
+    const mini = position => renderToStaticMarkup(createElement(GeographicMap, { route, position, locale: 'en', compact: true, activeStop: route.calls[1] }))
     const markerY = markup => Number(markup.match(/cy="([\d.]+)"[^>]*data-testid="map-train"/)[1])
     assert.equal(Math.sign(markerY(mini(route.length)) - markerY(mini(0))),
       Math.sign(route.point(route.length).z - route.point(0).z), route.id + ' mini-map must keep north up')
@@ -570,8 +570,20 @@ try {
     for (const [i, stop] of route.stations.entries()) {
       if (!route.calls.includes(i)) assert(!map.includes(stop.name))
     }
-    assert.equal((map.match(/next-stop/g) ?? []).length, 1)
+    assert.equal((map.match(/active-stop/g) ?? []).length, 1)
   }
+  const { RouteDialog } = await vite.ssrLoadModule('/src/ui/route-dialog.tsx')
+  const mapRun = new TrainSimulation(airportExpress, 0, driveVehicle(airportExpress), false)
+  const renderProgress = (phase, stationIndex, locale) => renderToStaticMarkup(createElement(RouteDialog, {
+    routeRef: { current: null }, open: false, onClose() {}, route: airportExpress,
+    state: { ...mapRun.state, phase, stationIndex }, locale, startIndex: 0, canReplay: false, async replay() {},
+  }))
+  const boardingMap = renderProgress('dwelling', airportExpress.calls[1], 'ms')
+  assert(boardingMap.includes('class="map-stop active-stop"><title>KLIA T1</title>'))
+  assert(boardingMap.includes('<strong>KLIA T1</strong><span class="stop-status">Stesen semasa</span>'))
+  const arrivedMap = renderProgress('complete', airportExpress.calls.at(-1), 'en')
+  assert(arrivedMap.includes('<strong>KLIA T2</strong><span class="stop-status">Service complete</span>'))
+  assert.doesNotMatch(renderProgress('overrun', airportExpress.calls[1], 'en'), /active-stop|aria-current="step"/)
   const combined = renderToStaticMarkup(createElement(NetworkMap, { route: northbound, position: 0, locale: 'en' }))
   assertSquareCentred(combined)
   assert.equal((combined.match(/<polyline\b/g) ?? []).length, 3)

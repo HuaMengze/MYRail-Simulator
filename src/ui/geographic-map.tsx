@@ -32,8 +32,9 @@ function Compass({ locale }: { locale: Locale }) {
   </g>
 }
 
-export function GeographicMap({ route, position, locale, next }: { route: RailRoute; position?: number; locale: Locale; next?: number }) {
-  const compact = next !== undefined
+export function GeographicMap({ route, position, locale, compact = false, activeStop }: {
+  route: RailRoute; position?: number; locale: Locale; compact?: boolean; activeStop?: number
+}) {
   const size = compact ? 154 : 360
   const map = useMemo(() => {
     const project = fitNorthUp([route], size, compact ? 15 : 25, compact ? 26 : 23)
@@ -48,7 +49,7 @@ export function GeographicMap({ route, position, locale, next }: { route: RailRo
     {route.calls.map(i => {
       const [x, y] = map.stations[i]
       return <circle key={route.stations[i].id} cx={x} cy={y}
-        r={i === next ? 3.6 : route.calls.length > 12 ? (compact ? 1.55 : 2.5) : 3.2} className={i === next ? 'map-stop next-stop' : 'map-stop'}>
+        r={i === activeStop ? (compact ? 4.8 : 6.5) : route.calls.length > 12 ? (compact ? 1.55 : 2.5) : 3.2} className={i === activeStop ? 'map-stop active-stop' : 'map-stop'}>
         <title>{route.stations[i].name}</title>
       </circle>
     })}

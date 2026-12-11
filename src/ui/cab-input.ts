@@ -20,12 +20,12 @@ type CabGesture = {
 export function useCabPointer(
   activeRun: () => object | undefined,
   pick: (x: number, y: number) => CabControl | undefined,
-  dispatch: (action: Action | 'horn') => void,
+  dispatch: (action: Action | 'horn', steps?: number) => void,
 ): HTMLAttributes<HTMLDivElement> {
   const gesture = useRef<CabGesture | undefined>(undefined)
   return {
     onPointerDown(event) {
-      if (event.pointerType !== 'mouse' || event.button !== 0) return
+      if (gesture.current || event.button !== 0 || !event.isPrimary) return
       const run = activeRun()
       const control = run && pick(event.clientX, event.clientY)
       if (!run || !control) return
@@ -34,13 +34,17 @@ export function useCabPointer(
       event.currentTarget.setPointerCapture(event.pointerId)
     },
     onPointerMove(event) {
-      if (event.pointerType !== 'mouse') return
-      const run = activeRun()
       const drag = gesture.current
-      if (!drag || drag.run !== run || drag.pointer !== event.pointerId) {
+      if (!drag) {
+        if (event.pointerType === 'mouse') {
+          const target = activeRun() && pick(event.clientX, event.clientY)
+          event.currentTarget.style.cursor = target === 'power' || target === 'brake' ? 'ns-resize' : target ? 'pointer' : ''
+        }
+        return
+      }
+      if (drag.pointer !== event.pointerId) return
+      if (drag.run !== activeRun()) {
         gesture.current = undefined
-        const target = run && pick(event.clientX, event.clientY)
-        event.currentTarget.style.cursor = target === 'power' || target === 'brake' ? 'ns-resize' : target ? 'pointer' : ''
         return
       }
       const { control } = drag
@@ -49,7 +53,7 @@ export function useCabPointer(
       if (!steps) return
       drag.anchor += steps * dragNotch[control]
       const { more, less, limit } = leverActions[control]
-      for (let i = 0; i < Math.min(limit, Math.abs(steps)); i++) dispatch(steps > 0 ? more : less)
+      dispatch(steps > 0 ? more : less, Math.min(limit, Math.abs(steps)))
     },
     onPointerUp(event) {
       const drag = gesture.current
@@ -59,8 +63,12 @@ export function useCabPointer(
       if (drag.run === activeRun() && control !== 'power' && control !== 'brake'
         && pick(event.clientX, event.clientY) === control) dispatch(control)
     },
-    onPointerCancel() { gesture.current = undefined },
-    onLostPointerCapture() { gesture.current = undefined },
+    onPointerCancel(event) {
+      if (gesture.current?.pointer === event.pointerId) gesture.current = undefined
+    },
+    onLostPointerCapture(event) {
+      if (gesture.current?.pointer === event.pointerId) gesture.current = undefined
+    },
     onPointerLeave(event) {
       if (!gesture.current) event.currentTarget.style.cursor = ''
     },

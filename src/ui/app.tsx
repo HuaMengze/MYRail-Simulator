@@ -995,7 +995,7 @@ export function App() {
       && !menuRef.current?.open && !routeRef.current?.open && !helpRef.current?.open
       && !historyRef.current?.open && !checkpointRef.current?.open && !ended ? simRef.current : undefined,
     (x, y) => viewRef.current?.cabControlAt(x, y),
-    action => action === 'horn' ? playHorn() : apply(action),
+    (action, steps) => action === 'horn' ? playHorn() : apply(action, steps),
   )
   const transferActions = transferOptions.map(({ route, startIndex }) => (
     <button key={route.id + route.direction} className="header-button transfer-action" onClick={() => {
@@ -1011,7 +1011,7 @@ export function App() {
     <main className={'layout' + (photo ? ' photo-active' : '')} ref={frameRef}>
       <div className="drive-layout">
         <section className={'viewport' + (photo ? ' photo-viewport' : '') + (manualDashboard ? ' manual-dashboard' : '')} aria-label={photo ? photography.title : t.viewport}>
-          <div className="scene" ref={hostRef} data-testid="scene" {...cabPointer} />
+          <div className={cameraMode === 'cab' && !photo && !passenger ? 'scene cab-scene' : 'scene'} ref={hostRef} data-testid="scene" {...cabPointer} />
           {photo && <PhotoPanel locale={locale} compact={automaticScreenControls} clean={photoClean} failed={photoFailed} toggleClean={() => setPhotoClean(value => !value)}
             close={togglePhoto} capture={() => void savePhoto()} move={movePhoto} rotate={rotatePhoto} zoom={zoomPhoto} />}
           {loading && <div className="scene-message" role="status" data-testid="scene-loading">{t.loading}</div>}

@@ -11,6 +11,43 @@ let driveServices, driveRoutesFor, driveVehicle
 let assessRun, erlTractionReference
 let continueWeather, weatherRailGrip, tunnelSpans, integrateMotion, serviceStoppingDistance, supervisedSpeed
 try {
+  const { useCabPointer } = await vite.ssrLoadModule('/src/ui/cab-input.ts')
+  const commands = [], captured = []
+  let activeCabRun = {}
+  let cabHandlers
+  function PointerHarness() {
+    cabHandlers = useCabPointer(() => activeCabRun, x => x === 10 ? 'power' : x === 20 ? 'emergency' : undefined,
+      (action, steps) => commands.push([action, steps]))
+    return null
+  }
+  renderToStaticMarkup(createElement(PointerHarness))
+  const pointerTarget = { style: {}, setPointerCapture(id) { captured.push(id) } }
+  const pointer = (pointerId, clientX, clientY, options = {}) => ({
+    button: 0, isPrimary: true, pointerType: 'touch', pointerId, clientX, clientY,
+    currentTarget: pointerTarget, preventDefault() {}, ...options,
+  })
+  cabHandlers.onPointerDown(pointer(1, 10, 100))
+  cabHandlers.onPointerDown(pointer(2, 20, 100, { isPrimary: false }))
+  cabHandlers.onPointerMove(pointer(2, 20, 56, { isPrimary: false }))
+  cabHandlers.onPointerCancel(pointer(2, 20, 56, { isPrimary: false }))
+  cabHandlers.onPointerMove(pointer(1, 10, 55))
+  cabHandlers.onPointerMove(pointer(1, 10, 11))
+  cabHandlers.onPointerUp(pointer(1, 10, 11))
+  cabHandlers.onPointerDown(pointer(3, 20, 40))
+  cabHandlers.onPointerCancel(pointer(3, 20, 40))
+  cabHandlers.onPointerUp(pointer(3, 20, 40))
+  cabHandlers.onPointerDown(pointer(4, 20, 40))
+  activeCabRun = {}
+  cabHandlers.onPointerUp(pointer(4, 20, 40))
+  cabHandlers.onPointerDown(pointer(5, 20, 40, { pointerType: 'mouse' }))
+  cabHandlers.onPointerUp(pointer(5, 21, 40, { pointerType: 'mouse' }))
+  cabHandlers.onPointerDown(pointer(6, 20, 40))
+  cabHandlers.onLostPointerCapture(pointer(5, 20, 40, { pointerType: 'mouse' }))
+  cabHandlers.onPointerUp(pointer(6, 20, 40))
+  assert.deepEqual(captured, [1, 3, 4, 5, 6])
+  assert.deepEqual(commands, [['powerUp', 2], ['powerUp', 2], ['emergency', undefined]])
+  console.log('Cab touch and mouse gestures preserve pointer ownership and cancel safely.')
+
   const { putrajayaRoutes } = await vite.ssrLoadModule('/src/routes/putrajaya.ts')
   const { networkTransfer } = await vite.ssrLoadModule('/src/routes/network.ts')
   const { passengerTransfers } = await vite.ssrLoadModule('/src/gameplay/passenger-transfer.ts')

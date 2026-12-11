@@ -18,7 +18,7 @@ export function ControlsDialog({ helpRef, locale, lessonActive, startLesson }: {
     <div className="help-content">
       <div className="section-line"><div className="panel-heading"><Keyboard size={20} /><h2 id="controls-title">{t.help}</h2></div><button className="header-button icon-only" onClick={() => helpRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
       <p>{t.helpBody}</p>
-      <p className="cab-mouse-help">{session.cabMouse}</p>
+      <p>{session.cabHelp}</p>
       {!lessonActive && <button className="header-button" onClick={() => { helpRef.current?.close(); startLesson() }}><TrainFront size={16} />{training.mode}</button>}
       <ul>
         <li><Zap size={17} />{t.power}<span><kbd>W / ↑</kbd><kbd>S / ↓</kbd></span></li>

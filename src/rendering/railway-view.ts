@@ -27,7 +27,7 @@ import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
 import { passengerDisplayFor } from '../gameplay/passenger-display'
 import { makeSalakPlatforms, salakRoofReference } from './salak-platform'
-import { furnishKliaT1Platform } from './klia-t1-platform'
+import { furnishKliaT1Platform, kliaT1WaitingCeiling } from './klia-t1-platform'
 import { buildPutrajayaPlatform, putrajayaPlatform } from './putrajaya-platform'
 import { erlPlatformInfo } from '../routes/erl-wayfinding'
 import type { ErlPlatformInfo } from '../routes/erl-wayfinding'
@@ -768,23 +768,39 @@ export class RailwayView {
       }
       if (hallRoof) for (const hall of airportRoofs) {
         const start = Math.max(from, hall.from), end = Math.min(to, hall.to)
-        if (start < end) {
-          parts.push({ geometry: segment(this.track(start, hall.center, hall.height),
-            this.track(end, hall.center, hall.height), hall.width, hall.depth), mat: hallRoof })
-          parts.push({ geometry: segment(this.track(start, 8.1, 3.22), this.track(end, 8.1, 3.22), 0.31, 7.48), mat: hallRoof })
-          parts.push({ geometry: segment(this.track(start, 2.8, 7.57), this.track(end, 2.8, 7.57), 0.28, 0.095), mat: stationLights })
+        if (start >= end) continue
+        const ceiling = hall.height - hall.depth / 2
+        const wallBottom = -.52, wallTop = ceiling + .08
+        const wallHeight = (wallBottom + wallTop) / 2
+        const lightHeight = ceiling - .03
+        for (const [name, mat, geometry] of [
+          ['Airport hall roof', hallRoof, segment(this.track(start, hall.center, hall.height),
+            this.track(end, hall.center, hall.height), hall.width, hall.depth)],
+          ['Airport hall side wall', hallRoof, segment(this.track(start, 8.1, wallHeight),
+            this.track(end, 8.1, wallHeight), .31, wallTop - wallBottom)],
+          ['Airport hall light strip', stationLights, segment(this.track(start, 2.8, lightHeight),
+            this.track(end, 2.8, lightHeight), .28, .095)],
+        ] as const) {
+          const mesh = addBox(group, mat, geometry.p.x, geometry.p.y, geometry.p.z, geometry.s.x, geometry.s.y, geometry.s.z)
+          mesh.name = name
+          mesh.quaternion.copy(geometry.q!)
         }
       }
       for (const { geometry, mat } of parts) {
         const mesh = addBox(group, mat, geometry.p.x, geometry.p.y, geometry.p.z, geometry.s.x, geometry.s.y, geometry.s.z)
+        if (mat === platform) mesh.name = 'Station platform deck'
+        if (mat === canopy) mesh.name = 'Station canopy'
         mesh.quaternion.copy(geometry.q!)
       }
       if (Math.round((offset + length / 2) / 5) % 3 === 0) {
-        const p = this.track(from, -5.27, 2.29)
-        if (!structure && !(id === 'terminal1' && airportRoofs.some(hall => from >= hall.from && from < hall.to))) {
-          addBox(group, pillar, p.x, p.y, p.z, 0.34, 4.15, 0.37)
-          const lamp = this.track(from, -3.45, 4.19)
-          addBox(group, stationLights, lamp.x, lamp.y, lamp.z, 0.14, 0.1, 2.8).rotation.y = this.signHeading(from)
+        const mountingPoint = (from + to) / 2
+        const p = this.track(mountingPoint, -5.27, 2.29)
+        if (!structure && roof && !(id === 'terminal1' && airportRoofs.some(hall => mountingPoint >= hall.from && mountingPoint < hall.to))) {
+          addBox(group, pillar, p.x, p.y, p.z, .34, 4.15, .37).name = 'Station canopy column'
+          const lamp = this.track(mountingPoint, -3.45, roof.height - roof.depth / 2 - .027)
+          const fixture = addBox(group, stationLights, lamp.x, lamp.y, lamp.z, .14, .1, 2.8)
+          fixture.name = 'Station canopy lamp'
+          fixture.rotation.y = this.signHeading(mountingPoint)
         }
         if (structure === 'trench' && ceilingAt(from + 1, 0) === undefined) {
           for (const x of platformCenters) {
@@ -799,10 +815,19 @@ export class RailwayView {
           const support = this.track(from, edge, 3.96)
           addBox(group, stationShell, support.x, support.y, support.z, .40, 7.55, .47)
         }
-        if (hallRoof && airportRoofs.some(hall => from >= hall.from && from < hall.to)) {
-          const support = this.track(from, id === 'terminal1' ? -8.33 : -7.45, 3.96)
-          addBox(group, pillar, support.x, support.y, support.z, 0.53, 7.35, 0.55)
-        }
+      }
+    }
+    for (const hall of airportRoofs) {
+      const span = hall.to - hall.from
+      const bays = Math.max(1, Math.ceil(span / 15))
+      const top = hall.height - hall.depth / 2 + .08
+      const foot = platformTop - .08
+      for (let bay = 0; bay < bays; bay++) {
+        const along = hall.from + span * (bay + .5) / bays
+        const support = this.track(along, id === 'terminal1' ? -7.72 : -7.45, (top + foot) / 2)
+        const pier = addBox(group, pillar, support.x, support.y, support.z, .49, top - foot, .53)
+        pier.name = 'Airport hall column'
+        pier.rotation.y = this.signHeading(along)
       }
     }
     if (id === 'terminal1') furnishKliaT1Platform(group, box, (along, lateral, height) => this.track(along, lateral, height),
@@ -824,8 +849,10 @@ export class RailwayView {
       if (id === 'terminal1') for (const offset of [-64, -25, 25, 64]) {
         const along = s + offset
         if (!airportRoofs.some(hall => along >= hall.from && along < hall.to)) continue
-        const board = erlPlatformSign(wayfinding, .68, 2.82, true)
-        board.position.copy(this.track(along, -4.28, 3.56))
+        const boardHeight = 3.56
+        const board = erlPlatformSign(wayfinding, kliaT1WaitingCeiling - boardHeight, 2.82, true)
+        board.name = 'KLIA T1 suspended wayfinding'
+        board.position.copy(this.track(along, -4.28, boardHeight))
         board.rotation.y = this.signHeading(along)
         group.add(board)
       }

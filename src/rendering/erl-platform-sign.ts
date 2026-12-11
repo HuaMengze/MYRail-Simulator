@@ -56,8 +56,15 @@ export function erlPlatformSign(info: ErlPlatformInfo, distanceToSurface: number
   const post = new T.BoxGeometry(.07, legLength, .075)
   for (const side of [-1, 1]) {
     const leg = new T.Mesh(post, backing)
+    leg.name = 'ERL wayfinding support'
     leg.position.set(side * width * .36, (hanging ? 1 : -1) * (height + legLength) / 2, 0)
     group.add(leg)
+    if (hanging) {
+      const plate = new T.Mesh(new T.BoxGeometry(.34, .06, .16), backing)
+      plate.name = 'ERL wayfinding ceiling plate'
+      plate.position.set(leg.position.x, distanceToSurface - .01, 0)
+      group.add(plate)
+    }
   }
   return group
 }

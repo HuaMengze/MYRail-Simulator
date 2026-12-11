@@ -670,6 +670,78 @@ const model = new Corridor(asset('terrain'), maps)
   console.log('MRT platform light and sign supports attach to rendered roofs in four stations and both directions.')
 }
 {
+  const prototype = railwayView.RailwayView.prototype
+  const playerTrain = erlFleet.createErlFleet('transit').player
+  const up = new Vector3(0, 1, 0)
+  const originalDocument = globalThis.document
+  globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) }
+  try {
+    for (const route of Object.values(routes)) {
+      const structures = renderedStructures(route)
+      const view = Object.assign(Object.create(prototype), {
+        route, corridor: model, structures, playerFrontOffset: placement.trainFrontOffset(route, playerTrain.layout), playerTrain,
+        shelter: new weatherShelter.RailwayWeatherShelter(route, structures),
+        makeStopSign() {}, makeErlWayfinding() {},
+      })
+      for (const id of ['bandar', 'terminal1', 'terminal2']) {
+        const station = route.stations.find(stop => stop.id === id)
+        const scene = new Group()
+        view.makeStation(scene, station)
+        scene.updateMatrixWorld(true)
+        function assertJoint(mesh, supportingMeshes, height, direction, label) {
+          const end = mesh.localToWorld(new Vector3(0, height, 0))
+          const origin = end.clone().addScaledVector(direction, -.2)
+          const hits = new Raycaster(origin, direction, 0, .24).intersectObjects(supportingMeshes, false)
+          assert(hits.length > 0, route.direction + ' ' + station.name + ': ' + label)
+        }
+        const canopies = scene.getObjectsByProperty('name', 'Station canopy')
+        const lamps = scene.getObjectsByProperty('name', 'Station canopy lamp')
+        assert(lamps.length > 0)
+        for (const lamp of lamps) assertJoint(lamp, canopies, .5, up, 'lamp must overlap the canopy')
+        const deck = scene.getObjectsByProperty('name', 'Station platform deck')
+        const hallRoofs = scene.getObjectsByProperty('name', 'Airport hall roof')
+        if (id === 'terminal1') assert(hallRoofs.length > 0)
+        if (hallRoofs.length) {
+          const columns = scene.getObjectsByProperty('name', 'Airport hall column')
+          assert(columns.length > 0, route.direction + ' ' + station.name + ' hall roof requires columns')
+          for (const column of columns) {
+            assertJoint(column, hallRoofs, .5, up, 'hall column must reach the roof')
+            assertJoint(column, deck, -.5, up.clone().negate(), 'hall column must be founded in the platform')
+          }
+          for (const name of ['Airport hall side wall', 'Airport hall light strip']) {
+            const fixtures = scene.getObjectsByProperty('name', name)
+            assert(fixtures.length > 0)
+            for (const fixture of fixtures) assertJoint(fixture, hallRoofs, .5, up, name + ' must meet the roof')
+          }
+        }
+        if (id === 'terminal1') {
+          const ceiling = scene.getObjectByName('KLIA T1 waiting ceiling slats')
+          const boards = scene.getObjectsByProperty('name', 'KLIA T1 suspended wayfinding')
+          assert(boards.length > 0)
+          for (const board of boards) {
+            const mounts = board.getObjectsByProperty('name', 'ERL wayfinding ceiling plate')
+            assert.equal(mounts.length, 2)
+            for (const mount of mounts) {
+              const intersects = [-.12, 0, .12].some(x => {
+                const contact = mount.localToWorld(new Vector3(x, .025, 0))
+                const origin = contact.clone().addScaledVector(up, -.14)
+                return new Raycaster(origin, up, 0, .17).intersectObject(ceiling).length > 0
+              })
+              assert(intersects, route.direction + ' suspended sign plate must reach a waiting-area slat')
+            }
+          }
+        }
+        prototype.disposeMeshes(scene)
+      }
+    }
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document
+    else globalThis.document = originalDocument
+    prototype.disposeMeshes(playerTrain.root)
+  }
+  console.log('ERL platform and airport hall fixtures connect to their rendered floors and roofs in both directions.')
+}
+{
   const mrtTerrain = mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
   const mrtTrain = mrtFleet.createPutrajayaFleet().player
   const prototype = railwayView.RailwayView.prototype

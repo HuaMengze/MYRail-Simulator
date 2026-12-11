@@ -2,6 +2,8 @@ import * as T from 'three'
 import { batch, segment } from './scene-batch'
 import type { Placement } from './scene-batch'
 
+export const kliaT1WaitingCeiling = 4.24
+
 type Track = (position: number, lateral: number, height: number) => T.Vector3
 
 export function furnishKliaT1Platform(group: T.Group, box: T.BoxGeometry, track: Track,
@@ -15,7 +17,7 @@ export function furnishKliaT1Platform(group: T.Group, box: T.BoxGeometry, track:
   const cladding: Placement[] = []
   const tileColors = ['#b2b2ab', '#8a8d88', '#656c6d'].map(hex => new T.Color(hex))
   const floor = platformTop
-  const ceiling = 4.24
+  const ceiling = kliaT1WaitingCeiling
   const strip = (into: Placement[], from: number, to: number, x: number, y: number, w: number, h: number) => {
     into.push(segment(track(from, x, y), track(to, x, y), w, h, 0))
   }
@@ -45,7 +47,7 @@ export function furnishKliaT1Platform(group: T.Group, box: T.BoxGeometry, track:
     }
     for (let s = from + 3; s < to - 2; s += 4) {
       for (const x of [-3.24, -6.32]) {
-        lamps.push({ p: track(s, x, ceiling - .035), s: new T.Vector3(.14, .038, .14) })
+        lamps.push({ p: track(s, x, ceiling - .035), s: new T.Vector3(.14, .065, .14) })
       }
     }
     for (let offset = -72; offset <= 72; offset += 18) {
@@ -69,7 +71,7 @@ export function furnishKliaT1Platform(group: T.Group, box: T.BoxGeometry, track:
   const round = new T.CylinderGeometry(1, 1, 1, 12)
   batch(room, box, new T.MeshStandardMaterial({ color: '#ffffff', roughness: .39, emissive: '#2b302d', emissiveIntensity: .18 }), tiles)
   batch(room, box, new T.MeshStandardMaterial({ color: '#f1c353', roughness: .80 }), tactile)
-  batch(room, box, new T.MeshStandardMaterial({ color: '#b9bfbd', metalness: .15, roughness: .60, emissive: '#414b48', emissiveIntensity: .29 }), slats)
+  batch(room, box, new T.MeshStandardMaterial({ color: '#b9bfbd', metalness: .15, roughness: .60, emissive: '#414b48', emissiveIntensity: .29 }), slats).name = 'KLIA T1 waiting ceiling slats'
   batch(room, round, new T.MeshStandardMaterial({ color: '#dce0d9', roughness: .51 }), columns)
   batch(room, round, new T.MeshBasicMaterial({ color: '#fff3db' }), lamps)
   batch(room, box, new T.MeshStandardMaterial({ color: '#5d6264', metalness: .25, roughness: .45 }), furniture)

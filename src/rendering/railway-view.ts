@@ -34,7 +34,7 @@ import type { ErlPlatformInfo } from '../routes/erl-wayfinding'
 import { erlPlatformSign } from './erl-platform-sign'
 import { interchangeDrawDistance, interchangeTrack, putrajayaInterchangeRegion, PutrajayaInterchangeView } from './putrajaya-interchange'
 import type { InterchangeRenderData } from './putrajaya-interchange'
-import { makeTunnelShell, renderedStructures, tunnelCrossSection } from './tunnel-shell'
+import { makeTunnelShell, renderedStructures, tunnelCeilingAtTrackLevel, tunnelCrossSection } from './tunnel-shell'
 import { tunnelStationLight } from './tunnel-profile'
 import { overviewPlatformAt, platformLens } from './overview-camera'
 import { platformWeatherRoof, RailwayWeatherShelter, stationShellEdges } from './weather-shelter'
@@ -721,6 +721,10 @@ export class RailwayView {
     const stripeEdges = island ? [stripe, gap - stripe] : side ? [-stripe, gap + stripe] : [-2.09]
     const level = (lateral: number) => stacked && lateral > gap ? opposingTrackHeight(this.route, s) : 0
     const interchangePlatform = putrajayaPlatform(station)
+    const overheadRoof = roof ?? interchangePlatform?.roofs[0]
+    const ceilingAt = (position: number, railHeight: number) => overheadRoof
+      ? overheadRoof.height - overheadRoof.depth / 2
+      : this.inTunnel(position) ? tunnelCeilingAtTrackLevel(this.route, position, railHeight) : undefined
     if (interchangePlatform) buildPutrajayaPlatform(group, interchangePlatform, box, (along, lateral, height) => this.track(along, lateral, height))
     else for (let offset = -length / 2; offset < length / 2; offset += 5) {
       const from = s + offset
@@ -746,9 +750,21 @@ export class RailwayView {
         }
       }
       if (structure) {
-        const lights = island ? [gap / 2 - 2.3, gap / 2 + 2.3] : side ? platformCenters : [-3.6]
-        for (const x of lights) parts.push({ geometry: segment(this.track(from, x, 5.6 + level(x)),
-          this.track(to, x, 5.6 + level(x)), .12, .08), mat: stationLights })
+        const mountAt = (from + to) / 2
+        const lightOffset = Math.max(0, Math.min(2.3, platformWidth / 2 - .32))
+        const lights = island && lightOffset > 0 ? [gap / 2 - lightOffset, gap / 2 + lightOffset] : platformCenters
+        for (const x of lights) {
+          const lift = level(x)
+          const ceiling = ceilingAt(mountAt, lift)
+          if (ceiling === undefined) continue
+          const height = Math.min(5.6 + lift, ceiling - .18)
+          const light = segment(this.track(from, x, height), this.track(to, x, height), .12, .08)
+          const tube = addBox(group, stationLights, light.p.x, light.p.y, light.p.z, light.s.x, light.s.y, light.s.z)
+          tube.name = 'Station light tube'
+          tube.quaternion.copy(light.q!)
+          const hanger = this.track(mountAt, x, (height + ceiling) / 2)
+          addBox(group, pillar, hanger.x, hanger.y, hanger.z, .095, ceiling - height + .10, .095).name = 'Station light hanger'
+        }
       }
       if (hallRoof) for (const hall of airportRoofs) {
         const start = Math.max(from, hall.from), end = Math.min(to, hall.to)
@@ -769,6 +785,15 @@ export class RailwayView {
           addBox(group, pillar, p.x, p.y, p.z, 0.34, 4.15, 0.37)
           const lamp = this.track(from, -3.45, 4.19)
           addBox(group, stationLights, lamp.x, lamp.y, lamp.z, 0.14, 0.1, 2.8).rotation.y = this.signHeading(from)
+        }
+        if (structure === 'trench' && ceilingAt(from + 1, 0) === undefined) {
+          for (const x of platformCenters) {
+            const lampPosition = from + 1
+            const stand = this.track(lampPosition, x, platformTop + 1.5)
+            addBox(group, pillar, stand.x, stand.y, stand.z, .12, 3.1, .12).name = 'Station lamp post'
+            const lamp = this.track(lampPosition, x, platformTop + 3)
+            addBox(group, stationLights, lamp.x, lamp.y, lamp.z, .4, .14, .58)
+          }
         }
         if (stationShell) for (const edge of shellEdges) {
           const support = this.track(from, edge, 3.96)
@@ -806,14 +831,25 @@ export class RailwayView {
       }
     } else for (const offset of [-length * 0.35, 21]) for (const center of layout ? platformCenters : [-3.35]) {
       const label = new T.Group()
-      label.position.copy(this.track(s + offset, center, layout ? 3.8 + level(center) : 3.12))
-      this.sign(label, name, 0, 0, 0, 3, 0.9, '#155851', '#fff4ce')
+      label.name = 'Station name board'
+      const along = s + offset, lift = level(center)
+      const ceiling = ceilingAt(along, lift)
+      const base = platformTop + lift
+      const signHeight = (layout ? 3.8 : 3.12) + lift
+      const width = Math.min(3, platformWidth - .45)
+      label.position.copy(this.track(along, center, signHeight))
+      this.sign(label, name, 0, 0, 0, width, .9, '#155851', '#fff4ce')
       if (island) {
-        this.sign(label, name, 0, 0, -.045, 3, .9, '#155851', '#fff4ce')
+        this.sign(label, name, 0, 0, -.045, width, .9, '#155851', '#fff4ce')
         label.children.at(-1)!.rotation.y = Math.PI
       }
-      for (const x of [-1.12, 1.12]) addBox(label, pillar, x, 0.8, -0.024, 0.055, 0.72, 0.065)
-      label.rotation.y = this.signHeading(s + offset) + (side && center > gap ? Math.PI : 0)
+      const mount = ceiling ?? base
+      const signEdge = signHeight + (ceiling === undefined ? -.37 : .37)
+      for (const x of [-width * .36, width * .36]) {
+        addBox(label, pillar, x, (mount + signEdge) / 2 - signHeight, -.024,
+          .068, Math.abs(mount - signEdge) + .09, .075).name = 'Station name board support'
+      }
+      label.rotation.y = this.signHeading(along) + (side && center > gap ? Math.PI : 0)
       group.add(label)
     }
     if (layout) {

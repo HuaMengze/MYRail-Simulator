@@ -617,6 +617,59 @@ const model = new Corridor(asset('terrain'), maps)
   console.log('Tunnel lamp mounts and walkways meet rendered lining at KL Sentral, KLIA T2 and stacked MRT platforms.')
 }
 {
+  const prototype = railwayView.RailwayView.prototype
+  const corridor = mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
+  const up = new Vector3(0, 1, 0)
+  const matrix = new Matrix4()
+  for (const route of Object.values(mrt.putrajayaRoutes)) {
+    const structures = renderedStructures(route)
+    const view = Object.assign(Object.create(prototype), {
+      route, corridor, structures, playerFrontOffset: 0,
+      shelter: new weatherShelter.RailwayWeatherShelter(route, structures),
+      makeStopSign() {}, sign(group) { group.add(new Group()) },
+    })
+    for (const name of ['Conlay', 'Ampang Park', 'Sungai Besi', 'Putrajaya Sentral']) {
+      const station = route.stations.find(stop => stop.name === name)
+      const scene = new Group()
+      const half = station.platformLength / 2
+      view.makeStation(scene, station)
+      const bore = structures.find(([a, b, kind]) => kind === 'tunnel' && a <= station.position && b >= station.position)
+      if (bore) makeTunnelShell(scene, route, (s, x, y) => view.track(s, x, y),
+        Math.max(bore[0], station.position - half - 6), Math.min(bore[1], station.position + half + 6), false, false)
+      scene.updateMatrixWorld(true)
+      const overhead = scene.children.filter(object => object.isMesh &&
+        (bore ? object.name === 'tunnel lining' || object.name === 'Stacked platform slab'
+          : ['Putrajaya platform roofs', ''].includes(object.name)))
+      const touchesRoof = (point, radius) => {
+        const start = point.clone().addScaledVector(up, -.25)
+        const hits = new Raycaster(start, up, 0, .25 + radius).intersectObjects(overhead, false)
+        return hits.some(hit => Math.abs(hit.point.y - point.y) <= radius)
+      }
+      const links = scene.getObjectsByProperty('name', 'Station name board support')
+      assert(links.length >= 4, name + ': station name boards require two supports per board')
+      for (const support of links) {
+        const top = support.localToWorld(new Vector3(0, .5, 0))
+        assert(touchesRoof(top, .13), route.direction + ' ' + name + ': station sign must connect to the rendered overhead structure')
+      }
+      const hangers = scene.getObjectByName('Putrajaya platform light hangers')
+      if (hangers) for (let i = 0; i < hangers.count; i++) {
+        hangers.getMatrixAt(i, matrix)
+        const top = new Vector3(0, .5, 0).applyMatrix4(matrix)
+        assert(touchesRoof(top, .11), route.direction + ' ' + name + ': instanced light hanger must meet the canopy')
+      } else {
+        const rods = scene.getObjectsByProperty('name', 'Station light hanger')
+        assert(rods.length > 0, name + ': platform lights require supports')
+        for (const rod of rods) {
+          const top = rod.localToWorld(new Vector3(0, .5, 0))
+          assert(touchesRoof(top, .13), route.direction + ' ' + name + ': lamp hanger must meet the rendered ceiling')
+        }
+      }
+      prototype.disposeMeshes(scene)
+    }
+  }
+  console.log('MRT platform light and sign supports attach to rendered roofs in four stations and both directions.')
+}
+{
   const mrtTerrain = mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
   const mrtTrain = mrtFleet.createPutrajayaFleet().player
   const prototype = railwayView.RailwayView.prototype

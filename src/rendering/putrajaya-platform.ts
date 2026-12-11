@@ -32,7 +32,7 @@ export function putrajayaPlatform(station: Station) {
 
 export function buildPutrajayaPlatform(group: Group, profile: NonNullable<ReturnType<typeof putrajayaPlatform>>,
   box: BufferGeometry, track: (s: number, lateral: number, lift: number) => Vector3) {
-  const decks: Placement[] = [], stripes: Placement[] = [], roofs: Placement[] = [], lamps: Placement[] = [], posts: Placement[] = []
+  const decks: Placement[] = [], stripes: Placement[] = [], roofs: Placement[] = [], lamps: Placement[] = [], posts: Placement[] = [], hangers: Placement[] = []
   const { from, to, top, bottom, width } = profile
   const beam = (a: number, b: number, x: number, y: number, w: number, d: number) =>
     segment(track(a, x, y), track(b, x, y), w, d, .045)
@@ -48,6 +48,12 @@ export function buildPutrajayaPlatform(group: Group, profile: NonNullable<Return
     }
   }
   for (let a = from + 4; a < to; a += 14) {
+    if (profile.enclosure) for (const x of profile.lights) {
+      const roof = profile.roofs[0]
+      const ceiling = roof.height - roof.depth / 2
+      const lampHeight = 6.95
+      hangers.push({ p: track(a, x, (ceiling + lampHeight) / 2), s: new Vector3(.095, ceiling - lampHeight + .10, .095) })
+    }
     for (const [index, x] of profile.posts.entries()) {
       const roof = profile.roofs[index] ?? profile.roofs[0]
       const height = roof.height - roof.depth / 2 - bottom
@@ -61,7 +67,9 @@ export function buildPutrajayaPlatform(group: Group, profile: NonNullable<Return
     ? new MeshStandardMaterial({ color: '#b9c4c8', emissive: '#adb5b6', emissiveIntensity: .24 })
     : new MeshStandardMaterial({ color: '#74878d' })
   batch(group, box, roofMaterial, roofs).name = 'Putrajaya platform roofs'
-  if (posts.length) batch(group, box, new MeshStandardMaterial({ color: '#c8c8b9' }), posts).name = 'Putrajaya platform columns'
+  const supportMaterial = new MeshStandardMaterial({ color: '#c8c8b9' })
+  if (posts.length) batch(group, box, supportMaterial, posts).name = 'Putrajaya platform columns'
+  if (hangers.length) batch(group, box, supportMaterial, hangers).name = 'Putrajaya platform light hangers'
   batch(group, box, new MeshBasicMaterial({ color: '#efe3c8' }), lamps).name = 'Putrajaya platform lights'
   if (profile.enclosure) buildMrtEnclosure(group, box, track, from, to, top, profile.enclosure.gap, profile.enclosure.edge)
 }

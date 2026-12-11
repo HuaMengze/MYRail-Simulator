@@ -26,12 +26,22 @@ export function renderedStructures(route: RailRoute): TrackStructure[] {
   return [...tunnels, ...decks].sort((a, b) => a[0] - b[0])
 }
 
+const stackedSlabHeight = 7.9
+const stackedSlabUnderside = -.58
+
 type Track = (position: number, lateral: number, height: number) => T.Vector3
 
 export function tunnelCrossSection(route: RailRoute, position: number) {
   const other = opposingTrackHeight(route, position)
   return { left: -7.19 - 1.7 * stationShoulder(route, position), right: tunnelRightWall(route, position),
     other, ceiling: 7.12 + Math.max(0, other), bottom: Math.min(0, other) }
+}
+
+export function tunnelCeilingAtTrackLevel(route: RailRoute, position: number, railHeight: number) {
+  const section = tunnelCrossSection(route, position)
+  const upper = Math.max(0, section.other)
+  return Math.abs(section.other) >= stackedSlabHeight && railHeight < upper
+    ? upper + stackedSlabUnderside : section.ceiling
 }
 
 export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, from: number, to: number, portalStart: boolean, portalEnd: boolean) {
@@ -62,12 +72,12 @@ export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, 
       const b = 2 * (row * pairCount + side), a = b - pairCount * 2
       indices.push(a, a + 1, b, a + 1, b + 1, b)
     }
-    if (row > 0 && Math.abs(other) >= 7.9) {
+    if (row > 0 && Math.abs(other) >= stackedSlabHeight) {
       const previous = T.MathUtils.lerp(from, to, (row - 1) / divisions)
       const previousOther = opposingTrackHeight(route, previous)
-      if (Math.abs(previousOther) >= 7.9) {
+      if (Math.abs(previousOther) >= stackedSlabHeight) {
         // The lower face conceals the upper guideway's 0.465 m deep ballast.
-        for (const slabFace of [-.28, -.58]) {
+        for (const slabFace of [-.28, stackedSlabUnderside]) {
           const a = track(previous, -7.19 - 1.7 * stationShoulder(route, previous), Math.max(0, previousOther) + slabFace)
           const b = track(previous, tunnelRightWall(route, previous), Math.max(0, previousOther) + slabFace)
           const c = track(position, right, Math.max(0, other) + slabFace)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Raycaster, Vector3 } from 'three'
+import { BoxGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
@@ -69,7 +69,7 @@ const { RailwayWeatherShelter } = weatherShelter
   const signalsBuilt = [], disposed = []
   const view = Object.assign(Object.create(railwayView.RailwayView.prototype), {
     quality: 'medium', lastChunk: NaN, chunks: new Map(), scene: new Group(), chunkSurfaces: new WeakMap(), signalHeads: new Map(),
-    corridor: { region: () => emptyRegion },
+    route: routes.airport, corridor: { region: () => emptyRegion },
     makeTerrain() {}, makeRailway() {}, makeScenery() {}, makeStructures() {}, makeSiding() {},
     applyQuality() {}, resize() {},
     makeSignals(_group, index) { signalsBuilt.push(index) },
@@ -477,6 +477,69 @@ assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')
 const model = new Corridor(asset('terrain'), maps)
+{
+  const prototype = railwayView.RailwayView.prototype
+  const view = Object.assign(Object.create(prototype), {
+    playerFrontOffset: 0, track: (s, x, y) => new Vector3(x, y, s), signHeading: () => 0,
+    sign: (group, _label, x, _y, _z, width) => {
+      assert(group.position.x + x + width / 2 < -1.7, 'The ERL stopping board must clear the car body')
+    },
+  })
+  view.makeStopSign(new Group(), 9140)
+}
+for (const route of Object.values(routes)) {
+  const structures = renderedStructures(route)
+  const frame = s => ground.corridorFrame(route, model, s)
+  const envelope = new StationClearance(route, s => {
+    const { x, y, z } = frame(s)
+    return new Vector3(x, y, z)
+  }, structures)
+  const downtown = [model.position(route, -546), model.position(route, 2184)].sort((a, b) => a - b)
+  const land = []
+  const groundMaterial = new MeshBasicMaterial({ side: DoubleSide })
+  for (let start = Math.floor(downtown[0] / 546) * 546; start <= downtown[1]; start += 546) {
+    const region = model.region(route, start, start + 546)
+    const geometry = terrainMesh.corridorTerrainGeometry(route, model, structures, frame, start, start + 546, region)
+    land.push(new Mesh(geometry, groundMaterial))
+  }
+  const down = new Vector3(0, -1, 0)
+  for (const [id, edge, fraction] of [[1131917606, 3, .02], [261874705, 10, .02], [638688527, 6, .5]]) {
+    const building = maps.buildings.find(row => row[1] === id)
+    const [reference, , , , , , , , outline] = building
+    const i = edge * 2, j = (i + 2) % outline.length
+    const a = new Vector3(outline[i], 0, outline[i + 1]), b = new Vector3(outline[j], 0, outline[j + 1])
+    const point = a.clone().lerp(b, fraction)
+    const grade = new Raycaster(point.clone().setY(350), down, 0, 500).intersectObjects(land)[0]?.point.y
+    assert(Number.isFinite(grade), 'The fixture must sit over the actual city terrain mesh')
+    const flat = model.region(route, downtown[0], downtown[1])
+    const group = new Group()
+    makeMappedScenery(group, { ...flat, buildings: [building], areas: [], paths: [] },
+      (s, x, z) => ground.mappedHeight(route, model, structures, frame, s, x, z), () => {},
+      s => route.point(model.position(route, s)), envelope, true)
+    const wall = group.getObjectByName('Mapped buildings')
+    const normal = new Vector3(a.z - b.z, 0, b.x - a.x).normalize()
+    point.y = grade + .05
+    const ray = new Raycaster(point.clone().addScaledVector(normal, .18), normal.negate(), 0, .36)
+    assert(ray.intersectObject(wall).length, `${route.direction}: city building ${id} meets rendered street grade`)
+    const vertices = wall.geometry.getAttribute('position')
+    for (let vertex = 0; vertex < vertices.count; vertex++) {
+      const point = [vertices.getX(vertex), vertices.getY(vertex), vertices.getZ(vertex)]
+      assert(!envelope.contains(point, -.025), 'City foundations must stay out of the two railway tracks')
+    }
+    wall.geometry.dispose()
+    wall.material.dispose()
+  }
+  const duplicateGroup = new Group()
+  const region = model.region(route, downtown[0], downtown[1])
+  makeMappedScenery(duplicateGroup, {
+    ...region, buildings: maps.buildings.filter(row => row[1] === 1324054859), areas: [], paths: [],
+  }, (s, x, z) => ground.mappedHeight(route, model, structures, frame, s, x, z), () => {},
+  s => route.point(model.position(route, s)), envelope, true)
+  assert(!duplicateGroup.getObjectByName('Mapped buildings'), 'Skip the housing polygon already represented by the parking volume')
+  for (const terrain of land) terrain.geometry.dispose()
+  groundMaterial.dispose()
+}
+console.log('KL Sentral city walls reach the rendered ground, and duplicate surfaces and stop signs clear both directions.')
 for (const route of Object.values(routes)) {
   const structures = renderedStructures(route)
   const frame = s => ground.corridorFrame(route, model, s)

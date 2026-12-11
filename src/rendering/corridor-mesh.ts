@@ -108,6 +108,10 @@ const ballastColor = new T.Color('#5b594e')
 const serviceDoor = new T.Color('#536466')
 const steel = new T.Color('#889398')
 const openShelter = new Set<BuildingStyle>(['platform', 'roof'])
+const sentralFoundationDepth = 16
+const sentralFoundationEnd = 3500
+// The city data contains this housing outline twice, including a taller parking volume on the same polygon.
+const duplicateSentralHousing = 1324054859
 
 function boxBetween(batch: MeshBatch, a: Point, b: Point, width: number, depth: number, offset: number, color: T.Color) {
   const dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz)
@@ -177,7 +181,8 @@ function buildingLevel(row: Building, height: Height): readonly [number, number]
   return [base, Math.max(base + 0.45, roof)]
 }
 
-function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: Label, track: (s: number) => { x: number; z: number }) {
+function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: Label,
+  track: (s: number) => { x: number; z: number }, sentralFoundations: boolean) {
   const [reference, id, style, name, , minHeight, x, z, outline, holes] = row
   const [base, top] = buildingLevel(row, height)
   const color = new T.Color(wallColors[style]).multiplyScalar(0.85 + (id % 21) / 100)
@@ -186,14 +191,19 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
   const nearest = track(reference)
   const glass = !['roof', 'platform', 'depot', 'parking', 'tower', 'towerGlass'].includes(style)
   const shelter = openShelter.has(style)
+  const downtown = sentralFoundations && reference < sentralFoundationEnd
+  // The visible terrain is triangulated. The city footing embeds below the
+  // analytical grade so slopes and coarse outer terrain cannot expose a gap.
+  const embed = downtown ? sentralFoundationDepth : .35
+  const grounded = !shelter && (!minHeight || (downtown && style === 'sentral'))
   const edgeBase = top - 0.38
   let labelEdge: { x: number; z: number; face: number; width: number; score: number } | undefined
   for (const ring of [outline, ...holes]) {
-    const levels = shelter || minHeight ? undefined : new Float64Array(ring.length / 2).fill(NaN)
+    const levels = grounded ? new Float64Array(ring.length / 2).fill(NaN) : undefined
     const foundation = (i: number) => {
       if (!levels) return shelter ? edgeBase : base
       const index = i / 2
-      if (Number.isNaN(levels[index])) levels[index] = Math.min(base, height(reference, ring[i], ring[i + 1]).ground - 0.35)
+      if (Number.isNaN(levels[index])) levels[index] = Math.min(base, height(reference, ring[i], ring[i + 1]).ground - embed)
       return levels[index]
     }
     for (let i = 0; i < ring.length; i += 2) {
@@ -217,14 +227,17 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
         if (floor > Math.max(baseAt(left), baseAt(right))) wall(left, right, baseAt(left), baseAt(right), floor)
         if (head < top) wall(left, right, head, head, top)
       } else batch.quad([ax, y0, az], [bx, y1, bz], [bx, top, bz], [ax, top, az], edgeShade)
-      if (style === 'platform' && ring === outline && length > 5) {
-        for (let distance = 2.5; distance < length - 1.3; distance += 8.4) {
+      const roofSupport = downtown && style === 'roof'
+      if ((style === 'platform' || roofSupport) && ring === outline && length > (roofSupport ? 2.4 : 5)) {
+        for (let distance = roofSupport ? Math.min(2.5, length / 2) : 2.5;
+          distance < length - (roofSupport ? 1.1 : 1.3); distance += 8.4) {
           const fraction = distance / length
           const px = (ax + dx * fraction) * 0.97 + x * 0.03, pz = (az + dz * fraction) * 0.97 + z * 0.03
           const grade = height(reference, px, pz)
           if (grade.gap < 8 || grade.ground > edgeBase) continue
-          boxBetween(batch, [px - 0.13, top, pz], [px + 0.13, top, pz], 0.26, top - grade.ground, 0, steel)
-          boxBetween(batch, [px, top, pz - 0.13], [px, top, pz + 0.13], 0.26, top - grade.ground, 0, steel)
+          const depth = top - grade.ground + (downtown ? sentralFoundationDepth : 0)
+          boxBetween(batch, [px - 0.13, top, pz], [px + 0.13, top, pz], 0.26, depth, 0, steel)
+          boxBetween(batch, [px, top, pz - 0.13], [px, top, pz + 0.13], 0.26, depth, 0, steel)
         }
       }
       if (style === 'roof' || style === 'tower' || style === 'towerGlass' || length < 2.65) continue
@@ -513,7 +526,8 @@ function placeAircraft(batch: MeshBatch, region: Region, height: Height) {
   }
 }
 
-export function makeMappedScenery(group: T.Group, region: Region, height: Height, label: Label, track: (s: number) => { x: number; z: number }, stationClearance?: StationClearance) {
+export function makeMappedScenery(group: T.Group, region: Region, height: Height, label: Label,
+  track: (s: number) => { x: number; z: number }, stationClearance?: StationClearance, sentralFoundations = false) {
   const buildings = new MeshBatch()
   const groundFeatures = new MeshBatch()
   const waterFeatures = new MeshBatch()
@@ -528,8 +542,9 @@ export function makeMappedScenery(group: T.Group, region: Region, height: Height
     label(text, x, y, z, facing, width)
   }
   for (const row of region.buildings) {
+    if (sentralFoundations && row[1] === duplicateSentralHousing) continue
     buildings.clip = stationClearance?.forFootprint(row[8])
-    makeBuilding(buildings, row, height, clearLabel, track)
+    makeBuilding(buildings, row, height, clearLabel, track, sentralFoundations)
   }
   for (const area of region.areas) {
     groundFeatures.clip = waterFeatures.clip = stationClearance?.forMappedSurface(area[4])

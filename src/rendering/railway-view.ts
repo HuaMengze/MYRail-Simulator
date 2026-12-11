@@ -288,7 +288,8 @@ export class RailwayView {
           label.rotation.y = facing
           this.sign(label, name, 0, 0, 0, width, Math.max(1.45, width * 0.11), '#1f5061', '#fff4d3')
           group.add(label)
-        }, s => this.route.point(this.corridor.position(this.route, s)), this.stationClearance)
+        }, s => this.route.point(this.corridor.position(this.route, s)), this.stationClearance,
+        this.route.stations.some(station => station.id === 'sentral'))
       chunk.mapped = true
       if (timing) timing.mappedMs = performance.now() - begin
     } finally { this.sampleCache = undefined }
@@ -810,11 +811,11 @@ export class RailwayView {
         group.add(bench)
       }
     }
-    this.makeStopSign(group, s, layout ? (island ? 1 : -1) * (boardingEdge + .5) : -1.62,
+    this.makeStopSign(group, s, layout ? (island ? 1 : -1) * (boardingEdge + .5) : undefined,
       layout ? platformTop : 0)
   }
 
-  private makeStopSign(group: T.Group, position: number, lateral = -1.62, height = 0) {
+  private makeStopSign(group: T.Group, position: number, lateral = -2.38, height = 0) {
     const front = position + this.playerFrontOffset
     if (front <= 0) return
     const stop = new T.Group()

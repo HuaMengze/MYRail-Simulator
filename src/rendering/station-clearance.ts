@@ -123,7 +123,12 @@ export class StationClearance {
     }
     const sentral = route.stations.find(station => station.id === 'sentral')
     const bandar = route.stations.find(station => station.id === 'bandar')
-    if (sentral && bandar) protectedSpans.push([Math.min(sentral.position, bandar.position) - 40, Math.max(sentral.position, bandar.position) + 40])
+    if (sentral && bandar) {
+      const from = Math.min(sentral.position, bandar.position) - 40
+      const to = Math.max(sentral.position, bandar.position) + 40
+      protectedSpans.push([from, to])
+      if (!route.fullSceneryClearance) this.addSections(track, from, to, trackEdges)
+    }
     for (const station of route.stations) {
       const from = station.position - station.platformLength / 2 - 3
       const to = station.position + station.platformLength / 2 + 3

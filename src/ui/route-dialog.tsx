@@ -48,7 +48,6 @@ export function RouteDialog({ routeRef, route, state, locale, startIndex, diagra
   const map = routeMapText[locale]
   const [view, setView] = useState<'current' | 'network'>('current')
   const lastScore = state.scores.at(-1)
-  const mrt = route.serviceId === 'mrt-putrajaya'
   return <dialog className="help-dialog route-dialog" ref={routeRef} aria-label={t.route} onClose={() => setView('current')}
     onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
     <div className="help-content">
@@ -72,7 +71,7 @@ export function RouteDialog({ routeRef, route, state, locale, startIndex, diagra
           <div className="line-detail">
             <div className="line-meta"><h3>{map.stops}</h3><span><strong>{formatDistance(route.length, locale)}</strong> · {line.stationCount(route.calls.length)}</span>
             </div>
-            {!diagram && state.traffic?.scheduledOpposing && <p data-testid="opposing-count">{mrt ? schedule.simulatedOpposingTraffic : schedule.opposingTraffic}
+            {!diagram && state.traffic?.scheduledOpposing && <p data-testid="opposing-count">{map.opposing}
               {' · '}<strong>{state.traffic.trains.filter(train => train.direction === -1).length}</strong></p>}
             <ol className="station-list" tabIndex={0} aria-label={map.stops}>
               {route.calls.map((index, call) => {
@@ -91,7 +90,7 @@ export function RouteDialog({ routeRef, route, state, locale, startIndex, diagra
       {diagram && state.timetable && <section className="route-panel schedule-sheet">
         <div className="section-line"><div className="panel-heading"><Clock3 size={17} /><h2>{schedule.timetable}</h2></div>
           <a className="osm-credit" href={timetableSourceFor(diagram)} target="_blank" rel="noreferrer">{schedule.source}</a></div>
-        {state.traffic?.scheduledOpposing && <p data-testid="opposing-count">{schedule.opposingTraffic} · <strong>{state.traffic.trains.filter(train => train.direction === -1).length}</strong></p>}
+        {state.traffic?.scheduledOpposing && <p data-testid="opposing-count">{map.opposing} · <strong>{state.traffic.trains.filter(train => train.direction === -1).length}</strong></p>}
         <table className="schedule-table"><thead><tr><th>{schedule.station}</th><th>{schedule.event}</th><th>{schedule.planned}</th><th>{schedule.actual}</th><th>{schedule.delta}</th></tr></thead>
           <tbody>{timetableCalls(route, diagram).map(call => {
             const actual = state.timetable?.timings.find(item => item.stationIndex === call.stationIndex)

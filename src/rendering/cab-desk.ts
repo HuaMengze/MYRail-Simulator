@@ -238,8 +238,8 @@ export class CabDesk {
       this.block(this.root, this.grip, -.67 + slot * .024, .051, -.087, .01, .012, .21)
       this.block(this.root, this.grip, .67 + slot * .024, .051, -.087, .01, .012, .21)
     }
-    this.cylinder(this.root, this.inset, .64, .018, .164, .053, .033)
-    const emergency = this.cylinder(this.root, surface('#a54f47', .58), .64, .056, .164, .045, .050)
+    this.cylinder(this.root, this.inset, .209, .018, .225, .053, .033)
+    const emergency = this.cylinder(this.root, surface('#a54f47', .58), .209, .056, .225, .045, .050)
     this.controls.set(emergency, 'emergency')
   }
 

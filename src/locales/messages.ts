@@ -7,9 +7,9 @@ const en = {
   speed: 'Speedometer', next: 'Next stop', overspeed: 'Overspeed', elapsed: 'Run time', controls: 'Driving controls',
   power: 'Traction', brake: 'Service brake', doors: 'Passenger doors', coast: 'Coast', released: 'Released',
   closed: 'Closed', open: 'Open', doorOpen: 'Open doors', doorClose: 'Close doors', emergency: 'Emergency brake', resetEmergency: 'Release emergency brake',
-  keyboard: 'Keyboard guide', help: 'Controls', reset: 'Restart run', restart: 'Drive again', close: 'Close', more: 'Increase', less: 'Decrease',
+  help: 'Controls', reset: 'Restart run', close: 'Close', more: 'Increase', less: 'Decrease', spaceKey: 'Space',
   audioOn: 'Mute sound', audioOff: 'Enable sound', audioError: 'Audio is unavailable in this browser.',
-  cab: 'Cab view', window: 'Windscreen view', overview: 'Trackside overview', chase: 'External train view', mapError: 'Scenery files could not load. Reload the page from the project preview server.', view: 'Change camera', fullscreen: 'Fullscreen', exitFullscreen: 'Exit fullscreen', language: 'Language',
+  cab: 'Cab view', window: 'Windscreen view', overview: 'Trackside overview', chase: 'External train view', mapError: 'Scenery could not load. Reload the page to try again.', view: 'Change camera', fullscreen: 'Fullscreen', exitFullscreen: 'Exit fullscreen', language: 'Language',
   weather: 'CLEAR SKIES', simulation: 'SIMULATION', loading: 'Preparing the railway…',
   ready: 'Ready to depart', running: 'En route', approach: 'Station approach', berth: 'At the stop marker', overrun: 'Stop missed', complete: 'Service complete',
   readyHelp: 'Increase traction to depart.',
@@ -27,7 +27,7 @@ const en = {
   helpBody: 'Stop within 12 m of the STOP board. Hold the brake to open the doors. Close them after the dwell timer.',
   webgl: 'The 3D view needs WebGL 2. Enable hardware acceleration or use a browser with WebGL 2 support.',
   sceneLoadError: 'The 3D components could not load. Reload the page to try again.',
-  viewport: 'First-person railway driving view',
+  viewport: 'Railway driving view',
 }
 type Dictionary = Record<keyof typeof en, string>
 
@@ -37,8 +37,8 @@ const cn: Dictionary = {
   speed:'速度表', next:'下一站', overspeed:'超速', elapsed:'运行时间', controls:'驾驶控制',
   power:'牵引', brake:'常用制动', doors:'客室车门', coast:'惰行', released:'已缓解',
   closed:'已关闭', open:'已打开', doorOpen:'打开车门', doorClose:'关闭车门', emergency:'紧急制动', resetEmergency:'缓解紧急制动',
-  keyboard:'键盘操作', help:'操作说明', reset:'重新发车', restart:'再跑一趟', close:'关闭', more:'升档', less:'降档',
-  audioOn:'静音', audioOff:'启用声音', audioError:'当前浏览器无法播放音频。', cab:'驾驶室视角', window:'前窗视角', overview:'沿线俯瞰', chase:'车外追踪', mapError:'场景数据加载失败。请从项目预览服务重新打开页面。', view:'切换视角', fullscreen:'全屏', exitFullscreen:'退出全屏', language:'语言',
+  help:'操作说明', reset:'重新发车', close:'关闭', more:'升档', less:'降档', spaceKey:'空格键',
+  audioOn:'静音', audioOff:'启用声音', audioError:'当前浏览器无法播放音频。', cab:'驾驶室视角', window:'前窗视角', overview:'沿线俯瞰', chase:'车外追踪', mapError:'场景数据加载失败。请刷新页面重试。', view:'切换视角', fullscreen:'全屏', exitFullscreen:'退出全屏', language:'语言',
   weather:'晴天', simulation:'模拟驾驶', loading:'正在准备线路…',
   ready:'准备发车', running:'行驶中', approach:'进站中', berth:'已对准停车标', overrun:'错过停车点', complete:'任务完成',
   readyHelp:'提高牵引档位发车。',
@@ -56,7 +56,7 @@ const cn: Dictionary = {
   helpBody:'在 STOP 标 12 米内停稳，保持制动后开门。倒计时结束后关门。',
   webgl:'3D 驾驶需要 WebGL 2。请启用硬件加速，或使用支持 WebGL 2 的浏览器。',
   sceneLoadError:'三维组件加载失败。请刷新页面重试。',
-  viewport:'第一人称铁路驾驶画面',
+  viewport:'铁路驾驶画面',
 }
 const tw: Dictionary = {
   speedUnit: 'km/h',
@@ -64,8 +64,8 @@ const tw: Dictionary = {
   speed:'速度表', next:'下一站', overspeed:'超速', elapsed:'行駛時間', controls:'駕駛控制',
   power:'牽引', brake:'常用煞車', doors:'客室車門', coast:'惰行', released:'已釋放',
   closed:'已關閉', open:'已開啟', doorOpen:'開啟車門', doorClose:'關閉車門', emergency:'緊急煞車', resetEmergency:'釋放緊急煞車',
-  keyboard:'鍵盤操作', help:'操作說明', reset:'重新發車', restart:'再開一趟', close:'關閉', more:'升檔', less:'降檔',
-  audioOn:'靜音', audioOff:'啟用聲音', audioError:'目前瀏覽器無法播放音訊。', cab:'駕駛室視角', window:'前窗視角', overview:'沿線俯瞰', chase:'車外追蹤', mapError:'場景資料載入失敗。請從專案預覽服務重新開啟頁面。', view:'切換視角', fullscreen:'全螢幕', exitFullscreen:'離開全螢幕', language:'語言',
+  help:'操作說明', reset:'重新發車', close:'關閉', more:'升檔', less:'降檔', spaceKey:'空白鍵',
+  audioOn:'靜音', audioOff:'啟用聲音', audioError:'目前瀏覽器無法播放音訊。', cab:'駕駛室視角', window:'前窗視角', overview:'沿線俯瞰', chase:'車外追蹤', mapError:'場景資料載入失敗。請重新整理網頁。', view:'切換視角', fullscreen:'全螢幕', exitFullscreen:'離開全螢幕', language:'語言',
   weather:'晴天', simulation:'模擬駕駛', loading:'正在準備路線…',
   ready:'準備發車', running:'行駛中', approach:'進站中', berth:'已對準停車標', overrun:'錯過停車點', complete:'任務完成',
   readyHelp:'提高牽引檔位發車。',
@@ -83,7 +83,7 @@ const tw: Dictionary = {
   helpBody:'在 STOP 標誌 12 公尺內停妥，保持煞車後開門。倒數結束後關門。',
   webgl:'3D 駕駛需要 WebGL 2。請啟用硬體加速，或使用支援 WebGL 2 的瀏覽器。',
   sceneLoadError:'三維元件載入失敗。請重新整理網頁。',
-  viewport:'第一人稱鐵路駕駛畫面',
+  viewport:'鐵路駕駛畫面',
 }
 const ms: Dictionary = {
   speedUnit: 'km/j',
@@ -91,8 +91,8 @@ const ms: Dictionary = {
   speed:'Meter laju', next:'Stesen seterusnya', overspeed:'Melebihi had', elapsed:'Masa perjalanan', controls:'Kawalan pemanduan',
   power:'Daya tarikan', brake:'Brek servis', doors:'Pintu penumpang', coast:'Luncur', released:'Dilepaskan',
   closed:'Ditutup', open:'Dibuka', doorOpen:'Buka pintu', doorClose:'Tutup pintu', emergency:'Brek kecemasan', resetEmergency:'Lepas brek kecemasan',
-  keyboard:'Panduan papan kekunci', help:'Kawalan', reset:'Mula semula', restart:'Pandu lagi', close:'Tutup', more:'Tambah', less:'Kurang',
-  audioOn:'Senyapkan bunyi', audioOff:'Hidupkan bunyi', audioError:'Bunyi tidak tersedia dalam pelayar ini.', cab:'Pandangan kabin', window:'Pandangan hadapan', overview:'Pandangan laluan', chase:'Pandangan luar tren', mapError:'Fail pemandangan gagal dimuatkan. Muat semula halaman daripada pelayan pratonton projek.', view:'Tukar kamera', fullscreen:'Skrin penuh', exitFullscreen:'Keluar skrin penuh', language:'Bahasa',
+  help:'Kawalan', reset:'Mula semula', close:'Tutup', more:'Tambah', less:'Kurangkan', spaceKey:'Bar ruang',
+  audioOn:'Senyapkan bunyi', audioOff:'Hidupkan bunyi', audioError:'Bunyi tidak tersedia dalam pelayar ini.', cab:'Pandangan kabin', window:'Pandangan hadapan', overview:'Pandangan laluan', chase:'Pandangan luar tren', mapError:'Pemandangan gagal dimuatkan. Muat semula halaman untuk mencuba lagi.', view:'Tukar kamera', fullscreen:'Skrin penuh', exitFullscreen:'Keluar skrin penuh', language:'Bahasa',
   weather:'LANGIT CERAH', simulation:'SIMULASI', loading:'Menyiapkan landasan…',
   ready:'Sedia berlepas', running:'Dalam perjalanan', approach:'Menghampiri stesen', berth:'Di penanda henti', overrun:'Terlepas hentian', complete:'Perjalanan selesai',
   readyHelp:'Tambah daya tarikan untuk berlepas.',
@@ -110,15 +110,15 @@ const ms: Dictionary = {
   helpBody:'Berhenti dalam jarak 12 m dari papan STOP. Kekalkan brek untuk membuka pintu. Tutup pintu selepas kira detik tamat.',
   webgl:'Paparan 3D memerlukan WebGL 2. Hidupkan pecutan perkakasan atau gunakan pelayar yang menyokong WebGL 2.',
   sceneLoadError:'Komponen 3D gagal dimuatkan. Muat semula halaman untuk mencuba lagi.',
-  viewport:'Pandangan pemanduan rel orang pertama',
+  viewport:'Paparan pemanduan tren',
 }
 export const messages: Record<Locale, Dictionary> = { en, 'zh-CN': cn, 'zh-TW': tw, ms }
 export type Message = keyof Dictionary
 
 export const lineText = {
   en: { dwelling: 'Boarding', dwellingHelp: 'Keep the doors open until boarding time is complete.', dwellDone: 'Boarding complete. Close the doors to depart.',
-    waitDwell: 'Wait for boarding to finish before closing the doors.', dwell: 'Boarding time', direction: 'Direction', service: 'Rail service', passThrough: 'Pass through', departFrom: 'Start at',
-    fullLine: 'Full line', stationCount: (count: number) => count + ' stations', tunnel: 'TUNNEL', replay: 'Play announcement', announcement: 'Train announcement', stopped: 'At',
+    waitDwell: 'Wait for boarding to finish before closing the doors.', dwell: 'Dwell countdown', direction: 'Direction', service: 'Rail service', passThrough: 'Pass through', departFrom: 'Start at',
+    fullLine: 'Full line', stationCount: (count: number) => count + (count === 1 ? ' station' : ' stations'), tunnel: 'TUNNEL', replay: 'Play announcement', announcement: 'Train announcement', stopped: 'Current stop',
     stationScore: 'Stop score', runScore: 'Run score', map: 'Geographic route, north up', segment: 'From previous stop' },
   'zh-CN': { dwelling: '停站乘降', dwellingHelp: '请保持车门开启，等待乘降倒计时结束。', dwellDone: '乘降结束，关门后可发车。',
     waitDwell: '乘降倒计时结束后才可关门。', dwell: '停站倒计时', direction: '运行方向', service: '列车服务', passThrough: '通过不停', departFrom: '发车站',
@@ -128,8 +128,8 @@ export const lineText = {
     waitDwell: '上下車倒數結束後才可關門。', dwell: '停站倒數', direction: '行駛方向', service: '列車服務', passThrough: '通過不停', departFrom: '發車站',
     fullLine: '全線', stationCount: (count: number) => count + ' 站', tunnel: '隧道', replay: '播放報站', announcement: '列車廣播', stopped: '目前車站',
     stationScore: '本站評分', runScore: '全程評分', map: '路線走向圖，北方朝上', segment: '距上一站' },
-  ms: { dwelling: 'Menaiki tren', dwellingHelp: 'Biarkan pintu terbuka sehingga masa menaiki tren tamat.', dwellDone: 'Masa menaiki tren tamat. Tutup pintu untuk berlepas.',
-    waitDwell: 'Tunggu sehingga masa menaiki tren tamat sebelum menutup pintu.', dwell: 'Masa di stesen', direction: 'Arah', service: 'Perkhidmatan rel', passThrough: 'Tidak berhenti', departFrom: 'Mula di',
-    fullLine: 'Laluan penuh', stationCount: (count: number) => count + ' stesen', tunnel: 'TEROWONG', replay: 'Mainkan pengumuman', announcement: 'Pengumuman tren', stopped: 'Di',
+  ms: { dwelling: 'Berhenti di stesen', dwellingHelp: 'Biarkan pintu terbuka sehingga kira detik di stesen tamat.', dwellDone: 'Kira detik di stesen tamat. Tutup pintu untuk berlepas.',
+    waitDwell: 'Tunggu sehingga kira detik di stesen tamat sebelum menutup pintu.', dwell: 'Masa di stesen', direction: 'Arah', service: 'Perkhidmatan rel', passThrough: 'Tidak berhenti', departFrom: 'Mula di',
+    fullLine: 'Laluan penuh', stationCount: (count: number) => count + ' stesen', tunnel: 'TEROWONG', replay: 'Main semula pengumuman', announcement: 'Pengumuman tren', stopped: 'Stesen semasa',
     stationScore: 'Skor hentian', runScore: 'Skor perjalanan', map: 'Laluan geografi, utara di atas', segment: 'Dari stesen sebelumnya' },
 } satisfies Record<Locale, Record<string, string | ((count: number) => string)>>

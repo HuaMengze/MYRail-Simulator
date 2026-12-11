@@ -14,9 +14,9 @@ export function ControlsDialog({ helpRef, locale, lessonActive, startLesson }: {
 }) {
   const t = messages[locale], photography = photoText[locale], riding = passengerText[locale]
   const training = tutorialText[locale], climate = environmentText[locale], signal = signalText[locale], session = sessionText[locale]
-  return <dialog className="help-dialog" ref={helpRef} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
+  return <dialog className="help-dialog" ref={helpRef} aria-labelledby="controls-title" onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
     <div className="help-content">
-      <div className="section-line"><div className="panel-heading"><Keyboard size={20} /><h2>{t.keyboard}</h2></div><button className="header-button icon-only" onClick={() => helpRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
+      <div className="section-line"><div className="panel-heading"><Keyboard size={20} /><h2 id="controls-title">{t.help}</h2></div><button className="header-button icon-only" onClick={() => helpRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
       <p>{t.helpBody}</p>
       <p className="cab-mouse-help">{session.cabMouse}</p>
       {!lessonActive && <button className="header-button" onClick={() => { helpRef.current?.close(); startLesson() }}><TrainFront size={16} />{training.mode}</button>}
@@ -25,7 +25,7 @@ export function ControlsDialog({ helpRef, locale, lessonActive, startLesson }: {
         <li><ChevronsDown size={17} />{t.brake}<span><kbd>Q</kbd><kbd>E</kbd></span></li>
         <li><AudioLines size={17} />{session.horn}<span><kbd>H</kbd></span></li>
         <li><ArrowLeftRight size={17} />{t.doors}<span><kbd>D</kbd></span></li>
-        <li><TriangleAlert size={17} />{t.emergency}<span><kbd>SPACE</kbd></span></li>
+        <li><TriangleAlert size={17} />{t.emergency}<span><kbd>{t.spaceKey}</kbd></span></li>
         <li><TriangleAlert size={17} />{signal.acknowledge}<span><kbd>R</kbd></span></li>
         <li><Camera size={17} />{photography.title}<span><kbd>P</kbd></span></li>
         <li><ScanEye size={17} />{t.view}<span><kbd>V</kbd></span></li>

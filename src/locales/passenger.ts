@@ -21,6 +21,6 @@ export const passengerText: Record<Locale, Copy> = {
   ms: {
     mode: 'Perjalanan penumpang', passenger: 'Koc penumpang', leftSeat: 'Tingkap kiri', aisleSeat: 'Lorong', rightSeat: 'Tingkap kanan',
     changeSeat: 'Tukar tempat duduk', automatic: 'Pemandu automatik', running: 'Pemandu mematuhi isyarat, berhenti di stesen dan mengendalikan pintu.',
-    speed: 'Kelajuan main balik', complete: 'Perjalanan selesai', failed: 'Perjalanan terganggu', coach: 'Koc', transfer: 'Tukar ke',
+    speed: 'Kelajuan perjalanan', complete: 'Perjalanan selesai', failed: 'Perjalanan terhenti', coach: 'Koc', transfer: 'Tukar ke',
   },
 }

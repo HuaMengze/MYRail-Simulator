@@ -83,7 +83,7 @@ function savedLocale(): Locale {
 
 const qualityStorage = 'myrail-graphics-quality'
 const rideSpeedStorage = 'myrail-ride-speed'
-const screenControlsQuery = '(pointer: coarse), (max-width: 600px), (max-width: 690px) and (orientation: portrait), (max-width: 920px) and (max-height: 500px)'
+const screenControlsQuery = '(pointer: coarse), (max-width: 600px), (max-width: 690px) and (orientation: portrait), (max-width: 1020px) and (max-height: 500px)'
 const benchmarkParams = new URLSearchParams(window.location.search)
 const benchmarkMode = benchmarkParams.get('benchmark')
 const wantsCruiseBenchmark = benchmarkMode === '1'
@@ -163,8 +163,7 @@ export function App() {
   const [inspection, setInspection] = useState<string | null>(null)
   const [setup, setSetup] = useState<RunSetupValues | null>(null)
   const [automaticScreenControls, setAutomaticScreenControls] = useState(() => matchMedia(screenControlsQuery).matches)
-  const [screenControlsOverride, setScreenControlsOverride] = useState<boolean | null>(null)
-  const screenControls = screenControlsOverride ?? automaticScreenControls
+  const [screenControls, setScreenControls] = useState(true)
   useEffect(() => {
     const query = matchMedia(screenControlsQuery)
     const update = () => setAutomaticScreenControls(query.matches)
@@ -697,9 +696,13 @@ export function App() {
     }).catch(() => notify('audioError'))
   }
 
-  function apply(action: Action) {
+  function apply(action: Action, steps = 1) {
     if (!viewRef.current || preparingRun.current || passengerRef.current) return
-    const result = simRef.current.apply(action)
+    let result
+    for (let i = 0; i < steps; i++) {
+      result = simRef.current.apply(action)
+      if (result) break
+    }
     const snapshot = simRef.current.state
     observeLesson(snapshot)
     setState(snapshot)
@@ -1002,13 +1005,14 @@ export function App() {
       }
     }}><TrainFront size={16} />{riding.transfer} {route.service} · {route.stations.at(-1)?.name}</button>
   ))
+  const manualDashboard = !photo && !ended && !passenger && screenControls
 
   return <>
     <main className={'layout' + (photo ? ' photo-active' : '')} ref={frameRef}>
       <div className="drive-layout">
-        <section className={'viewport' + (photo ? ' photo-viewport' : '')} aria-label={photo ? photography.title : t.viewport}>
+        <section className={'viewport' + (photo ? ' photo-viewport' : '') + (manualDashboard ? ' manual-dashboard' : '')} aria-label={photo ? photography.title : t.viewport}>
           <div className="scene" ref={hostRef} data-testid="scene" {...cabPointer} />
-          {photo && <PhotoPanel locale={locale} clean={photoClean} failed={photoFailed} toggleClean={() => setPhotoClean(value => !value)}
+          {photo && <PhotoPanel locale={locale} compact={automaticScreenControls} clean={photoClean} failed={photoFailed} toggleClean={() => setPhotoClean(value => !value)}
             close={togglePhoto} capture={() => void savePhoto()} move={movePhoto} rotate={rotatePhoto} zoom={zoomPhoto} />}
           {loading && <div className="scene-message" role="status" data-testid="scene-loading">{t.loading}</div>}
           {sceneError && <div className="scene-message">{t[sceneError]}</div>}
@@ -1056,7 +1060,7 @@ export function App() {
             </div>
             {!ended && <DriverHud state={state} route={route} locale={locale} passenger={passenger} controls={screenControls} wipers={environment.wipers}
               apply={apply} horn={playHorn} cycleWipers={cycleWipers} openHelp={() => helpRef.current?.showModal()}
-              routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControlsOverride(!screenControls)} />}
+              routeDetails={() => routeRef.current?.showModal()} toggleControls={() => setScreenControls(value => !value)} />}
           </div>
           {ended && <div className="finish-overlay">
             <div className="finish-card" role="status">
@@ -1072,7 +1076,7 @@ export function App() {
                   {state.scores.map(score => <div key={score.stationIndex}><dt>{route.stations[score.stationIndex].name}</dt><dd>{score.total} / 100 · {score.error.toFixed(1)} m</dd></div>)}
                 </dl>
               </>}
-              <div className="finish-actions"><button className="primary" onClick={reset}><RotateCcw size={15} />{t.restart}</button>
+              <div className="finish-actions"><button className="primary" onClick={reset}><RotateCcw size={15} />{t.reset}</button>
                 <button className="header-button" ref={photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)}><Camera size={16} />{photography.title}</button></div>
               {transferActions.length > 0 && <div className="finish-actions">{transferActions}</div>}
             </div>

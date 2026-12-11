@@ -4,7 +4,7 @@ import type { RefObject } from 'react'
 import type { RunSlot } from '../engine/run-save'
 import type { RunRecord } from '../gameplay/run-history'
 import { checkpointText } from '../locales/checkpoint'
-import { messages } from '../locales/messages'
+import { lineText, messages } from '../locales/messages'
 import type { Locale } from '../locales/messages'
 import { passengerText } from '../locales/passenger'
 import { timetableText } from '../locales/timetable'
@@ -29,7 +29,7 @@ export function CheckpointDialog({ checkpointRef, locale, slot, slotFeedback, en
       {saved && savedState ? <>
         <div className="checkpoint-card">
           <div><strong>{saved.sim.route.service}</strong><span>{saved.sim.route.stations[saved.identity.startIndex].name} → {saved.sim.route.stations.at(-1)!.name}</span>
-            <span>{checkpoint.next} · {saved.sim.route.stations[savedState.stationIndex].name}</span></div>
+            <span>{savedState.doors ? lineText[locale].stopped : t.next} · {saved.sim.route.stations[savedState.stationIndex].name}</span></div>
           <div><strong>{formatDistance(savedState.position, locale)}</strong>
             <span>{saved.lesson ? training.mode : saved.passenger ? riding.mode : saved.identity.diagramId ? schedule.timetable : schedule.free} · {formatClock(savedState.elapsed)}</span>
             <time dateTime={new Date(saved.savedAt).toISOString()}>{new Date(saved.savedAt).toLocaleString(locale)}</time></div>
@@ -50,9 +50,9 @@ export function HistoryDialog({ historyRef, locale, history }: {
   historyRef: RefObject<HTMLDialogElement | null>; locale: Locale; history: readonly RunRecord[]
 }) {
   const t = messages[locale], schedule = timetableText[locale], training = tutorialText[locale]
-  return <dialog className="help-dialog history-dialog" ref={historyRef} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
+  return <dialog className="help-dialog history-dialog" ref={historyRef} aria-labelledby="history-title" onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
     <div className="help-content">
-      <div className="section-line"><div className="panel-heading"><History size={20} /><h2>{schedule.history}</h2></div><button className="header-button icon-only" onClick={() => historyRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
+      <div className="section-line"><div className="panel-heading"><History size={20} /><h2 id="history-title">{schedule.history}</h2></div><button className="header-button icon-only" onClick={() => historyRef.current?.close()} aria-label={t.close}><X size={19} /></button></div>
       {history.length === 0 ? <p>{schedule.empty}</p> : <ol className="history-runs">
         {history.map(entry => <li key={entry.id}>
           <div><strong>{driveServices[entry.service]}</strong><small>{entry.origin} → {findDriveRoute(entry.service, entry.direction)?.stations.at(-1)?.name}</small><small>{entry.lesson ? training.mode + ' · ' + training[entry.lesson] : entry.departure ?? schedule.free} · {new Date(entry.endMs).toLocaleDateString(locale)}</small>

@@ -25,6 +25,9 @@ body { overflow: hidden; }
 .viewport .tutorial-panel { position: absolute; top: 61px; left: 14px; max-width: min(560px, calc(100vw - 28px)); padding: 8px 10px; background: #102029e8; }
 .viewport .tutorial-steps { display: none; }
 .viewport .tutorial-panel p { margin-top: 4px; }
+.tutorial-panel > summary { min-height: 28px; list-style: none; cursor: pointer; }
+.tutorial-panel > summary::-webkit-details-marker { display: none; }
+.tutorial-panel[open] .tutorial-chevron { transform: rotate(180deg); }
 .departure-clock { position: absolute; right: 14px; top: 57px; padding: 5px 8px; color: #ffe4aa; background: #182229e8; border-radius: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
 
 .drive-stack { min-width: 0; display: grid; gap: 5px; }
@@ -61,7 +64,10 @@ body { overflow: hidden; }
 .hud-icon:hover { background: #29434e; }
 .touch-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 .touch-controls > [role="group"] { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; gap: 1px; min-width: 0; color: #eff8fa; background: #14242eee; border: 1px solid #8aa0ae44; border-radius: 8px; }
-.touch-controls > [role="group"] > span { min-width: 0; text-align: center; display: grid; line-height: 1.1; }
+.notch-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; padding: 2px 4px; line-height: 1.1; }
+.notch-control > span { display: flex; justify-content: space-between; align-items: center; gap: 3px; }
+.notch-control input { width: 100%; min-width: 0; height: 24px; margin: 0; accent-color: var(--accent); cursor: pointer; touch-action: none; pointer-events: auto; }
+.notch-control input:disabled { cursor: default; }
 .touch-controls small { font-size: 10px; color: #bed0d7; overflow-wrap: anywhere; }
 .touch-controls b { font: 700 15px Consolas, monospace; }
 .touch-controls .glass-button { width: 100%; height: 36px; padding: 0; touch-action: manipulation; }
@@ -127,7 +133,7 @@ body { overflow: hidden; }
   .viewport .tutorial-panel { left: 8px; top: 52px; max-width: calc(100vw - 16px); }
   .departure-clock { top: 45px; right: 8px; }
 }
-@media (max-width: 690px) and (orientation: portrait), (max-width: 460px), (max-width: 920px) and (max-height: 500px), (pointer: coarse) and (max-height: 560px) {
+@media (max-width: 900px) and (orientation: portrait), (max-width: 460px), (max-width: 1020px) and (max-height: 500px), (pointer: coarse) and (max-height: 560px) {
   .drive-dock { inset: auto max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
   .drive-stack { grid-template-columns: minmax(0, 1fr) 44px; align-items: end; }
   .drive-hud { grid-column: 1; grid-row: 1; padding: 6px 8px 5px; }
@@ -139,18 +145,57 @@ body { overflow: hidden; }
   .touch-controls { grid-column: 1 / -1; grid-row: 2; }
   .touch-controls > [role="group"] { grid-template-columns: 44px minmax(0, 1fr) 44px; }
   .touch-controls .glass-button { min-height: 44px; }
+  .drive-stack:has(.touch-controls) .hud-drive > :is([data-testid="power"], [data-testid="brake"]) { display: none; }
   .announcement { max-height: 85px; overflow-y: auto; pointer-events: auto; }
   .finish-overlay { padding-block-start: max(54px, calc(env(safe-area-inset-top) + 52px)); }
   .finish-actions button { min-height: 44px; }
 }
-@media (max-width: 690px) and (orientation: portrait), (max-width: 460px) {
+@media (max-width: 900px) and (orientation: portrait), (max-width: 460px) {
   .drive-dock { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
   .drive-stack { width: 100%; }
+  .layout .manual-dashboard { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .manual-dashboard > .scene { position: relative; grid-row: 1; inset: auto; min-height: 0; }
+  .manual-dashboard .drive-dock { position: relative; grid-row: 2; inset: auto; background: #081118; padding: 4px 8px max(8px, env(safe-area-inset-bottom)); }
+  .notch-control > span { flex-wrap: wrap; align-content: start; gap: 1px 4px; }
+  .manual-dashboard .announcement, .manual-dashboard .hint { max-height: 54px; overflow: auto; pointer-events: auto; }
 }
-@media (min-width: 461px) and (max-width: 920px) and (max-height: 500px), (pointer: coarse) and (orientation: landscape) and (max-height: 560px) and (min-width: 461px) {
+@media (min-width: 921px) and (min-height: 501px), (min-width: 691px) and (min-height: 501px) and (orientation: landscape), (min-width: 901px) and (orientation: portrait) {
+  .manual-dashboard .touch-controls { position: absolute; left: 0; bottom: 0; width: min(380px, calc(100% - var(--drive-panel-width) - 14px)); }
+  .manual-dashboard .scene-bottom { padding-bottom: 94px; }
+}
+@media (min-width: 901px) and (max-width: 1180px) and (min-height: 501px) and (orientation: landscape) {
+  .drive-dock { --drive-panel-width: clamp(155px, 18vw, 210px); }
+  .manual-dashboard .touch-controls { width: min(28vw, 330px); }
+  .manual-dashboard .scene-bottom { padding-bottom: 116px; }
+  .manual-dashboard .scene-bottom .hint { max-width: 26vw; }
+  .manual-dashboard .touch-controls > [role="group"] { grid-template-columns: 34px minmax(0, 1fr) 34px; }
+  .manual-dashboard .touch-controls .glass-button { width: 100%; min-width: 0; min-height: 44px; }
+  .notch-control > span { flex-wrap: wrap; gap: 1px 3px; }
+  .notch-control b { flex: none; }
+  .hud-top { grid-template-columns: minmax(32px, auto) 26px minmax(0, 1fr); gap: 5px; }
+  .hud-speed strong { font-size: 29px; }
+  .hud-stop { padding-left: 5px; }
+}
+@media (min-width: 461px) and (max-width: 1020px) and (max-height: 500px), (pointer: coarse) and (orientation: landscape) and (max-height: 560px) and (min-width: 461px) {
   .drive-dock { --drive-panel-width: clamp(245px, 45vw, 350px); }
   .camera-actions { gap: 4px; }
   .scene-top { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
+}
+@media (min-width: 461px) and (max-width: 1020px) and (max-height: 500px) {
+  .viewport { --short-drive-panel-width: clamp(205px, 39vw, 285px); }
+  .viewport.manual-dashboard { background: #081118; }
+  .drive-dock { display: block; --drive-panel-width: var(--short-drive-panel-width); }
+  .drive-stack { grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--drive-panel-width) - 49px)) 44px; }
+  .drive-hud { grid-column: 2; max-height: calc(100dvh - 94px); overflow-y: auto; pointer-events: auto; }
+  .hud-route { grid-column: 3; }
+  .touch-controls { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+  .quick-drive-actions { grid-column: 3; grid-template-columns: repeat(4, 44px); }
+  .drive-dock .scene-bottom { position: absolute; bottom: 0; left: 0; width: calc(100% - var(--drive-panel-width) - 8px); }
+  .manual-dashboard > .scene { right: var(--short-drive-panel-width); bottom: max(64px, calc(env(safe-area-inset-bottom) + 56px)); }
+  .manual-dashboard .drive-dock .scene-bottom { bottom: 57px; padding-inline-end: 48px; }
+  .manual-dashboard .camera-actions { position: absolute; inset: auto 0 0 auto; flex-flow: column nowrap; }
+  .viewport .tutorial-panel { max-width: calc(100% - var(--short-drive-panel-width) - 68px); max-height: calc(100dvh - 140px); overflow-y: auto; }
+  .scene-bottom .hint, .drive-dock .announcement { max-height: 46px; overflow-y: auto; pointer-events: auto; }
 }
 @media (pointer: coarse), (max-width: 690px) {
   .scene-top { padding-top: max(8px, env(safe-area-inset-top)); }

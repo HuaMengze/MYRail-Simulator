@@ -9,12 +9,12 @@ import { environmentText } from '../locales/environment'
 import type { WiperMode } from '../environment/weather'
 import { sessionText } from '../locales/session'
 import { signalText } from '../locales/signals'
-import { brakeNotches } from '../physics/controls'
+import { brakeNotches, powerNotches } from '../physics/controls'
 import { formatClock, formatDistance } from './format'
 
 export function DriverHud({ state, route, locale, passenger, controls, wipers, routeDetails, openHelp, toggleControls, apply, horn, cycleWipers }: {
   state: Snapshot; route: RailRoute; locale: Locale; passenger: boolean; controls: boolean
-  wipers: WiperMode; routeDetails(): void; openHelp(): void; toggleControls(): void; apply(action: Action): void
+  wipers: WiperMode; routeDetails(): void; openHelp(): void; toggleControls(): void; apply(action: Action, steps?: number): void
   horn(): void; cycleWipers(): void
 }) {
   const t = messages[locale], line = lineText[locale], signal = signalText[locale]
@@ -30,16 +30,26 @@ export function DriverHud({ state, route, locale, passenger, controls, wipers, r
   const Door = state.doors ? DoorOpen : DoorClosed
   const doorAction = state.doors ? t.doorClose : t.doorOpen
   const emergencyAction = state.emergency ? t.resetEmergency : t.emergency
+  const powerLocked = ended || state.emergency || restricted || state.doors
+  const brakeLocked = ended || state.emergency || restricted
+  const changeNotch = (value: number, current: number, higher: Action, lower: Action) => {
+    const delta = value - current
+    if (delta) apply(delta > 0 ? higher : lower, Math.abs(delta))
+  }
   return <div className="drive-stack">
     {controls && !passenger && <section className="touch-controls" id="screen-drive-controls" aria-label={session.controls}>
       <div role="group" aria-label={t.power}>
-        <button className="glass-button" onClick={() => apply('powerDown')} aria-label={t.less + ' · ' + t.power} title={t.less + ' · ' + t.power + ' (S / ↓)'} aria-keyshortcuts="S ArrowDown" disabled={ended || state.emergency || restricted || state.doors}><Minus size={17} /></button>
-        <span><small>{t.power}</small><b>P{state.throttle}</b></span>
-        <button className="glass-button" onClick={() => apply('powerUp')} aria-label={t.more + ' · ' + t.power} title={t.more + ' · ' + t.power + ' (W / ↑)'} aria-keyshortcuts="W ArrowUp" disabled={ended || state.emergency || restricted || state.doors}><Plus size={17} /></button>
+        <button className="glass-button" onClick={() => apply('powerDown')} aria-label={t.less + ' · ' + t.power} title={t.less + ' · ' + t.power + ' (S / ↓)'} aria-keyshortcuts="S ArrowDown" disabled={powerLocked}><Minus size={17} /></button>
+        <label className="notch-control"><span><small>{t.power}</small><b>P{state.throttle}</b></span>
+          <input type="range" min="0" max={powerNotches} value={state.throttle} aria-label={t.power} aria-valuetext={'P' + state.throttle} disabled={powerLocked}
+            onChange={event => changeNotch(event.currentTarget.valueAsNumber, state.throttle, 'powerUp', 'powerDown')} /></label>
+        <button className="glass-button" onClick={() => apply('powerUp')} aria-label={t.more + ' · ' + t.power} title={t.more + ' · ' + t.power + ' (W / ↑)'} aria-keyshortcuts="W ArrowUp" disabled={powerLocked}><Plus size={17} /></button>
       </div>
       <div role="group" aria-label={t.brake}>
         <button className="glass-button" onClick={() => apply('brakeDown')} aria-label={t.less + ' · ' + t.brake} title={t.less + ' · ' + t.brake + ' (E)'} aria-keyshortcuts="E" disabled={ended || state.emergency}><Minus size={17} /></button>
-        <span><small>{t.brake}</small><b>B{brake}</b></span>
+        <label className="notch-control"><span><small>{t.brake}</small><b>B{brake}</b></span>
+          <input type="range" min="0" max={brakeNotches} value={brake} aria-label={t.brake} aria-valuetext={'B' + brake} disabled={brakeLocked}
+            onChange={event => changeNotch(event.currentTarget.valueAsNumber, state.brake, 'brakeUp', 'brakeDown')} /></label>
         <button className="glass-button" onClick={() => apply('brakeUp')} aria-label={t.more + ' · ' + t.brake} title={t.more + ' · ' + t.brake + ' (Q)'} aria-keyshortcuts="Q" disabled={ended || state.emergency}><Plus size={17} /></button>
       </div>
       <div className="quick-drive-actions">
@@ -78,7 +88,7 @@ export function DriverHud({ state, route, locale, passenger, controls, wipers, r
         <span title={t.brake} data-testid="brake">{brake ? 'B' + brake : t.released}</span>
         <span title={t.doors} data-testid="door-state">{state.doors ? t.open : t.closed}</span>
         <span className="hud-tools">
-          <button className="hud-icon keyboard-help" onClick={openHelp} aria-label={t.keyboard} aria-haspopup="dialog" title={t.keyboard}><Keyboard size={16} /></button>
+          <button className="hud-icon keyboard-help" onClick={openHelp} aria-label={t.help} aria-haspopup="dialog" title={t.help}><Keyboard size={16} /></button>
           <button className="hud-icon" onClick={toggleControls} aria-label={session.controls} aria-expanded={controls} aria-controls={controls ? 'screen-drive-controls' : undefined} title={session.controls}><SlidersHorizontal size={16} /></button>
         </span>
       </div>}

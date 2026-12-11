@@ -6,8 +6,8 @@ import type { PhotoDirection } from '../rendering/photo-camera'
 
 const movements = { left: ArrowLeft, forward: ArrowUp, back: ArrowDown, right: ArrowRight, sink: ChevronsDown, rise: ChevronsUp } as const
 
-export function PhotoPanel({ locale, clean, failed, toggleClean, close, capture, move, rotate, zoom }: {
-  locale: Locale; clean: boolean; failed: boolean
+export function PhotoPanel({ locale, compact, clean, failed, toggleClean, close, capture, move, rotate, zoom }: {
+  locale: Locale; compact: boolean; clean: boolean; failed: boolean
   toggleClean(): void; close(): void; capture(): void
   move(direction: PhotoDirection): void; rotate(dx: number, dy: number): void; zoom(degrees: number): void
 }) {
@@ -30,7 +30,7 @@ export function PhotoPanel({ locale, clean, failed, toggleClean, close, capture,
       onWheel={event => zoom(Math.sign(event.deltaY) * 3)} />
     {clean ? <button className="glass-button photo-show" onClick={toggleClean} aria-label={copy.show} title={copy.show + ' (H)'}><Eye size={18} /></button> : <>
       <div className="photo-header">
-        <div><h2>{copy.title}</h2><p>{copy.hint}</p></div>
+        <div><h2>{copy.title}</h2><p>{compact ? copy.touchHint : copy.hint}</p></div>
         <div className="photo-actions">
           <button className="glass-button" onClick={toggleClean} aria-label={copy.clean} title={copy.clean + ' (H)'}><EyeOff size={18} /></button>
           <button className="header-button" onClick={capture}><Camera size={17} />{copy.capture}</button>

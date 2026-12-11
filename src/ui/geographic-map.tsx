@@ -5,7 +5,7 @@ import type { Locale } from '../locales/messages'
 import type { DriveRoute } from '../gameplay/drive-catalog'
 import { driveRoutesFor, driveServices } from '../gameplay/drive-catalog'
 import { networkTransfer } from '../routes/network'
-import { routeMapText } from '../locales/route-map'
+import { northLabel, routeMapText } from '../locales/route-map'
 
 type Projection = (point: { x: number; z: number }) => readonly [number, number]
 
@@ -25,9 +25,9 @@ function routePath(route: RailRoute, project: Projection) {
   return route.mapTrace.map(([, x, z]) => project({ x, z }).map(value => value.toFixed(2)).join(',')).join(' ')
 }
 
-function Compass() {
+function Compass({ locale }: { locale: Locale }) {
   return <g className="map-compass" aria-hidden="true">
-    <text x="15" y="16" textAnchor="middle">N</text>
+    <text x="15" y="16" textAnchor="middle">{northLabel[locale]}</text>
     <path d="M15 36 V22 M11 26 L15 22 L19 26" />
   </g>
 }
@@ -43,7 +43,7 @@ export function GeographicMap({ route, position, locale, next }: { route: RailRo
   return <svg className={compact ? 'mini-geo-map' : 'geo-map'} viewBox={`0 0 ${size} ${size}`}
     role={compact ? undefined : 'img'} aria-hidden={compact || undefined} aria-label={compact ? undefined : lineText[locale].map}
     data-map-service={route.serviceId}>
-    <Compass />
+    <Compass locale={locale} />
     <polyline points={map.path} className="map-trace" />
     {route.calls.map(i => {
       const [x, y] = map.stations[i]
@@ -74,7 +74,7 @@ export function NetworkMap({ route, position, locale }: { route: DriveRoute; pos
   const marker = networkProject(route.point(Math.max(0, Math.min(position, route.length))))
   const [erl, mrt] = transfer.map(networkProject)
   return <svg className="geo-map network-map" viewBox={`0 0 ${networkSize} ${networkSize}`} role="img" aria-label={t.network}>
-    <Compass />
+    <Compass locale={locale} />
     {networkRoutes.map((line, i) => <polyline key={line.serviceId} points={networkTraces[i]} className="map-trace" data-map-service={line.serviceId} />)}
     <line className="map-connection" x1={erl[0]} y1={erl[1]} x2={mrt[0]} y2={mrt[1]}><title>{t.connection}</title></line>
     {networkRoutes.map(line => <g key={line.serviceId} data-map-service={line.serviceId}>

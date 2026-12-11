@@ -25,9 +25,9 @@ export const signalText: Record<Locale, SignalCopy> = {
   },
   ms: {
     next:'Isyarat di hadapan', clear:'Laluan bebas', caution:'Berwaspada', danger:'Berhenti',
-    occupied:'Tren di hadapan menggunakan blok', dispatch:'Menunggu pelepasan', supervised:'Had diawasi', intervention:'Brek automatik digunakan', warning:'Kurangkan kelajuan', acknowledge:'Sahkan',
+    occupied:'Blok di hadapan masih diduduki tren', dispatch:'Menunggu pelepasan', supervised:'Had laju dipantau', intervention:'Brek automatik diaktifkan', warning:'Kurangkan kelajuan', acknowledge:'Sahkan',
     signalHold:'Berhenti sebelum isyarat merah dan tunggu kebenaran.', protectionWait:'Sahkan selepas kelajuan selamat dan laluan dibenarkan.',
     protectionReset:'Brek automatik dilepaskan. Tambah daya tarikan untuk meneruskan perjalanan.',
-    signalPassed:'Isyarat merah dilalui', signalFailed:'Brek kecemasan digunakan selepas tren melepasi isyarat merah.',
+    signalPassed:'Tren melepasi isyarat merah', signalFailed:'Brek kecemasan digunakan selepas tren melepasi isyarat merah.',
   },
 }

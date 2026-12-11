@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { services } from '../routes/services'
 import type { ServiceId } from '../routes/services'
-import { erlConsist } from './consist'
+import { erlConsist, visualBogieWheelbase } from './consist'
 import type { ConsistLayout } from './consist'
 import type { PassengerDisplayState, TrainModel } from './model'
 import { buildPassengerCoach, doorCenters, observationCar, observationDoor, seatCameras, windowCenters } from './passenger-coach'
@@ -59,6 +59,7 @@ export class EmuModel implements TrainModel {
   readonly root = new T.Group()
   readonly cars: T.Group[] = []
   readonly connections: T.Mesh[] = []
+  readonly bogies: [T.Group, T.Group][] = []
   private readonly display?: OnboardDisplay
   private readonly doors: { mesh: T.Object3D; center: number; sign: number; side: number }[] = []
 
@@ -72,7 +73,8 @@ export class EmuModel implements TrainModel {
     if (withInterior) this.observation = { car: observationCar, seats: appearance.coach?.seatCameras ?? seatCameras,
       coaches: Array.from({ length: carCount }, (_, index) => index) }
     const box = new T.BoxGeometry()
-    const wheel = new T.CylinderGeometry(0.38, 0.38, 0.145, 10)
+    const wheelRadius = .38
+    const wheel = new T.CylinderGeometry(wheelRadius, wheelRadius, .145, 16)
     wheel.rotateZ(Math.PI / 2)
     const paint = new T.MeshStandardMaterial({ color: '#eeeae8', roughness: 0.49, metalness: 0.12, side: T.DoubleSide })
     const band = new T.MeshStandardMaterial({ color: appearance.bandColor, roughness: 0.56 })
@@ -143,12 +145,17 @@ export class EmuModel implements TrainModel {
           }
         }
       }
-      for (const z of [-7.7, 7.7]) {
-        add(car, trim, 0, 0.55, z, 2.19, 0.43, 2.55)
-        for (const axle of [-0.79, 0.79]) for (const side of [-1, 1]) {
+      const bogies: [T.Group, T.Group] = [new T.Group(), new T.Group()]
+      this.bogies.push(bogies)
+      for (const bogie of bogies) {
+        bogie.name = 'Bogie'
+        this.root.add(bogie)
+        add(bogie, trim, 0, .65, 0, 2.19, .51, 2.55)
+        for (const axle of [-visualBogieWheelbase / 2, visualBogieWheelbase / 2]) for (const side of [-1, 1]) {
           const disk = new T.Mesh(wheel, trim)
-          disk.position.set(side * 0.79, 0.39, z + axle)
-          car.add(disk)
+          disk.name = 'Wheel'
+          disk.position.set(side * .79, wheelRadius, axle)
+          bogie.add(disk)
         }
       }
       if (front || rear) {

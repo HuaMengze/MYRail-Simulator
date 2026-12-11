@@ -479,6 +479,48 @@ const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + f
 const maps = asset('corridor')
 const model = new Corridor(asset('terrain'), maps)
 {
+  const trains = [erlFleet.createErlFleet('transit').opposing.model, mrtFleet.createPutrajayaFleet().player]
+  const mrtTerrain = mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
+  const wheelPlacement = new placement.TrainPlacement()
+  const point = new Vector3()
+  for (const route of [...Object.values(routes), ...Object.values(mrt.putrajayaRoutes)]) {
+    const isMrt = route.electrification === 'third-rail'
+    const scenery = isMrt ? mrtTerrain : model
+    const train = trains[Number(isMrt)]
+    const { carLength, carPitch, bogieSpacing } = train.layout
+    const stop = route.stations.find(station => station.id === (isMrt ? 'mrt-py-23' : 'terminal1'))
+    assert(stop, 'The wheel test must sample a real station approach')
+    for (const direction of [1, -1]) {
+      const datum = s => {
+        const frame = ground.corridorFrame(route, scenery, s)
+        const lateral = direction === -1 ? platformLayout.opposingTrackOffset(route, s) : 0
+        const lift = direction === -1 ? platformLayout.opposingTrackHeight(route, s) : 0
+        return new Vector3(frame.x + frame.nx * lateral, frame.y + lift + .13, frame.z + frame.nz * lateral)
+      }
+      for (let s = stop.position - 150; s <= stop.position + 150; s += 6) {
+        wheelPlacement.place(train, s, direction, datum)
+        train.root.updateMatrixWorld(true)
+        for (const [car, bogies] of train.bogies.entries()) for (const [bogie, part] of bogies.entries()) {
+          const center = s - direction * (carLength / 2 + car * carPitch + (bogie === 0 ? -bogieSpacing : bogieSpacing) / 2)
+          const wheels = part.getObjectsByProperty('name', 'Wheel')
+          assert.equal(wheels.length, 4)
+          for (const wheel of wheels) {
+            const rail = datum(center - direction * wheel.position.z).y - .01
+            const vertices = wheel.geometry.getAttribute('position')
+            let tread = Infinity
+            for (let i = 0; i < vertices.count; i++) {
+              tread = Math.min(tread, point.fromBufferAttribute(vertices, i).applyMatrix4(wheel.matrixWorld).y)
+            }
+            assert(Math.abs(tread - rail) < .012,
+              `${route.direction}: wheel tread must touch the rail on the station approach`)
+          }
+        }
+      }
+    }
+  }
+  for (const train of trains) railwayView.RailwayView.prototype.disposeMeshes(train.root)
+}
+{
   const mrtTerrain = mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
   const mrtTrain = mrtFleet.createPutrajayaFleet().player
   const prototype = railwayView.RailwayView.prototype

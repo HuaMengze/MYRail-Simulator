@@ -1,6 +1,6 @@
 import { Line3, Matrix4, Vector3 } from 'three'
 import type { TrainModel } from '../trains/model'
-import { consistLength } from '../trains/consist'
+import { consistLength, visualBogieWheelbase } from '../trains/consist'
 import type { ConsistLayout } from '../trains/consist'
 import type { RailRoute } from '../routes/model'
 import type { PassingTrainSound } from '../audio/passing-trains'
@@ -39,7 +39,7 @@ export class TrainPlacement {
   private up = new Vector3(0, 1, 0)
   private basis = new Matrix4()
 
-  place(model: TrainModel, frontPosition: number, direction: 1 | -1, sample: (position: number) => Vector3) {
+  place(model: TrainModel, frontPosition: number, direction: 1 | -1, sample: (position: number) => Vector3, railheadOffset = -.01) {
     const { carLength, carPitch, bogieSpacing = carLength * .7 } = model.layout
     const halfBogieSpacing = bogieSpacing / 2
     for (const [index, car] of model.cars.entries()) {
@@ -50,6 +50,17 @@ export class TrainPlacement {
       // The model points along local -Z. Keep its pitch in the same basis as its yaw.
       car.quaternion.setFromRotationMatrix(this.basis.lookAt(tail, nose, this.up))
       car.updateMatrix()
+      const bogies = model.bogies?.[index]
+      if (!bogies) continue
+      const halfWheelbase = visualBogieWheelbase / 2
+      for (const [i, bogie] of bogies.entries()) {
+        const pivot = center + direction * (i === 0 ? halfBogieSpacing : -halfBogieSpacing)
+        const frontAxle = sample(pivot + direction * halfWheelbase)
+        const rearAxle = sample(pivot - direction * halfWheelbase)
+        bogie.position.copy(frontAxle).lerp(rearAxle, .5)
+        bogie.position.y += railheadOffset
+        bogie.quaternion.setFromRotationMatrix(this.basis.lookAt(rearAxle, frontAxle, this.up))
+      }
     }
     for (const [index, connection] of (model.connections ?? []).entries()) {
       this.front.set(0, 1.49, carLength / 2).applyMatrix4(model.cars[index].matrix)

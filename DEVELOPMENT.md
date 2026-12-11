@@ -294,6 +294,8 @@ Alpha 114 用程序生成的植被实例顶点复查 ERL 双向全线，修改�
 
 Alpha 115 对车外镜头与车头间的视线做网格射线复查，复现 KLIA T1 进站俯瞰被站房挡住、MRT 布城终点固定镜头穿过棚顶以及追踪镜头过门框时遮挡。进出站俯瞰向股道平滑收拢，布城终点固定机位移到棚内，追踪机位临近轨道门洞时向股道收拢。双向自动检查覆盖 KLIA T1 和 MRT 布城终点的两种机位。浏览器验证 Cyberjaya City Centre 至 Putrajaya Sentral、KLIA T2 至 KLIA T1 均能在站台内使用固定俯瞰并正常停站。
 
+Alpha 116 在 KLIA T1 进出站位置测得原车轮踏面最高比轨顶高约 6 厘米。转向架从缩放后的车厢网格独立出来，按各自两根轮轴取样轨道，并按主线与换乘邻线的轨顶高度放置。KLIA T1 同一测量中误差降至 1 毫米内。回归覆盖 ERL 与 MRT 的双向车轮接触，浏览器验证 KLIA T1 至 T2、Cyberjaya City Centre 至 Putrajaya Sentral 均正常结算。
+
 浏览器检查了 KL Sentral 出站后的跨线桥和股道，从 Bandar Tasik Selatan 反向跑到 KL Sentral 并正常结算，再在站外摄影机位复核站楼侧墙和街道。
 
 ### 重新生成车内广播

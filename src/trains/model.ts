@@ -13,6 +13,7 @@ export interface PassengerDisplayState {
 export interface TrainModel {
   readonly root: Group
   readonly cars: readonly Group[]
+  readonly bogies?: readonly (readonly [Group, Group])[]
   readonly layout: ConsistLayout
   readonly connections?: readonly Object3D[]
   readonly observation?: { readonly car: number; readonly seats: SeatCameras; readonly coaches?: readonly number[] }

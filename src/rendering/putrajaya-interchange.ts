@@ -153,7 +153,7 @@ export class PutrajayaInterchangeView {
       train.root.visible = true
       const front = traffic.front + traffic.direction * trainFrontOffset(this.data.route, train.layout)
       this.placement.place(train, front, traffic.direction, s =>
-        this.track(s, traffic.direction < 0 ? opposingTrackOffset(this.data.route, s) : 0, .13))
+        this.track(s, traffic.direction < 0 ? opposingTrackOffset(this.data.route, s) : 0, .13), -.03)
       if (traffic.speed >= .3) this.movingTrains.push({ id: 'adjacent:' + traffic.id, speed: traffic.speed, model: train })
     }
   }

@@ -479,6 +479,47 @@ const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + f
 const maps = asset('corridor')
 const model = new Corridor(asset('terrain'), maps)
 {
+  const mrtTerrain = mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
+  const mrtTrain = mrtFleet.createPutrajayaFleet().player
+  const prototype = railwayView.RailwayView.prototype
+  for (const route of [...Object.values(routes), ...Object.values(mrt.putrajayaRoutes)]) {
+    const isMrt = route.electrification === 'third-rail'
+    const source = isMrt ? mrtTerrain : model
+    const structures = renderedStructures(route)
+    const playerFrontOffset = placement.trainFrontOffset(route, mrtTrain.layout)
+    const view = Object.assign(Object.create(prototype), { route, corridor: source, structures, playerFrontOffset })
+    const station = route.stations.find(stop => stop.id === (isMrt ? 'mrt-py-35' : 'terminal1'))
+    const scene = new Group()
+    if (isMrt) {
+      putrajayaPlatform.buildPutrajayaPlatform(scene, putrajayaPlatform.putrajayaPlatform(station), new BoxGeometry(),
+        (s, x, y) => view.track(s, x, y))
+    } else {
+      const envelope = new StationClearance(route, s => view.track(s), structures)
+      for (let start = Math.floor((station.position - 300) / 546) * 546; start < station.position + 300; start += 546) {
+        makeMappedScenery(scene, source.region(route, start, start + 546),
+          (s, x, z) => ground.mappedHeight(route, source, structures, position => view.frame(position), s, x, z),
+          () => {}, s => route.point(source.position(route, s)), envelope, true)
+      }
+    }
+    scene.updateMatrixWorld(true)
+    const half = station.platformLength / 2
+    for (let s = Math.max(0, station.position - half - 50); s <= Math.min(route.length, station.position + half + 50); s += 2) {
+      const platform = overviewPlatformAt(route.stations, s)
+      for (const [eye, target] of [
+        [view.overviewEye(s, platform), view.track(s + playerFrontOffset, 0, 1.8)],
+        [view.chaseEye(s), view.track(s + playerFrontOffset + 5, 0, 2.45)],
+      ]) {
+        const origin = view.track(...eye)
+        const line = target.clone().sub(origin)
+        const ray = new Raycaster(origin, line.clone().normalize(), 0, Math.max(0, line.length() - .3))
+        assert(!ray.intersectObject(scene).length, `${route.direction}: exterior view blocked near ${station.name} at ${s}`)
+      }
+    }
+    prototype.disposeMeshes(scene)
+  }
+  prototype.disposeMeshes(mrtTrain.root)
+}
+{
   const prototype = railwayView.RailwayView.prototype
   const view = Object.assign(Object.create(prototype), {
     playerFrontOffset: 0, track: (s, x, y) => new Vector3(x, y, s), signHeading: () => 0,

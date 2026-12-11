@@ -1023,17 +1023,29 @@ export class RailwayView {
   cabInTunnel(position: number) { return this.inTunnel(position + this.playerFrontOffset) }
 
   private overviewEye(position: number, platform?: Station): TrackEye {
-    if (platform) return [platform.position + platform.platformLength / 2 + 16, 2, 5.1]
+    if (platform) {
+      const end = platform.position + platform.platformLength / 2
+      // Keep the terminal shot below the enclosure and beyond the stopped train's nose.
+      return [end + (platform.id === 'mrt-py-35' ? -5 : 16), 2, 5.1]
+    }
     const front = position + this.playerFrontOffset
     const enclosed = this.inTunnel(front) || this.inTunnel(front + 23)
-    return enclosed ? [front + 16, 3, 4.6] : [front + 23, 7.1, 8.8]
+    if (enclosed) return [front + 16, 3, 4.6]
+    const approach = this.route.stations.reduce((nearest, station) =>
+      Math.min(nearest, Math.abs(position - station.position) - station.platformLength / 2), Infinity)
+    const open = T.MathUtils.smoothstep(approach, 38, 76)
+    return [front + T.MathUtils.lerp(16, 23, open), T.MathUtils.lerp(2, 7.1, open), T.MathUtils.lerp(5.1, 8.8, open)]
   }
 
   private chaseEye(position: number): TrackEye {
     const front = position + this.playerFrontOffset
     const nearStructure = this.inTunnel(front, 26)
     const atStation = this.route.stations.some(station => Math.abs(station.position - position) < 170)
-    return [front - 26, 3.3, nearStructure || atStation ? 4.9 : 7.5]
+    const terminal = this.route.stations.find(station => station.id === 'mrt-py-35')
+    const distance = terminal ? Math.abs(front - terminal.position) - terminal.platformLength / 2 : Infinity
+    const open = T.MathUtils.smoothstep(distance, 30, 52)
+    const lateral = T.MathUtils.lerp(1.8, 3.3, open)
+    return [front - 26, lateral, nearStructure || atStation ? 4.9 : 7.5]
   }
 
   weatherShelter(position: number) {

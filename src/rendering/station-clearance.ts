@@ -116,48 +116,22 @@ export class StationClearance {
 
   constructor(route: RailRoute, track: (s: number) => Vector3, structures: readonly TrackStructure[] = route.structures,
     adjacent?: { track: (s: number) => Vector3; stop: number; route?: RailRoute }) {
-    const protectedSpans: Array<[number, number]> = []
-    if (route.fullSceneryClearance) {
-      this.addSections(track, -100, route.length + 100, trackEdges)
-      protectedSpans.push([-100, route.length + 100])
-    }
-    const sentral = route.stations.find(station => station.id === 'sentral')
-    const bandar = route.stations.find(station => station.id === 'bandar')
-    if (sentral && bandar) {
-      const from = Math.min(sentral.position, bandar.position) - 40
-      const to = Math.max(sentral.position, bandar.position) + 40
-      protectedSpans.push([from, to])
-      if (!route.fullSceneryClearance) this.addSections(track, from, to, trackEdges)
-    }
+    const from = Math.min(-100, ...structures.map(([start]) => start - 30))
+    const to = Math.max(route.length + 100, ...structures.map(([, end]) => end + 30))
+    this.addSections(track, from, to, trackEdges)
+    this.addSections(track, from, to, trackEdges, this.surfaceSections, -.18, 7.09)
     for (const station of route.stations) {
       const from = station.position - station.platformLength / 2 - 3
       const to = station.position + station.platformLength / 2 + 3
-      // Large terminal footprints can cover the main tracks well beyond the platform.
-      this.addSections(track, from - 160, from, trackEdges)
       this.addSections(track, from, to, platformEnvelope(station))
       if (route.fullSceneryClearance) this.addSections(track, from, to, platformEdges, this.surfaceSections, -.35, 7.09)
-      this.addSections(track, to, to + 160, trackEdges)
-      if (station.id === 'putrajaya') {
-        protectedSpans.push([from - 650, to + 650])
-      }
     }
     for (const [from, to, type] of structures) {
       if (type !== 'tunnel') continue
-      this.addSections(track, from - 30, to + 30, trackEdges)
       if (route.fullSceneryClearance) {
         this.addSections(track, from, to, tunnelInterior)
         this.addSections(track, from, to, tunnelInterior, this.surfaceSections, -.35, 7.09)
       }
-      protectedSpans.push([from - 30, to + 30])
-    }
-    const merged: Array<[number, number]> = []
-    for (const [from, to] of protectedSpans.sort((a, b) => a[0] - b[0])) {
-      const previous = merged.at(-1)
-      if (previous && from <= previous[1]) previous[1] = Math.max(previous[1], to)
-      else merged.push([from, to])
-    }
-    for (const [from, to] of merged) {
-      this.addSections(track, from, to, trackEdges, this.surfaceSections, -.18, 7.09)
     }
     for (const station of laidOutStations(route)) {
       const stacked = station.platformLayout.kind === 'stacked'

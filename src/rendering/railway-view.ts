@@ -509,10 +509,8 @@ export class RailwayView {
     const random = randomGenerator(52 + start)
     const trunks: Placement[] = [], crowns: Placement[] = [], palms: Placement[] = [], brush: Placement[] = []
     const shades = ['#38572b', '#4c6830', '#657a34', '#788a3b', '#496e46', '#274f36'].map(color => new T.Color(color))
-    const checkClearance = this.route.fullSceneryClearance || Boolean(this.interchange
-      && start < this.interchange.playerStop + 350 && end > this.interchange.playerStop - 350)
     const clear = (x: number, y: number, z: number, height: number, radius: number) =>
-      !checkClearance || !this.stationClearance.intersectsScenery(x, z, y, y + height, radius)
+      !this.stationClearance.intersectsScenery(x, z, y, y + height, radius)
     for (let s = start; s < end; s += 4.1) {
       const land = this.route.landscape(s)
       if (this.inTunnel(s, 5)) continue

@@ -619,6 +619,38 @@ for (const route of Object.values(routes)) {
   }
 }
 console.log('ERL terrain clearance verified in both directions at KL Sentral, Putrajaya and the airport tunnel.')
+for (const [route, starts] of [[routes.airport, [1092, 4914, 20748]], [routes.city, [7644, 8190, 13650]]]) {
+  const structures = renderedStructures(route)
+  const envelope = new StationClearance(route, s => {
+    const { x, y, z } = ground.corridorFrame(route, model, s)
+    return new Vector3(x, y, z)
+  }, structures)
+  const view = Object.assign(Object.create(railwayView.RailwayView.prototype), {
+    route, corridor: model, structures, stationClearance: envelope,
+    makeStation() {}, makeSpeedSigns() {},
+  })
+  const matrix = new Matrix4(), point = new Vector3()
+  for (const start of starts) {
+    const group = new Group()
+    const end = start + 546
+    view.makeScenery(group, start, end, model.region(route, start, end))
+    let instances = 0
+    for (const mesh of group.children) {
+      const positions = mesh.geometry.getAttribute('position')
+      for (let i = 0; i < mesh.count; i++) {
+        instances++
+        mesh.getMatrixAt(i, matrix)
+        for (let n = 0; n < positions.count; n++) {
+          point.fromBufferAttribute(positions, n).applyMatrix4(matrix)
+          assert(!envelope.contains(point.toArray(), -.65),
+            `${route.direction} at km ${start / 1000}: vegetation intrudes into the two-track corridor`)
+        }
+      }
+    }
+    assert(instances > 50, 'Keep the vegetation beyond the corridor')
+    view.disposeMeshes(group)
+  }
+}
 {
   const mrtTerrain = mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
   const groundMaterial = new MeshBasicMaterial({ side: DoubleSide })
@@ -955,6 +987,7 @@ for (const route of Object.values(routes)) {
   const points = [
     ...joins.map(([from, to]) => (from + to) / 2),
     route.stations.find(station => station.id === 'putrajaya').position + 400,
+    (route.stations.find(station => station.id === 'putrajaya').position + route.stations.find(station => station.id === 'salak').position) / 2,
     (route.stations.find(station => station.id === 'sentral').position + route.stations.find(station => station.id === 'bandar').position) / 2,
   ]
   for (const s of points) {

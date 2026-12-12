@@ -7,6 +7,7 @@ import type { PassengerDisplayState, TrainModel } from './model'
 import { buildPassengerCoach, doorCenters, observationCar, observationDoor, seatCameras, windowCenters } from './passenger-coach'
 import type { CoachLayout } from './passenger-coach'
 import { cabLiveryAccents, erlLivery, erlSideMarking } from './erl-livery'
+import { erlCabEnd } from './erl-cab-end'
 import { OnboardDisplay } from './onboard-display'
 
 function bodyShell(front: boolean, rear: boolean, openSides: boolean, customEnd: boolean) {
@@ -91,8 +92,6 @@ export class EmuModel implements TrainModel {
     const glass = new T.MeshStandardMaterial({ color: '#243846', roughness: 0.31, metalness: 0.19 })
     const roof = new T.MeshStandardMaterial({ color: '#69767a', roughness: 0.78 })
     const doorGlass = withInterior ? new T.MeshStandardMaterial({ color: '#9acdd8', transparent: true, opacity: .19, depthWrite: false }) : glass
-    const frontLight = new T.MeshBasicMaterial({ color: '#ffead1' })
-    const rearLight = new T.MeshBasicMaterial({ color: '#f64245' })
     const add = (group: T.Group, material: T.Material, x: number, y: number, z: number, w: number, h: number, l: number) => {
       const mesh = new T.Mesh(box, material)
       mesh.position.set(x, y, z)
@@ -108,7 +107,7 @@ export class EmuModel implements TrainModel {
       this.cars.push(car)
       this.root.add(car)
       const detailed = withInterior
-      car.add(new T.Mesh(bodyShell(front, rear, detailed, Boolean(appearance.makeCabEnd)), paint))
+      car.add(new T.Mesh(bodyShell(front, rear, detailed, Boolean(erl || appearance.makeCabEnd)), paint))
       if ((front || rear) && marking && erl) car.add(front ? marking : marking.clone(), cabLiveryAccents(erl, front ? -1 : 1))
       if (interior) car.add(index === 0 ? interior : interior.clone())
       add(car, trim, 0, 0.82, 0, 2.47, 0.29, 19.4)
@@ -161,14 +160,7 @@ export class EmuModel implements TrainModel {
       if (front || rear) {
         const edge = front ? -1 : 1
         if (appearance.makeCabEnd) car.add(appearance.makeCabEnd(edge))
-        else {
-          add(car, band, 0, 1.31, edge * 11.025, 1.94, 0.48, 0.07)
-          add(car, glass, 0, 1.98, edge * 11.035, 1.74, 0.64, 0.07)
-          for (const side of [-1, 1]) {
-            const light = add(car, front ? frontLight : rearLight, side * .72, 1.32, edge * 11.08, .31, .16, .04)
-            light.name = front ? 'ERL headlight lens' : 'ERL tail light lens'
-          }
-        }
+        else if (erl) car.add(erlCabEnd(edge, appearance.serviceName, paint.color, band.color))
       }
       if (!rear) this.connections.push(add(this.root, trim, 0, 0, 0, 1.74, 1.6 * car.scale.y, 1))
       if (erl && (index === 1 || index === 2)) {

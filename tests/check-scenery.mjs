@@ -67,6 +67,24 @@ const { routes, serviceRoutes } = railway
   ]) {
     const headlights = train.cars[0].getObjectsByProperty('name', frontName)
     const tailLights = train.cars.at(-1).getObjectsByProperty('name', rearName)
+    if (frontName === 'ERL headlight lens') {
+      for (const [car, end, lamps] of [[train.cars[0], -1, headlights], [train.cars.at(-1), 1, tailLights]]) {
+        car.updateWorldMatrix(true, true)
+        const skin = car.getObjectByName('ERL wraparound nose')
+        const pos = skin.geometry.getAttribute('position')
+        const p = new Vector3()
+        for (let i = 0; i < pos.count; i++) {
+          p.fromBufferAttribute(pos, i).applyMatrix4(skin.matrixWorld)
+          assert(Math.abs(p.x) <= 1.401 && p.z * end >= 9.599 && p.z * end <= 11.001)
+        }
+        for (const lamp of lamps) {
+          const origin = lamp.getWorldPosition(new Vector3())
+          origin.z = end * 15
+          const ray = new Raycaster(origin, new Vector3(0, 0, -end))
+          assert.equal(ray.intersectObject(car, true)[0].object, lamp, 'Lamp must be visible from outside the nose')
+        }
+      }
+    }
     assert.equal(headlights.length, 2)
     assert.equal(tailLights.length, 2)
     assert(headlights.every(lens => lens.material.color.g > .7 && lens.material.color.b > .5))

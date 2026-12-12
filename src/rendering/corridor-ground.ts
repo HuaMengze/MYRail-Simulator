@@ -4,7 +4,7 @@ import type { RailRoute, TrackStructure } from '../routes/model'
 import type { ScenerySource } from './corridor'
 import { stationShoulder } from './station-clearance'
 import { interchangeRailLift } from './putrajaya-interchange'
-import { opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing } from '../routes/platform-layout'
+import { splitRadius, splitTerminal, opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing } from '../routes/platform-layout'
 
 type RailFrame = { x: number; y: number; z: number; nx: number; nz: number }
 
@@ -26,7 +26,10 @@ export function groundOffset(route: RailRoute, corridor: ScenerySource, structur
   // beside the railway so parallel streets do not climb the abutment.
   const approach = 26 + 58 * MathUtils.smoothstep(verge, 6, 18)
   const lower = span ? 6.5 * Math.min(1, Math.min(s - span[0], span[1] - s) / approach) : 0
-  const grade = -.60 + outside * (world + roughness) - lower * (1 - outside)
+  const terminal = splitTerminal(route)
+  const split = terminal && Math.abs(s-terminal.position)<splitRadius
+  const floor = split ? Math.min(0,opposingTrackHeight(route,s)) : 0
+  const grade = -.60 + outside * (world + roughness) + (floor - lower) * (1 - outside)
   const cut = !uncut && (route.direction === 'airport' || route.direction === 'city') && bandarCut(worldX ?? center.x + center.nx * x, worldZ ?? center.z + center.nz * x)
   if (cut && (span || verge > 7)) {
     const blend = span ? cut : cut * MathUtils.smoothstep(verge, 7, 13)

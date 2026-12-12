@@ -346,6 +346,14 @@ Alpha 137 完成驾驶台、ERL 客厢和共享前端的可见细节调整。座
 
 MYRS 双子塔图标由 SVG 输出主屏 PNG。已检查 16、24、32、44、96 像素显示及网页子路径、断网单文件的进场和菜单。生产构建、线路与场景回归、18 种浏览器视口和三种服务的四语地图操作、单文件构建通过。驾驶视角定点抽查距 KL Sentral 约 1.9 至 2.19 公里的双向场景。真机及全程人工驾驶仍待验收。
 
+### Alpha 139 · 2026-12-13
+
+ERL 车长 90.4 米，旧模型把车头放在站台中点，导致 Salak Tinggi 正停时尾部超过站台 5.4 米。沿用原有站中心里程和存档位置，新版车头向行驶方向移 45.2 米。MRT 车长 89.2 米，在 ±12 米停车范围两端预留 0.4 米。使用模型射线检测三种服务双向全部停站点的车端站台覆盖和驾驶端标志，另测门叶纵向边界。平台实际高程和侧向间隙需单独复核。
+
+Bangsar 参照[车站外观](https://commons.wikimedia.org/wiki/File:Bangsar_LRT_Station_(211211).jpg)、[酒店连桥照片](https://upgradedpoints.com/travel/hotels/alila-bangsar-kuala-lumpur-review/)及 Esri World Imagery 俯视影像。车站轴线采用现有 OSM 轮廓 24375064。楼梯坡度、桥面高度、站厅尺寸均为估值。[Kwasa 上层实景](https://commons.wikimedia.org/wiki/File:Kwasa_Damansara_MRT_Station_Upper_Platform_Level_(220712).jpg)可见 04 号牌，采用上层终到、下层发车。与[部分二手资料](https://www.klia2.info/rail/mrt-sbk/kwasa-damansara-mrt-station/)的楼层表存在出入。相邻 Kajang 轨道仅为车站景物。[ETS 实车](https://commons.wikimedia.org/wiki/File:KTM_Class_93_Leaving_Kuala_Lumpur_Railway_Station.jpg)用于参考字标外形。所有图片仅供观察，未纳入发行包。
+
+生产构建、线路与场景回归、18 种浏览器视口及单文件构建通过。
+
 ### 1.0 人工验收
 
 - 手机和 iPad 分别用竖屏和横屏开车。确认驾驶室视野完整，能拖牵引和制动滑杆、开关车门、确认保护、鸣笛和紧急制动。再直接操作三维手柄和红色紧急制动按钮。打开地图和菜单后再返回驾驶。

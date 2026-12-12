@@ -377,7 +377,6 @@ function assertTerrainClear(route, geometry, probes) {
   let mappedTriangles = 0
   for (const route of Object.values(mrt.putrajayaRoutes)) {
     const frontOffset = placement.trainFrontOffset(route, train.layout)
-    assert.equal(placement.trainFrontOffset(routes.airport, train.layout), 0)
     for (const station of route.stations) {
       for (const direction of [1, -1]) for (const error of [-12, 0, 12]) {
         const front = station.position + error + direction * frontOffset
@@ -417,6 +416,8 @@ function assertTerrainClear(route, geometry, probes) {
     assert.deepEqual(modelled.filter(station => station.structure === 'trench').map(station => station.name), ['Jalan Ipoh'])
     assert.deepEqual(modelled.filter(station => station.platformLayout.kind === 'side').map(station => station.name).sort(),
       ['Kampung Selamat', 'Kentonmen', 'Sri Damansara Sentral', 'Sungai Besi'])
+    assert.equal(modelled.length,36)
+    assert.deepEqual(modelled.filter(station => station.platformLayout.kind === 'split').map(s=>s.name), ['Kwasa Damansara'])
     const stacked = modelled.filter(station => station.platformLayout.kind === 'stacked')
     assert.deepEqual(stacked.map(station => station.name).sort(), ['Ampang Park', 'Persiaran KLCC', 'Tun Razak Exchange'])
     for (const station of modelled) {
@@ -454,7 +455,14 @@ function assertTerrainClear(route, geometry, probes) {
         }
         for (const mesh of hall.children) { mesh.geometry.dispose(); mesh.material.dispose() }
       }
-      if (kind !== 'stacked') for (const orientation of [-1, 1]) {
+      if (kind === 'split') {
+        assert.equal(lift, route.direction === 'northbound' ? -9 : 9)
+        for (let i=-520;i<=520;i++) {
+          const dx = platformLayout.opposingTrackOffset(route,stop+i)
+          const dy = platformLayout.opposingTrackHeight(route,stop+i)
+          assert(Math.abs(dx)>=3.75 || Math.abs(dy)>6.3, 'PY01 track envelopes intersect at '+i)
+        }
+      } else if (kind !== 'stacked') for (const orientation of [-1, 1]) {
         const edge = stop + orientation * platformLength / 2
         assert.equal(platformLayout.opposingTrackOffset(route, edge), gap)
         assert(platformLayout.opposingTrackOffset(route, edge + orientation * 80) < gap)
@@ -582,7 +590,104 @@ assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')
 const model = new Corridor(asset('terrain'), maps)
+for (const route of [...Object.values(serviceRoutes.transit), ...Object.values(serviceRoutes.express), ...Object.values(mrt.putrajayaRoutes)]) {
+  const isMrt = route.serviceId === 'mrt-putrajaya'
+  const train = isMrt ? mrtFleet.createPutrajayaFleet().player : erlFleet.createErlFleet(route.serviceId).player
+  const corridor = isMrt ? mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain')) : model
+  const structures = renderedStructures(route)
+  const half = (train.layout.carLength + train.layout.carPitch * (train.cars.length - 1)) / 2
+  const view = Object.assign(Object.create(railwayView.RailwayView.prototype), {
+    route, corridor, structures, playerTrain: train, playerFrontOffset: placement.trainFrontOffset(route, train.layout),
+    shelter: new weatherShelter.RailwayWeatherShelter(route, structures),
+    surfaceSet: { get: () => null }, makeErlWayfinding() {}, sign(group) { group.add(new Group()) },
+  })
+  for (const index of route.calls) {
+    const station = route.stations[index], scene = new Group()
+    const doc = globalThis.document
+    if (station.id === 'terminal1') globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) }
+    try { view.makeStation(scene, station) } finally {
+      if (doc === undefined) delete globalThis.document
+      else globalThis.document = doc
+    }
+    scene.updateMatrixWorld(true)
+    if (station.platformLayout?.kind === 'split') {
+      const start = station.position - 520, end = station.position + 520
+      view.makeStructures(scene,start,end)
+      scene.updateMatrixWorld(true)
+      const down = new Vector3(0,-1,0)
+      for (let d=-60; d<=500; d+=3) {
+        const s = station.position + d*(route.direction==='southbound'?1:-1)
+        for (const [x,y] of [[0,0],[platformLayout.opposingTrackOffset(route,s),platformLayout.opposingTrackHeight(route,s)]]) {
+          for (const u of [-1.45,0,1.45]) {
+            const origin = view.track(s,x+u,y+4.25)
+            const point = new Raycaster(origin,down,0,5.55).intersectObject(scene,true)[0]
+            assert(point && point.distance>4.35, route.direction+' Kwasa deck gap or obstruction at '+[d,x,u,point?.distance])
+          }
+        }
+      }
+    }
+    const marker = scene.getObjectByName('Platform stop marker')
+    const side = station.platformLayout?.kind === 'island' ? 1 : -1
+    const top = isMrt ? 1.48 : station.id === 'salak' ? .65 : .28
+    const deck = scene.children.filter(o=>['Station platform deck','Putrajaya platform decks'].includes(o.name))
+    const at = station.position
+    const name = route.direction + ' ' + station.name
+    const nose = view.track(at + half)
+    const across = view.track(at + half,1).sub(nose).normalize()
+    const delta = marker.position.clone().sub(nose)
+    delta.y = 0
+    assert(delta.addScaledVector(across,-delta.dot(across)).length() < .01, name + ' marker is not at the nose')
+    for (const end of [-1,1]) for (const error of [-12,0,12]) {
+      const origin = view.track(at + end*half + error,side*2.5,top+.25)
+      const hit = new Raycaster(origin, new Vector3(0,-1,0),0,.5).intersectObjects(deck)[0]
+      assert(hit && Math.abs(hit.distance-.25)<.08, name + ' missing boarding deck under train end ' + end + ' at ' + error)
+    }
+    view.disposeMeshes(scene)
+  }
+}
+console.log('All 90 service stops: actual boarding decks and front markers verified in both directions.')
+for (const [service, directions] of Object.entries(serviceRoutes)) {
+  const train = erlFleet.createErlFleet(service).player
+  const place = new placement.TrainPlacement()
+  const half = (train.layout.carLength + train.layout.carPitch * (train.cars.length - 1)) / 2
+  for (const route of Object.values(directions)) {
+    const offset = placement.trainFrontOffset(route, train.layout)
+    for (const station of route.stations) {
+      for (const direction of [-1,1]) for (const error of [-12,0,12]) {
+        place.place(train, station.position + error + direction * offset, direction,
+          s => new Vector3(0, 0, s - station.position))
+        train.root.updateMatrixWorld(true)
+        const nose = train.cars[0].localToWorld(new Vector3(0,0,-train.layout.carLength / 2)).z
+        const tail = train.cars.at(-1).localToWorld(new Vector3(0,0,train.layout.carLength / 2)).z
+        assert(Math.abs(nose - error - direction * half) < .001 && Math.abs(tail - error + direction * half) < .001,
+          station.name + ' must centre the full ERL consist at its stop marker')
+        assert(Math.max(Math.abs(nose),Math.abs(tail)) < station.platformLength / 2, station.name + ' overhang')
+        const doors = train.root.getObjectsByProperty('name','passenger-door-leaf')
+        assert(doors.length && doors.every(door => Math.abs(door.getWorldPosition(new Vector3()).z) + .36 < station.platformLength / 2))
+      }
+    }
+  }
+}
+console.log('ERL head, tail and door margins passed on both services in both directions, including ±12 m.')
 checkMidValley(routes, model, ground, renderedStructures, makeMappedScenery)
+for (const route of Object.values(routes)) {
+  const structures = renderedStructures(route)
+  const frame = s => ground.corridorFrame(route,model,s)
+  const height = (s,x,z) => ground.mappedHeight(route,model,structures,frame,s,x,z)
+  const center = model.position(route,1100)
+  const region = model.region(route,center-200,center+200)
+  const scene = new Group()
+  const paths = region.paths.filter(p=>p[0]===1075.1||p[0]===1155.8)
+  makeMappedScenery(scene,{...region,paths,areas:[],buildings:[]},height,()=>{},
+    s=>route.point(model.position(route,s)),undefined,true)
+  scene.updateMatrixWorld(true)
+  const top = (x,z) => new Raycaster(new Vector3(x,60,z),new Vector3(0,-1,0)).intersectObject(scene,true)[0]?.point.y
+  assert(top(-754,683) > height(1035,-754,683).rail+9, 'Bangsar hotel bridge clearance')
+  assert(Number.isFinite(top(-739,696.7)), 'The hotel link must reach the building')
+  const levels = Array.from({length:35},(_,i)=>top(-836-19*i/35,775+29*i/35))
+  assert(levels.every((y,i)=>Number.isFinite(y)&&(!i||Math.abs(y-levels[i-1])<.85)), 'Bangsar covered stair continuity')
+  assert(levels[0]-levels.at(-1)>12,'The southern bridge must descend to the walkway')
+}
 for (const route of Object.values(routes)) {
   const structures = renderedStructures(route)
   const frame = s => ground.corridorFrame(route, model, s)

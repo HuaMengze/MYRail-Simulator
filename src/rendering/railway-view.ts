@@ -1,3 +1,4 @@
+import { makeKwasa, splitDeck, splitPiers } from './kwasa-damansara'
 import { buildWiper } from './windscreen'
 import { bandarCut } from '../routes/bandar-crossing'
 import * as T from 'three'
@@ -397,7 +398,9 @@ export class RailwayView {
       mast.position.copy(this.track(s, -2.9))
       mast.rotation.y = this.signHeading(s)
       group.add(mast)
-      addBox(mast, steel, 0, 1.55, 0, 0.18, 3.1, 0.2)
+      const deck = this.structures.some(([a,b,kind])=>kind==='bridge' && s>=a && s<b)
+      const base = deck ? -.44 : Math.min(-.08, this.groundOffset(s,-2.9)-.2)
+      addBox(mast, steel, 0, (3.1+base)/2, 0, .18, 3.1-base, .2)
       addBox(mast, black, 0, 3.31, 0.08, 0.49, 1.44, 0.24)
       addBox(mast, black, 0, 4.08, 0.19, 0.57, 0.14, 0.4)
       this.sign(mast, 'S' + (signal.id + 1), 0, 2.23, 0.17, 0.44, 0.225, '#223435', '#fff1cb')
@@ -634,6 +637,7 @@ export class RailwayView {
           walkways.push(segment(this.track(s, from.right - .47, from.other - .105),
             this.track(next, to.right - .47, to.other - .105), 1.16, .46))
         } else {
+          if (splitDeck(this.route, (s,x,y)=>this.track(s,x,y),s,next,bridgeDeck)) continue
           const oppositeFrom = opposingTrackOffset(this.route, s), oppositeTo = opposingTrackOffset(this.route, next)
           const leftFrom = -2.9 - 5.85 * fromShoulder, leftTo = -2.9 - 5.85 * toShoulder
           const rightFrom = oppositeFrom + 2.9 + 5.85 * sidePlatformShoulder(this.route, s)
@@ -660,8 +664,9 @@ export class RailwayView {
             seams.push(placement(seam.x, seam.y, seam.z, 0.14, 6.8, 0.22, yaw))
           }
         } else if (s >= a + 5 && s <= b - 5) {
+          if (splitPiers(this.route,(a,x,y)=>this.track(a,x,y),s,x=>this.groundOffset(s,x),pillars)) continue
           const lateral = opposingTrackOffset(this.route, s) / 2
-          const head = -.94
+          const head = -.94 + Math.min(0,opposingTrackHeight(this.route,s))
           const foot = Math.min(head - .15, this.groundOffset(s, lateral) - .45)
           const p = this.track(s, lateral, (head + foot) / 2)
           if ((this.route.direction === 'airport' || this.route.direction === 'city') && bandarCut(p.x, p.z) > .98) continue
@@ -723,6 +728,12 @@ export class RailwayView {
 
   private makeStation(group: T.Group, station: Station) {
     const { position: s, name, platformLength: length, id, structure } = station
+    if (station.platformLayout?.kind === 'split') {
+      makeKwasa(group,box,station,(s,x,y)=>this.track(s,x,y),
+        (board,text)=>this.sign(board,text,0,0,0,5.4,.82,'#213b51','#ffffff'))
+      this.makeStopSign(group,s,-boardingEdge-.5,mrtBoardingHeight)
+      return
+    }
     const wayfinding = erlPlatformInfo(this.route, station)
     if (id === 'salak') {
       const roofCenter = this.salakRoofCenter ?? s
@@ -892,9 +903,9 @@ export class RailwayView {
       s, platformTop, airportRoofs)
     if (wayfinding) {
       const { carLength, carPitch } = this.playerTrain.layout
-      const middleCoach = -carLength / 2 - carPitch
-      const rearCoach = Math.max(-length / 2 + 8, -carLength / 2 - (this.playerTrain.cars.length - 1) * carPitch)
-      for (const offset of [rearCoach, middleCoach, 21]) {
+      const leadCoach = this.playerFrontOffset - carLength / 2
+      const rearCoach = leadCoach - (this.playerTrain.cars.length - 1) * carPitch
+      for (const offset of [rearCoach, leadCoach - carPitch, leadCoach]) {
         this.makeErlWayfinding(group, wayfinding, s + offset, -3.48, platformTop, 'own-track')
       }
       const canopyBottom = soffit(-5.05, 0).roof
@@ -977,6 +988,7 @@ export class RailwayView {
     const front = position + this.playerFrontOffset
     if (front <= 0) return
     const stop = new T.Group()
+    stop.name = 'Platform stop marker'
     stop.position.copy(this.track(front, lateral, height))
     stop.rotation.y = this.signHeading(front)
     addBox(stop, material('#c0c0a8'), 0, 0.9, 0, 0.09, 1.8, 0.09)

@@ -1,7 +1,7 @@
 import type { Vector3 } from 'three'
 import type { RailRoute, Station, TrackStructure } from '../routes/model'
 import type { Point } from './road-surface'
-import { boardingEdge, laidOutStations, opposingTrackHeight, opposingTrackOffset, platformTrackApproach, sidePlatformWidth, stackedTrackApproach } from '../routes/platform-layout'
+import { splitRadius, boardingEdge, laidOutStations, opposingTrackHeight, opposingTrackOffset, platformTrackApproach, sidePlatformWidth, stackedTrackApproach } from '../routes/platform-layout'
 import { tunnelRightWall } from './tunnel-profile'
 import { putrajayaPlatform } from './putrajaya-platform'
 
@@ -134,14 +134,15 @@ export class StationClearance {
       }
     }
     for (const station of laidOutStations(route)) {
-      const stacked = station.platformLayout.kind === 'stacked'
-      const radius = station.platformLength / 2 + (stacked ? stackedTrackApproach + 16 : platformTrackApproach)
+      const split = station.platformLayout.kind === 'split'
+      const stacked = split || station.platformLayout.kind === 'stacked'
+      const radius = split ? splitRadius : station.platformLength / 2 + (stacked ? stackedTrackApproach + 16 : platformTrackApproach)
       const coveredStation = station.structure === 'underground' || station.structure === 'trench'
       for (let s = station.position - radius; s < station.position + radius; s += step) {
         const right = coveredStation
           ? Math.max(tunnelRightWall(route, s), tunnelRightWall(route, s + step)) + .27
           : Math.max(opposingTrackOffset(route, s), opposingTrackOffset(route, s + step)) + 3.3
-        const edges = { left: coveredStation ? tunnelInterior.left : -3.3, right }
+        const edges = split ? { left: -13.5, right: 11 } : { left: coveredStation ? tunnelInterior.left : -3.3, right }
         const lift = stacked ? opposingTrackHeight(route, s) : 0
         const endLift = stacked ? opposingTrackHeight(route, s + step) : 0
         const lower = Math.min(0, lift, endLift), upper = Math.max(0, lift, endLift)

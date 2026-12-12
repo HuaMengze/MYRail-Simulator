@@ -115,6 +115,8 @@ export function makeSalakPlatforms(group: T.Group, track: Track, position: numbe
     const direction = new T.Vector3().subVectors(b, a)
     transform.position.copy(a).lerp(b, .5)
     transform.scale.set(w, h, direction.length() + .005)
+    // Keep the cross section upright on the reverse alignment near -Z.
+    if (direction.z < 0) direction.negate()
     transform.quaternion.setFromUnitVectors(axis, direction.normalize())
     transform.updateMatrix()
     const matrices = parts.get(color) ?? []
@@ -165,6 +167,7 @@ export function makeSalakPlatforms(group: T.Group, track: Track, position: numbe
     if (surfaces && color === '#a5a49b') material.map = surfaces.get('tile')
     if (surfaces && color === '#dfac42') material.map = surfaces.get('tactile')
     const mesh = new T.InstancedMesh(color === '#abb4b2' ? column : box, material, transforms.length)
+    if (color === '#a5a49b') mesh.name = 'Station platform deck'
     transforms.forEach((matrix, index) => mesh.setMatrixAt(index, matrix))
     mesh.computeBoundingSphere()
     group.add(mesh)

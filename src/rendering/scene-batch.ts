@@ -6,14 +6,17 @@ const matrix = new T.Matrix4()
 const rotation = new T.Quaternion()
 const up = new T.Vector3(0, 1, 0)
 const zAxis = new T.Vector3(0, 0, 1)
+const basis = new T.Matrix4()
 
 export function segment(a: T.Vector3, b: T.Vector3, width: number, height: number, overlap = .015): Placement {
   const delta = new T.Vector3().subVectors(b, a)
   const length = delta.length()
-  if (delta.z < 0) delta.negate()
   return {
     p: a.clone().lerp(b, .5), s: new T.Vector3(width, height, length + overlap),
-    q: new T.Quaternion().setFromUnitVectors(zAxis, delta.normalize()),
+    // A shortest-arc rotation can bank a wide deck sideways on a grade.
+    q: Math.hypot(delta.x,delta.z) < 1e-7
+      ? new T.Quaternion().setFromUnitVectors(zAxis, delta.normalize())
+      : new T.Quaternion().setFromRotationMatrix(basis.lookAt(b, a, up)),
   }
 }
 

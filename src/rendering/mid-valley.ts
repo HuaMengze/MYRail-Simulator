@@ -1,16 +1,12 @@
 import { Color } from 'three'
 import type { Building, Path } from './corridor'
 import type { Height } from './bridge-approach'
-import type { Point } from './road-surface'
+import { structureFrame, type StructureBatch } from './structure-frame'
 
 export const midValleyStation = 154451439
 const roof = new Color('#367298'), ridge = new Color('#729db6'), fascia = new Color('#204760')
 const steel = new Color('#c4cfd2'), glass = new Color('#395767'), concrete = new Color('#899595')
 const safety = new Color('#e5b754'), dark = new Color('#34424a'), red = new Color('#973b43')
-
-interface Batch {
-  quad(a: Point, b: Point, c: Point, d: Point, color: Color): void
-}
 
 // The mall link terminates over the broad northern end of the station.
 // Use a single concourse datum instead of tracing the steep ground below.
@@ -26,25 +22,14 @@ export function concourseHeight(height: Height) {
 // The long eastern footprint edge fixes the local axes in both directions.
 // Canopy sections and heights are visual estimates. Keep the two mapped
 // Komuter tracks clear between the side platforms.
-export function midValley(batch: Batch, building: Building, height: Height,
+export function midValley(batch: StructureBatch, building: Building, height: Height,
   label: (name: string, x: number, y: number, z: number, angle: number, width: number) => void) {
   const [, , , name, , , , , outline] = building
   const [,,x,z,bx,bz] = outline
-  const length = Math.hypot(bx-x,bz-z), dx = (bx-x)/length, dz = (bz-z)/length
-  const point = (s: number, u: number, y: number): Point => [x+dx*s-dz*u, y, z+dz*s+dx*u]
+  const { length, dx, dz, point, box } = structureFrame(batch,x,z,bx,bz)
   const grade = (s: number, u: number) => {
     const [px,,pz] = point(s,u,0)
     return height(2010+s,px,pz).ground
-  }
-  const box = (a: number,b: number,l: number,r: number,lo: number,hi: number,c: Color) => {
-    const A = point(a,l,lo), B = point(b,l,lo), C = point(b,r,lo), D = point(a,r,lo)
-    const E = point(a,l,hi), F = point(b,l,hi), G = point(b,r,hi), H = point(a,r,hi)
-    batch.quad(A,B,C,D,c)
-    batch.quad(E,F,G,H,c)
-    batch.quad(A,B,F,E,c)
-    batch.quad(D,C,G,H,c)
-    batch.quad(A,D,H,E,c)
-    batch.quad(B,C,G,F,c)
   }
   const hall = concourseHeight(height)
   const eave = hall - 3.35

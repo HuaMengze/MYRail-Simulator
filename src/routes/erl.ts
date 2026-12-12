@@ -60,6 +60,8 @@ function makeRoute(trace: Trace, direction: Direction, serviceId: ServiceId): Ro
   if (toAirport) structures[0] = [-210, structures[0][1], 'tunnel']
   else structures.push([length, length + 150, 'tunnel'])
   return defineRoute({
+    // Mapped stops are platform midpoints. The cab, traffic and signs share this datum.
+    positionReference: 'center',
     id: service.id, direction, service: service.name, serviceId, calls, stations, length, designSpeed: cruiseLimit, speedZones, structures, trace: trace.points,
     elevation: position => {
       const s = cityChain(position)

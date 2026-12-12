@@ -35,6 +35,7 @@ export function platformWeatherRoof(station: Station, shellEdges: readonly numbe
   if (!station.structure && station.id !== 'salak') return { from, to, center: -5.2, width: 6.6, height: 4.4, depth: .29 }
   if (station.structure !== 'elevated' || station.id === 'mrt-py-35') return undefined
   const layout = station.platformLayout
+  if (layout?.kind === 'split') return { from,to,center:-5.8,width:16.9,height:7.68,depth:.31 }
   return { from, to, center: layout ? layout.trackSpacing / 2 : 0,
     width: layout ? shellEdges[1] - shellEdges[0] + .6 : 17.6, height: 7.75, depth: .33 }
 }

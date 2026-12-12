@@ -1,3 +1,4 @@
+import { bangsarLanding, bangsarLink, bangsarRoof, bangsarStation } from './bangsar'
 import { midValley, midValleyStation, mallLink, concourseHeight } from './mid-valley'
 import { CityFacades } from './city-facades'
 import * as T from 'three'
@@ -206,6 +207,7 @@ function buildingLevel(row: Building, height: Height): readonly [number, number]
 function makeBuilding(batch: MeshBatch, city: CityFacades, row: Building, neighbors: readonly Building[], height: Height, label: Label,
   track: (s: number) => { x: number; z: number }, erlScenery: boolean) {
   const [reference, id, style, name, , minHeight, x, z, outline, holes] = row
+  if (erlScenery && id === bangsarRoof) return bangsarStation(batch, height, label)
   if (erlScenery && id === midValleyStation) return midValley(batch, row, height, label)
   const [base, top] = buildingLevel(row, height)
   const color = new T.Color(wallColors[style]).multiplyScalar(0.85 + (id % 21) / 100)
@@ -363,7 +365,10 @@ function makeArea(batch: MeshBatch, waterBatch: MeshBatch, area: Area, height: H
 }
 
 function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: Height, region: Region, clearance: Map<Path, Crossing>, buildingLevels: (row: Building) => readonly [number, number]) {
-  const [, style, layer, width, lanes, vertices] = row
+  const [, style, layer, width, lanes, source] = row
+  const linkKind = bangsarLink(row)
+  const vertices = linkKind === 'stairs' ? [-836,775,1157,...source.slice(3)]
+    : linkKind === 'hotel' ? [...source,-731.3,703.5,1040] : source
   const street = style === 'road' || style === 'street'
   const startKey = street ? roadEndKey(vertices, false) : ''
   const endKey = street ? roadEndKey(vertices, true) : ''
@@ -388,6 +393,8 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
   let lastPier = -38
   const elevated = Math.max(layer, walk ? 1 : 0)
   const bridgeFloor = elevated > 0 ? measureCrossing(row, height, clearance).floor : -Infinity
+  const linkFloor = linkKind && Number.isFinite(bridgeFloor) ? bridgeFloor : undefined
+  if (linkKind && linkFloor !== undefined) bangsarLanding(batch,linkKind,linkFloor,height)
   const deck: Point[] = []
   const ground: number[] = []
   const offsetsAlong = [0]
@@ -399,7 +406,7 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
     omit.push(railway && !underpass && h.gap < 7 && (layer === 0 || (layer < 0 && h.covered)))
     const surface = elevated > 0 ? Math.max((h.approach ?? h.ground) + 4.6 * elevated + 0.24, bridgeFloor)
       : h.ground + (style === 'river' ? 0.11 : 0.24) + Math.min(layer, 0) * 2.6
-    deck.push([x, landing ?? (underpass ? surface + .12 : surface), z])
+    deck.push([x, linkFloor ?? landing ?? (underpass ? surface + .12 : surface), z])
     ground.push(h.ground)
     if (i) offsetsAlong.push(offsetsAlong.at(-1)! + Math.hypot(x - points[i - 3], z - points[i - 2]))
   }
@@ -453,7 +460,20 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
     if (walk) {
       for (const [from, to] of exposedWalkway(a, b, region.nearbyBuildings, buildingLevels, width / 2 + .35)) {
         if ((from > 0 || to < 1) && (to - from) * length < .8) continue
-        strip(batch, width, .115, 0, concrete, 0, from, to)
+        strip(batch, width, linkKind ? .42 : .115, 0, concrete, 0, from, to)
+        if (linkKind) {
+          const bays = Math.ceil(length / 3)
+          for (let j = 0; j < bays; j++) {
+            const t = j / bays
+            if (t < from || t + .12/length > to) continue
+            for (const side of [-1,1]) strip(batch,.16,2.67,side*(width/2-.04),steel,2.66,t,t+.12/length)
+          }
+          if (i%2 === 0 && from === 0 && to === 1) {
+            const p = between(a,b,.5)
+            const base = height(points[i*3+2],p[0],p[2])
+            if (Math.min(base.gap,base.opposing?.gap ?? Infinity)>12) makeRoadPier(batch,p,base.ground)
+          }
+        }
         strip(batch, width + .33, .23, 0, concrete, 2.85, from, to)
         for (const side of [-1, 1]) {
           strip(batch, .075, 1.95, side * (width / 2 - .04), glazings[2], 2.48, from, to)

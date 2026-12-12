@@ -44,7 +44,24 @@ function stackedProfile(route: RailRoute) {
   return profile
 }
 
+export const splitRadius = 520
+const terminalCache = new WeakMap<RailRoute, Station | null>()
+export function splitTerminal(route: RailRoute) {
+  if (!terminalCache.has(route)) terminalCache.set(route,route.stations.find(station => station.platformLayout?.kind === 'split') ?? null)
+  return terminalCache.get(route)
+}
+
+export function splitApproach(station: Station, position: number) {
+  const distance = Math.abs(position-station.position)
+  const t = Math.max(0,Math.min(1,(splitRadius-distance)/(splitRadius-90)))
+  return t*t*(3-2*t)
+}
+
 export function opposingTrackHeight(route: RailRoute, position: number) {
+  const terminal = splitTerminal(route)
+  if (terminal?.platformLayout?.kind === 'split' && Math.abs(position-terminal.position)<splitRadius) {
+    return (terminal.platformLayout.level === 'lower' ? 1 : -1)*stackedTrackDepth*splitApproach(terminal,position)
+  }
   const profile = stackedProfile(route)
   return profile.depth * profile.blend(position)
 }
@@ -59,6 +76,12 @@ export function laidOutStations(route: RailRoute) {
 }
 
 export function opposingTrackOffset(route: RailRoute, position: number) {
+  const terminal = splitTerminal(route)
+  if (terminal?.platformLayout && Math.abs(position-terminal.position)<splitRadius) {
+    // Cross in plan only once the two decks have separated vertically.
+    const t = Math.max(0,Math.min(1,(245-Math.abs(position-terminal.position))/180))
+    return parallelTrackSpacing + (terminal.platformLayout.trackSpacing-parallelTrackSpacing)*t*t*(3-2*t)
+  }
   const stack = stackedProfile(route)
   const blend = stack.blend(position)
   if (blend > 0) return parallelTrackSpacing + (stack.spacing - parallelTrackSpacing) * blend

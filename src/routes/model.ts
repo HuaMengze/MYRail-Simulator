@@ -16,7 +16,7 @@ export interface Station<Id extends string = string> {
   dwellSeconds: number
   structure?: 'elevated' | 'underground' | 'trench'
   platformLayout?: { kind: 'island' | 'side'; trackSpacing: number }
-    | { kind: 'stacked'; trackSpacing: number; level: 'upper' | 'lower' }
+    | { kind: 'stacked' | 'split'; trackSpacing: number; level: 'upper' | 'lower' }
 }
 
 export interface RailRoute<Service extends string = string, Stop extends string = string, Direction extends string = string> {

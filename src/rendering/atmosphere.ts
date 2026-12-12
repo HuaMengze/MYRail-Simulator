@@ -1,3 +1,4 @@
+import { cabDrops } from './windscreen'
 import * as T from 'three'
 import type { EnvironmentFrame, WeatherShelter } from '../environment/weather'
 import { RainMotion } from './rain-motion'
@@ -93,60 +94,24 @@ function rainVolume() {
       void main() {
         vec3 p;
         p.x = (fract(drop.x + drift.x)-.5)*17.;
-        p.y = (fract(drop.y - clock*(.77 + drop.x*.48))-.5)*13.;
+        float seed = fract(dot(drop.xyz,vec3(41.17,67.81,23.3)));
+        p.y = (fract(drop.y - clock*(.66 + seed*.44))-.5)*13.;
         p.z = -fract(drop.z - drift.y)*28. - 2.34;
-        float tail = drop.w * (.16 + .19*drop.y);
+        float tail = drop.w * (.115 + .165*drop.y);
         p += vec3(-tail*relativeWind.x, tail, -tail*relativeWind.y);
-        alpha = rain * smoothstep(0., .10, rain*.8+.16-drop.x) * (1.-smoothstep(14.,30.,-p.z)) * (.26 + drop.y*.43);
+        float coverage = smoothstep(.0,.12,rain*.74+.32-fract(seed*11.67));
+        alpha = rain * coverage * (1.-smoothstep(14.,30.,-p.z)) * (.23 + drop.y*.45) * (1.-.74*drop.w);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
       }`,
     fragmentShader: `
       varying float alpha;
       uniform float day;
-      void main() { gl_FragColor = vec4(vec3(.53,.65,.78)*(.52+.48*day), alpha); }
+      void main() { gl_FragColor = vec4(vec3(.70,.77,.82)*(.52+.48*day), alpha); }
     `,
   })
   const mesh = new T.LineSegments(geometry, material)
   mesh.frustumCulled = false
   return mesh
-}
-
-function cabDrops() {
-  const material = new T.ShaderMaterial({
-    transparent: true, depthWrite: false, toneMapped: false,
-    uniforms: { clock: { value: 0 }, rain: { value: 0 }, blade: { value: 0 }, wiping: { value: 0 }, day: { value: 1 } },
-    vertexShader: `
-      varying vec2 glassUV;
-      void main() { glassUV = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
-    fragmentShader: `
-      varying vec2 glassUV;
-      uniform float clock, rain, blade, wiping, day;
-      float hash(vec2 p) { return fract(sin(dot(p,vec2(103.15,297.71))) * 27143.337); }
-      void main() {
-        vec2 grid = glassUV * vec2(83., 34.);
-        float rate = .21 + hash(vec2(floor(grid.x),13.))*1.2;
-        grid.y += clock*rate;
-        vec2 cell = floor(grid);
-        float h = hash(cell);
-        vec2 p = fract(grid) - vec2(.29 + h*.37,.2 + hash(cell+7.)*.58);
-        float drop = 1.-smoothstep(.07,.19,length(p*vec2(1.,.78)));
-        float rim = 1.-smoothstep(.04,.115,length((p-vec2(-.042,.048))*vec2(1.,.9)));
-        float smudge = (1.-smoothstep(.029,.076,abs(p.x))) * smoothstep(0.,.14,p.y) * (1.-smoothstep(.16,.48,p.y));
-        vec2 fromPivot = (glassUV-.5)*vec2(3.29,1.27) + vec2(-.31,.70);
-        float angle = atan(-fromPivot.x,fromPivot.y);
-        float inArc = smoothstep(.12,.25,length(fromPivot)) * (1.-smoothstep(.94,1.07,length(fromPivot)));
-        float clearArc = inArc * (1.-smoothstep(.11,.75,abs(angle-blade))) * wiping;
-        float edge = mix(.477,.454,glassUV.y);
-        float pane = (1.-smoothstep(edge-.022,edge,abs(glassUV.x-.5))) * smoothstep(.036,.060,glassUV.y) * (1.-smoothstep(.905,.938,glassUV.y));
-        float alpha = (.19*drop + .37*rim + .10*smudge) * rain * step(h,.66) * (1.-clearArc*.95) * pane;
-        vec3 color = mix(vec3(.08,.12,.17), vec3(.76,.86,.91)*(.64+.36*day), rim);
-        gl_FragColor = vec4(color,alpha);
-      }`,
-  })
-  const glass = new T.Mesh(new T.PlaneGeometry(3.29, 1.27), material)
-  glass.position.set(0, .18, -1.967)
-  glass.renderOrder = 5
-  return glass
 }
 
 export class Atmosphere {
@@ -232,8 +197,7 @@ export class Atmosphere {
     const glass = this.glass.material.uniforms
     glass.clock.value = seconds
     glass.rain.value = motion.water
-    glass.blade.value = motion.blade
-    glass.wiping.value = Number(motion.wiping)
+    this.glass.advance(motion.sweep)
     glass.day.value = daylight
     return motion.blade
   }

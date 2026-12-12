@@ -27,6 +27,7 @@
 | --- | --- | --- |
 | 牵引、制动、坡度 | `physics/motion.ts`、`trains/rolling-stock.ts` | `pnpm test:line` |
 | 湿轨与天气 | `routes/rail-cover.ts` 提供遮雨范围，`environment/weather.ts` 提供局部附着上限。新车次由 `physics/motion.ts` 限制超出附着上限的力并为 HUD 提供状态。保护与自动司机使用前方保守估计，渲染使用同一遮雨数据 | `pnpm test:line` |
+| 风挡水珠和雨刷 | `rendering/rain-motion.ts` 计算摆动和积水，`rendering/windscreen.ts` 生成驾驶位雨刷及按角度记录清扫状态，`rendering/atmosphere.ts` 接入游戏时钟 | `pnpm test:line` 与暴雨驾驶视角 |
 | 镜头天气遮蔽 | `rendering/weather-shelter.ts` 用站台屋顶与隧道横断面判断遮蔽。雨幕、雨声和隧道光照采样镜头位置，风挡和雨刮采样驾驶室位置 | `pnpm test:line`、`pnpm test:scenery` 与雨中切换视角 |
 | 信号、AI、停车或观光 | `signalling/blocks.ts`、`engine/traffic.ts`、`engine/opposing-schedule.ts`、`gameplay/erl-traffic.ts`、`gameplay/stops.ts`、`gameplay/passenger.ts` | `pnpm test:line` |
 | 新车站、线路或时刻表 | `routes/erl.ts`、`routes/erl-schedule-data.ts`、`gameplay/erl-timetable.ts` 及通用时刻计算 `gameplay/timetable.ts` | `pnpm test:line` |

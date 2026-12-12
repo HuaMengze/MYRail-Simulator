@@ -1424,6 +1424,37 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
   }
   assert(Math.abs(wetGlassAfterParking(20) - wetGlassAfterParking(.1)) < 1e-12,
     'Water dissipates consistently when an update spans the wiper parking moment')
+  // Keep the same actual angular coverage regardless of render cadence.
+  const swept = times => {
+    const pane = new Group()
+    const view = new Atmosphere(new Scene(), new Group(), pane)
+    const mask = pane.children[0].material.uniforms.wiped.value
+    const tick = (seconds, wipers = 'on', shelter = 'open') =>
+      view.update({ ...rain, seconds, rain: 1, wipers }, 0, shelter, true)
+    tick(0)
+    for (const t of times) tick(t)
+    return { bytes: mask.image.data, tick, view }
+  }
+  const partial = swept([.32])
+  assert(partial.bytes[4 * 100] < 70 && partial.bytes[4 * 220] === 255, 'Only the swept arc clears')
+  const frozen = partial.bytes.slice()
+  partial.tick(.32)
+  assert.deepEqual(partial.bytes, frozen, 'No change while paused')
+  partial.tick(.6, 'off')
+  partial.tick(3, 'off')
+  assert(partial.bytes[4 * 100] > 180, 'Incoming rain re-wets the parked blade path')
+  partial.tick(0, 'off')
+  assert.equal(partial.bytes[4 * 100], 255, 'Rewinding clears old wipe history')
+  const sheltered = swept([.32])
+  sheltered.tick(3, 'off', 'tunnel')
+  assert.equal(sheltered.bytes[4 * 100], 0, 'A returning blade cannot collect new rain under cover')
+  const slow = swept(Array.from({ length: 480 }, (_, i) => (i + 1) / 60))
+  const fast = swept(Array.from({ length: 60 }, (_, i) => (i + 1) * 8 / 60))
+  const skipped = swept([8])
+  for (let i = 0; i < slow.bytes.length; i++) {
+    assert(Math.abs(slow.bytes[i] - fast.bytes[i]) <= 1 && Math.abs(slow.bytes[i] - skipped.bytes[i]) <= 1,
+      'Skipped frames and 8x preserve each angular sample')
+  }
   const rainGeometry = rig.children[0].geometry
   sky.setRenderRange(770, .38)
   sky.update(rain, 10, 'open', true)

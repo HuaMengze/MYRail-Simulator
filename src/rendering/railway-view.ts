@@ -1,3 +1,4 @@
+import { buildWiper } from './windscreen'
 import { bandarCut } from '../routes/bandar-crossing'
 import * as T from 'three'
 import type { RailRoute as Route, Station, TrackStructure } from '../routes/model'
@@ -18,7 +19,7 @@ import { corridorFrame, groundOffset, mappedHeight } from './corridor-ground'
 import { corridorTerrainGeometry } from './corridor-terrain'
 import { trackRainExposure } from '../routes/rail-cover'
 import { boardingEdge, opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing, sidePlatformShoulder, sidePlatformWidth } from '../routes/platform-layout'
-import { Atmosphere, dryWiperAngle, setWetSurface, tagTrackWetSurface } from './atmosphere'
+import { Atmosphere, setWetSurface, tagTrackWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
 import type { ListeningPosition, PlatformSpeaker } from '../audio/sound'
 import { defaultQuality, qualityPresets, renderRatio } from './quality'
@@ -1004,11 +1005,7 @@ export class RailwayView {
       const pillar = addBox(this.cab, trim, side * 1.74, 0.19, -1.98, 0.18, 1.7, 0.27)
       pillar.rotation.z = side * 0.085
     }
-    const wiperMat = new T.MeshBasicMaterial({ color: '#1c2729' })
-    this.wiper.position.set(.31, -.52, -1.945)
-    this.wiper.rotation.z = dryWiperAngle
-    addBox(this.wiper, wiperMat, 0, .31, 0, .024, .65, .027)
-    addBox(this.wiper, wiperMat, 0, .70, -.013, .038, .58, .023)
+    buildWiper(this.wiper)
     this.cab.add(this.desk.root, this.wiper)
   }
 

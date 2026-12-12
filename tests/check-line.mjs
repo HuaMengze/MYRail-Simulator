@@ -1794,6 +1794,9 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
     assert(glazings.every(glass => glass.material.transparent && glass.material === glazings[0].material))
     for (const car of model.cars) {
       assert.equal(car.getObjectByName('twenty-seat-saloon').count, 60)
+      assert.equal(car.getObjectByName('folded-tables').count, 20)
+      assert.equal(car.getObjectByName('headrest-covers').count, 20)
+      assert.equal(car.getObjectByName('grab-poles').count, 4)
       const leaves = car.children.filter(child => child.name === 'passenger-door-leaf')
       assert.equal(leaves.length, 8)
       model.animateDoors(0)

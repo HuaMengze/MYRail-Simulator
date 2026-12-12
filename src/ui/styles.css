@@ -1,13 +1,13 @@
 :root {
   color-scheme: dark;
-  font: 14px/1.4 "Segoe UI", "Microsoft YaHei UI", "Microsoft JhengHei UI", system-ui, sans-serif;
+  font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft JhengHei UI", system-ui, sans-serif;
   color: #f2f8fc;
   background: #07111b;
   font-synthesis: none;
   --surface: #101e2c;
-  --panel: linear-gradient(125deg, #132638f5, #091522f5);
-  --border: #90b7d638;
-  --muted: #abc1d0;
+  --panel: #0a1622ed;
+  --border: #bdd8ec2b;
+  --muted: #b4c7d5;
   --accent: #ffbf5e;
   --teal: #5ce3c7;
   --alert: #ff8885;
@@ -16,7 +16,7 @@
   --right: max(var(--edge-x), env(safe-area-inset-right));
   --top: max(12px, env(safe-area-inset-top));
   --bottom: max(12px, env(safe-area-inset-bottom));
-  --shadow: 0 8px 26px #0003, inset 0 1px #ffffff08;
+  --shadow: 0 4px 16px #030b142e;
   --map-color: var(--teal);
 }
 [data-map-service="transit"] { --map-color: #61d2ff; }
@@ -44,7 +44,7 @@ svg { flex: none; vertical-align: middle; }
   padding: 8px 13px; min-height: 40px; font-size: 13px; font-weight: 600; text-decoration: none;
 }
 .header-button { color: #e1edf6; }
-.glass-button, .ride-speed { background: #102030ef; color: #e3eff8; box-shadow: var(--shadow); }
+.glass-button, .ride-speed { background: #0b1926e8; color: #e3eff8; box-shadow: var(--shadow); }
 .glass-button, .icon-only { width: 40px; padding: 0; }
 .primary { background: var(--accent); color: #271807; border-color: #ffd990; font-weight: 750; }
 @media (hover: hover) {

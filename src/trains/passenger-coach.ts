@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { SeatCameras } from './model'
 
 export const observationCar = 1
@@ -24,7 +25,7 @@ const doorBottom = 1.12, doorTop = 2.40
 
 type Size = [x: number, y: number, z: number, width: number, height: number, depth: number]
 
-function boxBatch(parent: T.Group, geometry: T.BoxGeometry, material: T.Material, boxes: Size[], name: string) {
+function boxBatch(parent: T.Group, geometry: T.BufferGeometry, material: T.Material, boxes: Size[], name: string) {
   if (!boxes.length) return
   const batch = new T.InstancedMesh(geometry, material, boxes.length)
   const matrix = new T.Matrix4(), position = new T.Vector3(), scale = new T.Vector3(), orientation = new T.Quaternion()
@@ -44,12 +45,13 @@ function finish(color: string, glow = .13) {
 export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStandardMaterial, express: boolean, layout = defaultCoachLayout) {
   const cabin = new T.Group()
   cabin.name = 'passenger-interior'
-  const lining = finish('#d1d3c5', .23)
+  const soft = new RoundedBoxGeometry(1, 1, 1, 1, .12)
+  const lining = finish('#e0e5e6', .24)
   const gasket = finish('#444e52', .1)
   const windowBand = finish('#1a2128', .06)
-  const floor = finish('#4a545a', .11)
+  const floor = finish('#424d5c', .14)
   const seats = finish(express ? '#682e55' : '#176964', .36)
-  const backing = finish('#59696a', .18)
+  const backing = finish('#364450', .2)
   const lamp = new T.MeshBasicMaterial({ color: '#fff1d9' })
   const pane = new T.MeshStandardMaterial({ color: '#91c4ca', transparent: true, opacity: .115, roughness: .28, depthWrite: false })
   const cuts = [
@@ -58,6 +60,11 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
   ].sort((a, b) => a.z - b.z)
   const walls: Size[] = [], strip: Size[] = [], darkPanels: Size[] = [], frames: Size[] = [], panes: Size[] = [], chassis: Size[] = []
   const furniture: Size[] = [], cushions: Size[] = [], pools: Size[] = []
+  const shells: Size[] = [], trays: Size[] = [], caps: Size[] = [], inlays: Size[] = []
+  const poles: Size[] = [], rails: Size[] = [], grooves: Size[] = [], warning: Size[] = []
+  const metal = finish('#a6b3bb', .2)
+  metal.metalness = .38
+  metal.roughness = .35
   const rackRails: Size[] = [], doorTreads: Size[] = [], tableTops: Size[] = []
   for (const side of [-1, 1]) {
     const section = (from: number, to: number, bottom: number, top: number) => {
@@ -80,8 +87,27 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
       cursor = to
     }
     section(cursor, 9.6, 1.16, 2.4)
-    for (const z of layout.doors) frames.push([side*.44, 1.79, z + .86, .043, 1.33, .043])
-    pools.push([side*.69,2.512,0,.11,.033,17.4])
+    for (const z of layout.doors) {
+      poles.push([side*.44, 1.83, z+.86, .034, 1.41, .034])
+      for (const y of [1.15, 2.51]) rails.push([side*.44, y, z+.86, .085, .052, .085])
+      warning.push([side*1.125, 1.13, z, .053, .008, 1.37])
+      for (const sign of [-1,1]) {
+        rails.push([side*1.294, 1.785, z+sign*.734, .038, 1.294, .056])
+        warning.push([side*1.271, 1.78, z+sign*.734, .01, .31, .036])
+      }
+    }
+    for (const z of layout.windows) {
+      rails.push([side*1.291, 1.531, z, .087, .035, 1.312])
+    }
+    // Separate, recessed ceiling lights and a slotted air return.
+    rails.push([side*.685,2.525,0,.169,.025,18.8], [side*.378,2.53,0,.024,.017,19.0])
+    for (let i = -4; i <= 4; i++) {
+      pools.push([side*.685,2.505,i*2.08,.105,.018,2.025])
+      for (let j = 0; j < 4; j++) grooves.push([side*(.475+j*.027),2.53,i*2.08,.014,.017,2.025])
+    }
+    for (let i = -4; i <= 4; i++) grooves.push([side*.19,2.53,i*2.08+.98,.37,.015,.009])
+    inlays.push([side*.309,1.127,0,.014,.003,18.9])
+    rails.push([side*1.32,2.431,0,.026,.063,19.05])
     if (layout.longitudinalSeats) {
       for (const z of layout.windows) {
         furniture.push([side*1.08, 1.28, z, .45, .21, 2.45])
@@ -106,10 +132,20 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
     }
     for (const z of [-3.70, -2.05, -.4, 1.25, 2.9]) {
       for (const x of [.56, 1.01]) {
-        furniture.push([side*x, 1.31, z, .13, .28, .19], [side*x, 1.66, z+.36, .43, .68, .085])
+        furniture.push([side*x, 1.28, z, .13, .305, .19])
+        shells.push([side*x, 1.671, z+.36, .432, .674, .087])
+        trays.push([side*x, 1.703, z+.411, .355, .207, .022])
+        caps.push([side*x, 1.97, z+.38, .317, .116, .069])
+        inlays.push([side*x, 1.899, z+.404, .32, .017, .01])
+        grooves.push([side*x, 1.533, z+.402, .325, .064, .02])
+        rails.push([side*x, 1.818, z+.425, .062, .026, .014],
+          [side*x, 1.562, z+.415, .326, .012, .009])
         cushions.push([side*x, 1.43, z-.03, .43,.14,.63], [side*x,1.67,z+.29,.39,.59,.1], [side*x,1.99,z+.31,.30,.14,.15])
       }
-      furniture.push([side*1.235, 1.46, z, .063,.046,.34])
+      for (const x of [.34, .785, 1.237]) {
+        rails.push([side*x,1.491,z+.083,.033,.175,.045])
+        shells.push([side*x,1.575,z+.062,.05,.041,.411])
+      }
     }
     for (const z of [-2.91, .39]) {
       furniture.push([side*1.25, 1.54, z, .14, .29, .12])
@@ -131,7 +167,15 @@ export function buildPassengerCoach(box: T.BoxGeometry, legacyPaint: T.MeshStand
   boxBatch(cabin, box, lining, chassis.slice(1), 'ceiling-and-bulkheads')
   boxBatch(cabin, box, gasket, frames, 'frames')
   boxBatch(cabin, box, backing, furniture, 'seat-frames-and-racks')
-  boxBatch(cabin, box, seats, cushions, layout.longitudinalSeats ? 'longitudinal-seats' : 'twenty-seat-saloon')
+  boxBatch(cabin, soft, backing, shells, 'saloon-seat-shells')
+  boxBatch(cabin, soft, metal, trays, 'folded-tables')
+  boxBatch(cabin, soft, lining, caps, 'headrest-covers')
+  boxBatch(cabin, box, seats, inlays, 'aisle-and-seat-trim')
+  boxBatch(cabin, box, windowBand, grooves, 'vents-and-storage')
+  boxBatch(cabin, box, metal, rails, 'saloon-metal-trim')
+  boxBatch(cabin, box, finish('#ffb634', .33), warning, 'door-safety-markings')
+  boxBatch(cabin, new T.CylinderGeometry(.5,.5,1,12), metal, poles, 'grab-poles')
+  boxBatch(cabin, soft, seats, cushions, layout.longitudinalSeats ? 'longitudinal-seats' : 'twenty-seat-saloon')
   boxBatch(cabin, box, pane, panes, 'clear-glazing')
   boxBatch(cabin, box, lamp, pools, 'ceiling-lights')
   if (!layout.longitudinalSeats) {

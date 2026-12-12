@@ -6,9 +6,9 @@
 
 .geo-map { border: 1px solid var(--border); border-radius: 10px; }
 .geo-map, .hud-route {
-  background-color: #0c1b2bf2;
-  background-image: linear-gradient(#90c4f00b 1px,transparent 1px), linear-gradient(90deg,#90c4f00b 1px,transparent 1px), radial-gradient(ellipse at center, #25415c75, transparent);
-  background-size: 10% 10%, 10% 10%, cover;
+  background-color: #0b1825eb;
+  background-image: radial-gradient(circle, #a1c6e324 .8px, transparent 1px), radial-gradient(ellipse at center, #25415c5c, transparent);
+  background-size: 20px 20px, cover;
 }
 .map-stop.active-stop { stroke: var(--accent); stroke-width: 2; }
 .stop-pin circle { fill: #ffbd4826; stroke: var(--accent); }

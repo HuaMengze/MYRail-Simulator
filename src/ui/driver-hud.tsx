@@ -59,14 +59,14 @@ export function DriverHud({ state, route, locale, passenger, controls, wipers, r
         <button className="glass-button" onClick={() => apply('brakeUp')} aria-label={t.more + ' · ' + t.brake} title={t.more + ' · ' + t.brake + ' (Q)'} aria-keyshortcuts="Q" disabled={brakeLocked}><Plus size={17} /></button>
       </div>
       <div className="quick-drive-actions">
-        <button className="glass-button" onClick={() => apply('doors')} aria-label={doorAction} title={doorAction + ' (D)'} aria-keyshortcuts="D" disabled={ended && !state.doors}><Door size={18} /><span>{short.doors}</span></button>
+        <button className={'glass-button' + (state.doors ? ' doors-open' : '')} onClick={() => apply('doors')} aria-label={doorAction} title={doorAction + ' (D)'} aria-keyshortcuts="D" disabled={ended && !state.doors}><Door size={18} /><span>{state.doors ? t.open : short.doors}</span></button>
         <button className="glass-button" onClick={horn} aria-label={session.horn} title={session.horn + ' (H)'} aria-keyshortcuts="H"><AudioLines size={18} /><span>{session.horn}</span></button>
         <button className="glass-button" onClick={cycleWipers} aria-label={climate.wipers + ' · ' + climate[wipers]} title={climate.wipers + ' · ' + climate[wipers] + ' (F)'} aria-keyshortcuts="F"><CloudRain size={18} /><span>{short.wiper}</span><i className={'wiper-' + wipers} /></button>
         <button className={'glass-button danger-button' + (state.emergency ? ' engaged' : '')} onClick={() => apply('emergency')} aria-label={emergencyAction} title={emergencyAction} aria-keyshortcuts="Space" disabled={ended}><TriangleAlert size={18} /><span>{state.emergency ? short.release : short.emergency}</span></button>
       </div>
     </section>}
     <aside className="drive-hud" aria-label={t.speed}>
-      <div className="hud-top">
+      <div className={passenger ? "hud-top ride-summary" : "hud-top"}>
         <div className={'hud-speed' + (speed > state.limit + 0.5 ? ' is-fast' : '')}>
             <svg viewBox="0 0 90 78" aria-hidden="true">
               <path className="speed-track" pathLength="100" d="M15 70 A39 39 0 1 1 75 70"/>
@@ -74,13 +74,13 @@ export function DriverHud({ state, route, locale, passenger, controls, wipers, r
               <path className="speed-ticks" pathLength="100" strokeDasharray="1 4" d="M20 66 A32 32 0 1 1 70 66"/>
             </svg>
             <strong data-testid="speed">{Math.round(speed)}</strong><small>{t.speedUnit}</small></div>
-        <strong className="hud-limit" title={t.limit} data-testid="limit" aria-label={t.limit + ' ' + state.limit + ' ' + t.speedUnit}>{state.limit}</strong>
+        {!passenger && <strong className="hud-limit" title={t.limit} data-testid="limit" aria-label={t.limit + ' ' + state.limit + ' ' + t.speedUnit}>{state.limit}</strong>}
         <div className="hud-stop">
           <small>{stopHeading(state.phase, locale)}</small><strong data-testid="station">{route.stations[state.stationIndex].name}</strong>
           <span data-testid="remaining" title={stopped ? lineText[locale].dwell : t.distance}>{stopped ? formatClock(Math.ceil(state.dwellRemaining)) : formatDistance(state.remaining, locale)}</span>
         </div>
       </div>
-      <div className="hud-readings">
+      {!passenger && <div className="hud-readings">
         <span className={'hud-signal ' + (state.signals.aspect ?? '')} title={signal.next}>
           <i aria-hidden="true" /><strong data-testid="signal-aspect">{state.signals.aspect ? signal[state.signals.aspect] : '—'}</strong>
           {state.signals.next && <span>{formatDistance(state.signals.distance, locale)}</span>}
@@ -89,13 +89,13 @@ export function DriverHud({ state, route, locale, passenger, controls, wipers, r
         {state.nextLimit !== null && !state.doors && <span title={t.upcoming}>{state.nextLimit < state.limit ? '↘' : '↗'} {state.nextLimit} · {formatDistance(state.limitDistance, locale)}</span>}
         {state.railGrip < .97 && <span data-testid="rail-grip">{climate.wetRail} {Math.round(state.railGrip * 100)}%</span>}
         {state.adhesion !== 'normal' && <span className="hud-adhesion" data-testid="rail-adhesion">{climate[state.adhesion]}</span>}
-      </div>
+      </div>}
       {(occupied || state.signals.releaseIn !== null || state.protection !== 'normal') && <div className="hud-status" aria-live="polite">
         {state.protection === 'warning' ? signal.warning : restricted ? signal.intervention : occupied ? signal.occupied : signal.dispatch}
         {state.signals.releaseIn !== null && <span>{Math.ceil(state.signals.releaseIn)} s</span>}
         {restricted && !ended && !passenger && <button type="button" className="hud-recover" onClick={() => apply('acknowledge')}>{signal.acknowledge} · R</button>}
       </div>}
-      {!passenger && <div className="hud-drive">
+      {!passenger && <div className={controls ? "hud-drive has-levers" : "hud-drive"}>
         <span title={t.power} data-testid="power">{state.throttle ? 'P' + state.throttle : t.coast}</span>
         <span title={t.brake} data-testid="brake">{brake ? 'B' + brake : t.released}</span>
         <span title={t.doors} data-testid="door-state"><Door size={14} />{state.doors ? t.open : t.closed}</span>

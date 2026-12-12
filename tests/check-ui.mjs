@@ -62,6 +62,14 @@ try {
       assert.equal(await get('.stop-pin text').textContent(), 'Bandar Tasik Selatan')
       await press('.route-dialog .icon-only')
     }
+    const wiper = '.quick-drive-actions button[aria-keyshortcuts="F"]'
+    await press(wiper)
+    await get(wiper + ' .wiper-on').waitFor()
+    if (touch) await press(wiper)
+    else await page.keyboard.press('f')
+    await get(wiper + ' .wiper-off').waitFor()
+    await press(wiper)
+    await get(wiper + ' .wiper-auto').waitFor()
     await press('.camera-actions button:first-of-type')
     await press('.photo-footer button:first-child >> nth=0')
     await press('.photo-header button:last-child')

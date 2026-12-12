@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Snapshot } from '../engine/simulation'
 import { brakeNotches, powerNotches } from '../physics/controls'
 
@@ -12,10 +13,19 @@ function speedDial(unit: string, limit: number, dialMaximum: number) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 512
   const pen = canvas.getContext('2d')!
-  pen.fillStyle = '#152124'
+  pen.fillStyle = '#0c1720'
   pen.fillRect(0, 0, 512, 512)
   pen.textAlign = 'center'
   pen.textBaseline = 'middle'
+  pen.lineWidth = 9
+  pen.beginPath()
+  pen.arc(256,256,230,140*Math.PI/180,(140 + 260*limit/dialMaximum)*Math.PI/180)
+  pen.strokeStyle = '#436072'
+  pen.stroke()
+  pen.beginPath()
+  pen.arc(256,256,230,(140 + 260*limit/dialMaximum)*Math.PI/180,400*Math.PI/180)
+  pen.strokeStyle = '#e78150'
+  pen.stroke()
   for (let speed = 0; speed <= dialMaximum; speed += 10) {
     const angle = (speed / dialMaximum * 260 + 140) * Math.PI / 180
     const x = Math.cos(angle), y = Math.sin(angle)
@@ -27,7 +37,7 @@ function speedDial(unit: string, limit: number, dialMaximum: number) {
     pen.lineWidth = major ? 7 : 3
     pen.stroke()
     if (major) {
-      pen.font = '600 32px sans-serif'
+      pen.font = '600 35px sans-serif'
       pen.fillStyle = '#e5eddf'
       pen.fillText(String(speed), 256 + x * 151, 256 + y * 151)
     }
@@ -44,11 +54,12 @@ export class CabDesk {
   readonly root = new T.Group()
   private readonly controls = new Map<T.Object3D, CabControl>()
   private box = new T.BoxGeometry()
-  private round = new T.CylinderGeometry(1, 1, 1, 24)
-  private shell = surface('#667582', .69)
-  private inset = surface('#364652')
+  private round = new T.CylinderGeometry(1, 1, 1, 40)
+  private bezel = new RoundedBoxGeometry(1, 1, 1, 2, .085)
+  private shell = surface('#475563', .76)
+  private inset = surface('#283744')
   private grip = surface('#20262a')
-  private steel = surface('#a3acab', .44, .28)
+  private steel = surface('#98a6ab', .39, .46)
   private power: T.Group
   private brake: T.Group
   private needle = new T.Group()
@@ -81,6 +92,8 @@ export class CabDesk {
     deck.rotateX(Math.PI / 2)
     this.root.add(new T.Mesh(deck, this.shell))
     this.block(this.root, this.inset, 0, .035, -.36, 2.52, .08, .11)
+    this.block(this.root, this.grip, 0, .016, .092, 1.128, .01, .422).geometry = this.bezel
+    this.block(this.root, this.inset, 0, .021, .09, 1.115, .006, .403).geometry = this.bezel
     this.makeGauge()
     this.makeRepeater()
     this.power = this.makeLever(-.38, .02, '#303942', 'power')
@@ -108,7 +121,7 @@ export class CabDesk {
     const gate = new T.Group()
     gate.position.set(x, 0, z)
     this.root.add(gate)
-    this.block(gate, this.inset, 0, .018, 0, .23, .037, .28)
+    this.block(gate, this.grip, 0, .021, 0, .23, .032, .28).geometry = this.bezel
     this.block(gate, this.steel, 0, .039, 0, .145, .009, .193)
     this.block(gate, this.grip, 0, .045, 0, .048, .017, .176)
     for (const side of [-1, 1]) {
@@ -126,7 +139,11 @@ export class CabDesk {
     gate.add(lever)
     this.cylinder(lever, this.steel, 0, .073, 0, .019, .146)
     this.cylinder(lever, surface(handleColor, .58), 0, .151, 0, .031, .131).rotation.z = Math.PI / 2
-    for (const offset of [-.038, 0, .038]) {
+    for (const end of [-1,1]) {
+      this.cylinder(lever, this.steel, end*.065, .151, 0, .027, .006).rotation.z = Math.PI / 2
+      this.cylinder(lever, this.grip, end*.069, .151, 0, .022, .005).rotation.z = Math.PI / 2
+    }
+    for (const offset of [-.044,-.033, 0, .033,.044]) {
       this.cylinder(lever, this.grip, offset, .151, 0, .032, .005).rotation.z = Math.PI / 2
     }
     for (const part of lever.children) this.controls.set(part, control)
@@ -144,7 +161,10 @@ export class CabDesk {
     holder.position.set(0, .09, -.215)
     holder.rotation.x = -.54
     this.root.add(holder)
-    this.block(holder, this.inset, 0, .024, -.009, .314, .272, .093)
+    this.block(holder, this.inset, 0, .024, -.009, .314, .272, .093).geometry = this.bezel
+    for (const side of [-1, 1]) for (const y of [-.081,.13]) {
+      this.cylinder(holder, this.steel, side*.131, y, .039, .0065, .006).rotation.x = Math.PI / 2
+    }
     this.cylinder(holder, this.steel, 0, .025, .044, .126, .022).rotation.x = Math.PI / 2
     this.cylinder(holder, this.grip, 0, .025, .057, .118, .016).rotation.x = Math.PI / 2
 
@@ -163,8 +183,8 @@ export class CabDesk {
     housing.position.set(.59, .118, -.225)
     housing.rotation.x = -.57
     this.root.add(housing)
-    this.block(housing, this.inset, 0, 0, -.006, .28, .18, .083)
-    this.block(housing, this.shell, 0, 0, .037, .247, .151, .014)
+    this.block(housing, this.inset, 0, 0, -.006, .28, .18, .083).geometry = this.bezel
+    this.block(housing, this.grip, 0, 0, .037, .247, .151, .014)
     this.repeaterFace.width = 384
     this.repeaterFace.height = 224
     this.repeaterTexture.colorSpace = T.SRGBColorSpace
@@ -214,7 +234,7 @@ export class CabDesk {
   }
 
   private makeSwitches() {
-    this.block(this.root, this.inset, 0, .024, .084, .31, .053, .177)
+    this.block(this.root, this.grip, 0, .024, .084, .31, .053, .177).geometry = this.bezel
     for (const [x, tint, lamp, control] of [
       [-.099, '#bbc8bd', this.doorLamp, 'doors'],
       [0, '#a38042', this.brakeLamp, 'acknowledge'],
@@ -245,10 +265,12 @@ export class CabDesk {
       this.block(this.root, this.grip, -.67 + slot * .024, .051, -.087, .01, .012, .21)
       this.block(this.root, this.grip, .67 + slot * .024, .051, -.087, .01, .012, .21)
     }
-    this.cylinder(this.root, surface('#f3bb48'), .209, .011, .225, .065, .021)
-    this.cylinder(this.root, this.inset, .209, .024, .225, .051, .027)
-    const emergency = this.cylinder(this.root, surface('#d14539', .42), .209, .056, .225, .045, .050)
+    this.cylinder(this.root, surface('#f3bb48'), .209, .031, .225, .065, .012)
+    this.cylinder(this.root, this.inset, .209, .045, .225, .04, .023)
+    const emergency = this.cylinder(this.root, surface('#c52b2e', .36), .209, .07, .225, .048, .031)
     this.controls.set(emergency, 'emergency')
+    const cap = this.cylinder(this.root, surface('#ed4942', .33), .209, .086, .225, .041, .005)
+    this.controls.set(cap, 'emergency')
   }
 
   setUnit(unit: string) {

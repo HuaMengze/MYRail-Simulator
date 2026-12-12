@@ -57,6 +57,7 @@ export interface EmuAppearance {
 
 export class EmuModel implements TrainModel {
   readonly layout: ConsistLayout
+  readonly doorCenters: readonly number[]
   readonly observation?: TrainModel['observation']
   readonly root = new T.Group()
   readonly cars: T.Group[] = []
@@ -75,6 +76,7 @@ export class EmuModel implements TrainModel {
       for (const end of this.ends) end.update(destination, sweep)
     }
     this.layout = appearance.layout
+    this.doorCenters = appearance.coach?.doors ?? doorCenters
     const { carCount } = this.layout
     if (withInterior) this.observation = { car: observationCar, seats: appearance.coach?.seatCameras ?? seatCameras,
       coaches: Array.from({ length: carCount }, (_, index) => index) }
@@ -132,7 +134,7 @@ export class EmuModel implements TrainModel {
           if ((front && z < -7.5) || (rear && z > 7.5)) continue
           add(car, glass, side * 1.416, 1.833, z, .016, .565, 1.27)
         }
-        for (const z of appearance.coach?.doors ?? doorCenters) for (const sign of [-1, 1]) {
+        for (const z of this.doorCenters) for (const sign of [-1, 1]) {
           const center = z + sign * 0.35
           if (detailed) {
             const leaf = new T.Group()

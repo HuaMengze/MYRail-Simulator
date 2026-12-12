@@ -1,3 +1,4 @@
+import { boardingMarks } from './boarding-marks'
 import { makeKwasa, splitDeck, splitPiers } from './kwasa-damansara'
 import { buildWiper } from './windscreen'
 import { bandarCut } from '../routes/bandar-crossing'
@@ -609,7 +610,8 @@ export class RailwayView {
       sign.position.copy(this.track(s, lateral))
       sign.rotation.y = this.signHeading(s)
       addBox(sign, material('#7d8377'), 0, (1.98 + foot) / 2, 0, 0.08, 1.98 - foot, 0.08)
-      this.sign(sign, String(limit), 0, 2.1, 0, 0.8, 0.6, '#e9d399', '#1a2226')
+      addBox(sign,material('#485760'),0,2.1,0,.85,.65,.075)
+      this.sign(sign, String(limit), 0, 2.1, .041, 0.8, 0.6, '#e9d399', '#1a2226')
       group.add(sign)
     }
   }
@@ -727,6 +729,11 @@ export class RailwayView {
 
   private makeStation(group: T.Group, station: Station) {
     const { position: s, name, platformLength: length, id, structure } = station
+    const index = this.route.stations.indexOf(station)
+    if (this.route.calls.includes(index) && this.playerTrain?.doorCenters) {
+      boardingMarks(group,box,station,this.playerTrain,s+this.playerFrontOffset,
+        (along,x,y)=>this.track(along,x,y))
+    }
     if (station.platformLayout?.kind === 'split') {
       makeKwasa(group,box,station,(s,x,y)=>this.track(s,x,y),
         (board,text)=>this.sign(board,text,0,0,0,5.4,.82,'#213b51','#ffffff'))
@@ -1002,7 +1009,8 @@ export class RailwayView {
     stop.position.copy(this.track(front, lateral, height))
     stop.rotation.y = this.signHeading(front)
     addBox(stop, material('#c0c0a8'), 0, 0.9, 0, 0.09, 1.8, 0.09)
-    this.sign(stop, 'STOP', 0, 1.8, 0, 1.04, 0.5, '#8a3e2d', '#fff4da')
+    addBox(stop,material('#424f55'),0,1.8,0,1.09,.55,.085).name = 'Stop board backplate'
+    this.sign(stop, 'STOP', 0, 1.8, .046, 1.04, .5, '#8a3e2d', '#fff4da')
     group.add(stop)
   }
 

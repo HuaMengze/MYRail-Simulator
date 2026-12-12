@@ -628,6 +628,20 @@ for (const route of [...Object.values(serviceRoutes.transit), ...Object.values(s
       }
     }
     const marker = scene.getObjectByName('Platform stop marker')
+    assert(marker.getObjectByName('Stop board backplate'))
+    const paint = scene.getObjectByName('Boarding queue markings')
+    assert.equal(paint.count,train.layout.carCount*train.doorCenters.length*7)
+    const mat = new Matrix4()
+    const point = new Vector3()
+    for(let i=0;i<paint.count;i+=7) {
+      paint.getMatrixAt(i+4,mat)
+      point.setFromMatrixPosition(mat)
+      const door = i/7
+      const s = station.position + half - train.layout.carLength/2 - Math.floor(door/train.doorCenters.length)*train.layout.carPitch
+        - train.doorCenters[door%train.doorCenters.length]
+      const lateral = station.platformLayout?.kind === 'island' ? 1 : -1
+      assert(point.distanceTo(view.track(s,lateral*(platformLayout.boardingEdge+1.1),platformLayout.boardingHeight+.026))<.015)
+    }
     const side = station.platformLayout?.kind === 'island' ? 1 : -1
     const top = platformLayout.boardingHeight
     const deck = scene.children.filter(o=>['Station platform deck','Putrajaya platform decks'].includes(o.name))

@@ -1,6 +1,23 @@
 export type Point = readonly [number, number, number]
 export type Offset = readonly [number, number]
 
+// Fill local dips without moving shared junctions or reducing overhead clearance.
+// Cap the correction near junctions and keep ordinary roads on their embankment.
+export function smoothRoadGrade(deck: Point[], distances: readonly number[]) {
+  if (deck.length < 3) return
+  const last = deck.length - 1, grade = .11
+  const heights = deck.map(p => p[1])
+  for (let i = 1; i <= last; i++) {
+    heights[i] = Math.max(heights[i], heights[i - 1] - grade * (distances[i] - distances[i - 1]))
+  }
+  for (let i = last - 1; i > 0; i--) {
+    heights[i] = Math.max(heights[i], heights[i + 1] - grade * (distances[i + 1] - distances[i]))
+    const [x, y, z] = deck[i]
+    const lift = Math.min(.85, grade * distances[i], grade * (distances[last] - distances[i]), heights[i] - y)
+    if (lift > 0) deck[i] = [x, y + lift, z]
+  }
+}
+
 function normal(a: Point, b: Point): Offset {
   const x = b[0] - a[0], z = b[2] - a[2]
   const length = Math.hypot(x, z)

@@ -7,6 +7,7 @@ import type { PassengerDisplayState, TrainModel } from './model'
 import { buildPassengerCoach, doorCenters, observationCar, observationDoor, seatCameras, windowCenters } from './passenger-coach'
 import type { CoachLayout } from './passenger-coach'
 import { cabLiveryAccents, erlLivery, erlSideMarking } from './erl-livery'
+import { runningGear } from './erl-running-gear'
 import { erlCabEnd } from './erl-cab-end'
 import { OnboardDisplay } from './onboard-display'
 
@@ -78,6 +79,7 @@ export class EmuModel implements TrainModel {
     if (withInterior) this.observation = { car: observationCar, seats: appearance.coach?.seatCameras ?? seatCameras,
       coaches: Array.from({ length: carCount }, (_, index) => index) }
     const box = new T.BoxGeometry()
+    const gear = erl ? runningGear() : undefined
     const wheelRadius = .38
     const wheel = new T.CylinderGeometry(wheelRadius, wheelRadius, .145, 16)
     wheel.rotateZ(Math.PI / 2)
@@ -93,6 +95,7 @@ export class EmuModel implements TrainModel {
       interior.add(this.display.root)
     }
     const trim = new T.MeshStandardMaterial({ color: '#212630', roughness: 0.66 })
+    const tread = gear ? new T.MeshStandardMaterial({ color: '#687683', metalness: .35, roughness: .38 }) : trim
     const glass = new T.MeshStandardMaterial({ color: '#243846', roughness: 0.31, metalness: 0.19 })
     const roof = new T.MeshStandardMaterial({ color: '#69767a', roughness: 0.78 })
     const doorGlass = withInterior ? new T.MeshStandardMaterial({ color: '#9acdd8', transparent: true, opacity: .19, depthWrite: false }) : glass
@@ -114,6 +117,7 @@ export class EmuModel implements TrainModel {
       car.add(new T.Mesh(bodyShell(front, rear, detailed, Boolean(erl || appearance.makeCabEnd)), paint))
       if ((front || rear) && marking && erl) car.add(front ? marking : marking.clone(), cabLiveryAccents(erl, front ? -1 : 1))
       if (interior) car.add(index === 0 ? interior : interior.clone())
+      if (gear) car.add(gear.equipment.clone())
       add(car, trim, 0, 0.82, 0, 2.47, 0.29, 19.4)
       add(car, roof, 0, 2.82, 0.3, 1.56, 0.27, 8.4)
       for (const side of [-1, 1]) {
@@ -153,9 +157,10 @@ export class EmuModel implements TrainModel {
       for (const bogie of bogies) {
         bogie.name = 'Bogie'
         this.root.add(bogie)
-        add(bogie, trim, 0, .65, 0, 2.19, .51, 2.55)
+        if (gear) bogie.add(gear.bogie.clone())
+        else add(bogie, trim, 0, .65, 0, 2.19, .51, 2.55)
         for (const axle of [-visualBogieWheelbase / 2, visualBogieWheelbase / 2]) for (const side of [-1, 1]) {
-          const disk = new T.Mesh(wheel, trim)
+          const disk = new T.Mesh(wheel, tread)
           disk.name = 'Wheel'
           disk.position.set(side * .79, wheelRadius, axle)
           bogie.add(disk)

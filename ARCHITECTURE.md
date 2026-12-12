@@ -33,6 +33,8 @@
 | 多线路驾驶入口 | `gameplay/drive-catalog.ts` 登记线路与车型，MRT 线路、车型及地景分别在 `routes/putrajaya.ts`、`trains/putrajaya-stock.ts`、`rendering/putrajaya-scenery.ts` | `pnpm test:line` 与驾驶菜单 |
 | 线路过弯、钢轨与相机 | `routes/alignment.ts` 按里程拟合平面线形，`route.trackFrame` 返回中心与法向。站台、地形、列车和驾驶相机复用这条线。正线、侧线与邻线共用 `rendering/continuous-rail.ts` | `pnpm test:scenery` 内含 `tests/check-alignment.mjs` |
 | 站厅近景与贴图 | `rendering/station-finish.ts` 分批生成灯带与构件。`rendering/rail-surfaces.ts` 在单个视图内复用贴图，退出视图时释放 | `pnpm test:scenery` 与进出站检查 |
+| KL Sentral 站厅和钢轨扣件 | `rendering/sentral-hall.ts`、`rendering/track-clips.ts` | 出站驾驶位和站台外观 |
+| 热带植被和 Bandar 双线下穿 | `rendering/tropical-vegetation.ts`、`routes/bandar-crossing.ts`、`rendering/corridor-ground.ts` | `pnpm test:scenery` 和机场方向 7.74 km |
 | 站台穿模、桥面、植被或建筑 | `rendering/station-clearance.ts`、`rendering/corridor-ground.ts`、`rendering/corridor-terrain.ts`、`rendering/corridor-mesh.ts`、`rendering/road-surface.ts` | `pnpm test:scenery` |
 | Salak Tinggi 站台与波浪棚 | `rendering/salak-platform.ts`、`rendering/railway-view.ts` 的站台入口 | `pnpm test:scenery` 与车站俯瞰 |
 | 机场铁路站牌 | `routes/erl-wayfinding.ts` 根据停站表生成内容，`rendering/erl-platform-sign.ts` 绘制牌面，由车站生成逻辑布置 | `pnpm test:scenery` 与车窗观察 |
@@ -40,7 +42,7 @@
 | 岛式和侧式站台与对向股道 | `routes/putrajaya-platforms.ts`、`routes/platform-layout.ts`、`rendering/railway-view.ts`、`rendering/station-clearance.ts` | `pnpm test:scenery` 与停站开门 |
 | 地下站洞体与照明 | `rendering/tunnel-shell.ts`、`rendering/tunnel-profile.ts`、`rendering/corridor-ground.ts` | `pnpm test:scenery` 与地下站实跑 |
 | 换乘站邻线场景 | `rendering/putrajaya-interchange.ts` 分段合批邻线股道。由 `rendering/railway-view.ts` 分帧准备场景和按班表出现的邻线车，按距车站里程接入及释放。`rendering/putrajaya-platform.ts` 为两种视野提供同一套站台和顶棚尺寸 | `pnpm test:scenery` 与两侧摄影机位 |
-| 车体、车厢、连接与停车对位 | `trains/emu-model.ts`、`trains/erl-cab-end.ts`、`rendering/train-exterior.ts`、`trains/erl-livery.ts`、`trains/passenger-coach.ts`、`rendering/train-placement.ts` | `pnpm test:line`、`pnpm test:scenery` |
+| 车体、车厢、连接与停车对位 | `trains/emu-model.ts`、`trains/erl-running-gear.ts`、`trains/erl-cab-end.ts`、`rendering/train-exterior.ts`、`trains/erl-livery.ts`、`trains/passenger-coach.ts`、`rendering/train-placement.ts` | `pnpm test:line`、`pnpm test:scenery` |
 | 车内信息屏 | `gameplay/passenger-display.ts`、`trains/onboard-display.ts` | `pnpm test:line` 与客厢过道视角 |
 | 车内报站 | `audio/announcements.ts` 提供运行触发和文案，`audio/sound.ts` 管理播放与队列，`ui/app.tsx` 按实际音频时长显示字幕 | `pnpm test:line` 与短站间观光 |
 | 邻车经过声 | `rendering/train-placement.ts` 按已定位车厢计算最近声源及声像，`audio/passing-trains.ts` 按距离、速度及听音位置混合声音 | `pnpm test` 与行程报告的 `passingTrainMix` |

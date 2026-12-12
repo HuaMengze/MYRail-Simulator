@@ -6,10 +6,10 @@ import { terminalEntrance, terminalFacade, terminalTransferOpening } from './put
 import type { StationClearance } from './station-clearance'
 import type { Area, Building, BuildingStyle, Path, Region } from './corridor'
 
-import { offsetPoint, roadApproachLift, roadEndKey, roadOffsets } from './road-surface'
+import { offsetPoint, roadApproachLift, roadEndKey, roadOffsets, smoothRoadGrade } from './road-surface'
 import type { Offset, Point } from './road-surface'
 type TrackHeight = { rail: number; gap: number }
-type Height = (reference: number, x: number, z: number) => TrackHeight & { ground: number; covered: boolean; opposing?: TrackHeight }
+type Height = (reference: number, x: number, z: number) => TrackHeight & { ground: number; approach?: number; crossing?: number; covered: boolean; opposing?: TrackHeight }
 type Label = (text: string, x: number, y: number, z: number, facing: number, width: number) => void
 
 class MeshBatch {
@@ -264,8 +264,8 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
       const bandStep = ['t1', 't2', 'gateway', 'tbs', 'sentral'].includes(style) ? 4.6 : 3.5
       const panels = Math.min(accent ? 36 : 16, Math.max(1, Math.floor(length / (accent ? 4 : 5.8))))
       const floors = Math.min(13, Math.max(0, Math.floor((top - base - 0.7) / bandStep)))
-      const band = (from: number, to: number, y: number, h: number, shade: T.Color) => {
-        const nx = -dz / length * 0.026, nz = dx / length * 0.026
+      const band = (from: number, to: number, y: number, h: number, shade: T.Color, relief = .026) => {
+        const nx = -dz / length * relief, nz = dx / length * relief
         const panel = (offset: number, v: number, direction: number): Point => [ax + dx * offset + nx * direction, v, az + dz * offset + nz * direction]
         for (const side of [-1, 1]) batch.quad(panel(from, y, side), panel(to, y, side), panel(to, y + h, side), panel(from, y + h, side), shade)
       }
@@ -278,8 +278,17 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
           })
         }
       }
+      const detailed = ring === outline && length > 6 && (accent || style === 'parking') && height(reference, midX, midZ).gap < 150
       if ((glass || style === 'parking') && style !== 'mrt-terminal') for (let floor = 0; floor < floors; floor++) {
         const y = base + 1.03 + floor * bandStep
+        if (detailed) {
+          band(.002, .998, y - .2, .18, concrete, .065)
+          band(.002, .998, y - .07, .065, steel, .078)
+          for (let j = 1; j < panels; j++) {
+            const t = j / panels
+            band(t - .09 / length, t + .09 / length, y, accent ? 2.35 : 1.35, steel, .054)
+          }
+        }
         for (let bay = 0; bay < panels; bay++) {
           const inset = style === 'parking' ? 0.07 : accent ? 0.1 : 0.18
           band((bay + inset) / panels, (bay + 1 - inset) / panels, y,
@@ -366,7 +375,8 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
   const startKey = street ? roadEndKey(vertices, false) : ''
   const endKey = street ? roadEndKey(vertices, true) : ''
   const startBridges = region.roadBridges.get(startKey), endBridges = region.roadBridges.get(endKey)
-  const sampleStep = startBridges || endBridges ? 10 : 21
+  const gradePath = street || style === 'rail'
+  const sampleStep = gradePath && layer === 0 && !startBridges && !endBridges ? 7 : startBridges || endBridges ? 10 : 21
   const points: number[] = vertices.slice(0, 3)
   for (let i = 3; i < vertices.length; i += 3) {
     const dx = vertices[i] - vertices[i - 3], dz = vertices[i + 1] - vertices[i - 2]
@@ -391,10 +401,11 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
   for (let i = 0; i < points.length; i += 3) {
     const x = points[i], z = points[i + 1], h = height(points[i + 2], x, z)
     // The separate ERL main-track mesh owns the running envelope.
-    omit.push(railway && h.gap < 7 && (layer === 0 || (layer < 0 && h.covered)))
-    const surface = elevated > 0 ? Math.max(h.ground + 4.6 * elevated + 0.24, bridgeFloor)
+    const underpass = style === 'rail' && layer === 0 && h.rail - h.ground > 6 && (h.crossing ?? 0) > .9
+    omit.push(railway && !underpass && h.gap < 7 && (layer === 0 || (layer < 0 && h.covered)))
+    const surface = elevated > 0 ? Math.max((h.approach ?? h.ground) + 4.6 * elevated + 0.24, bridgeFloor)
       : h.ground + (style === 'river' ? 0.11 : 0.24) + Math.min(layer, 0) * 2.6
-    deck.push([x, surface, z])
+    deck.push([x, underpass ? surface + .12 : surface, z])
     ground.push(h.ground)
     if (i) offsetsAlong.push(offsetsAlong.at(-1)! + Math.hypot(x - points[i - 3], z - points[i - 2]))
   }
@@ -411,6 +422,21 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
     for (let i = 0; i < deck.length; i++) deck[i] = rising(deck[i], roadApproachLift(offsetsAlong[i], roadLength, startLift, endLift))
   }
   const offsets = roadOffsets(deck, width / 2)
+  if (gradePath && layer === 0) {
+    // A level cross-section through a hillside needs fill on its downhill
+    // shoulder. Blend back to the shared centre height at junctions.
+    for (let j = 1; j < deck.length - 1; j++) {
+      const limit = Math.min(.88, .1 * offsetsAlong[j], .1 * (roadLength - offsetsAlong[j]))
+      let fill = 0
+      for (const side of [-1, 1]) {
+        const [x, , z] = offsetPoint(deck[j], offsets[j], side * width / 2)
+        const edge = height(points[j * 3 + 2], x, z)
+        fill = Math.max(fill, edge.ground + .21 - deck[j][1])
+      }
+      deck[j] = rising(deck[j], Math.min(limit, fill))
+    }
+  }
+  if (gradePath && layer >= 0) smoothRoadGrade(deck, offsetsAlong)
   for (let i = 1; i < deck.length; i++) {
     if (omit[i - 1] || omit[i]) continue
     const a = deck[i - 1], b = deck[i], na = offsets[i - 1], nb = offsets[i]
@@ -441,18 +467,19 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
       continue
     }
     const surfaceColor = railway ? ballastColor : style === 'street' ? softAsphalt : asphalt
-    const decked = elevated > 0 || (street && Math.max(a[1] - ground[i - 1], b[1] - ground[i]) > 1.15)
+    const decked = elevated > 0 || (gradePath && Math.max(a[1] - ground[i - 1], b[1] - ground[i]) > 1.15)
     if (decked) strip(batch, width, 0.61, 0, concrete, -0.005)
-    strip(batch, decked ? width - 0.10 : width, 0, 0, surfaceColor)
+    strip(batch, decked ? width - 0.10 : width, gradePath && !decked && layer >= 0 ? 1.16 : 0, 0, surfaceColor)
     const visibleStart = Math.max(0, paintStart - offsetsAlong[i - 1])
     const visibleEnd = Math.min(length, paintEnd - offsetsAlong[i - 1])
     if (decked && visibleEnd > visibleStart) for (const side of [-1, 1]) {
+      if (street) strip(batch, .16, .14, side * (width / 2 - .045), steel, -.31, visibleStart / length, visibleEnd / length)
       strip(batch, 0.28, 0.63, side * (width / 2 - 0.14), concrete, 0.63, visibleStart / length, visibleEnd / length)
     }
     if (decked && paintedMetres - lastPier >= 39) {
       const p = between(a, b, 0.5)
       const base = height((points[i * 3 - 1] + points[i * 3 + 2]) / 2, p[0], p[2])
-      if (Math.min(base.gap, base.opposing?.gap ?? Infinity) > 9 && p[1] - base.ground > 2.4) {
+      if ((base.crossing ?? 0) < .98 && Math.min(base.gap, base.opposing?.gap ?? Infinity) > 9 && p[1] - base.ground > 2.4) {
         // Embed below the mapped grade so valleys in the triangulated ground do not expose a gap.
         makeRoadPier(batch, p, base.ground)
         lastPier = paintedMetres

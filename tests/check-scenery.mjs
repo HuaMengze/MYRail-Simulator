@@ -148,7 +148,12 @@ assert.equal(wayfinding.erlPlatformInfo(mrt.putrajayaRoutes.southbound, mrt.putr
 console.log('ERL platform service, destination, arrivals and interchange wording passed in both directions.')
 const { Corridor } = geography
 const { makeMappedScenery } = mesh
-const { roadOffsets, roadApproachLift } = surface
+const { roadOffsets, roadApproachLift, smoothRoadGrade } = surface
+const dip = [[0, 3, 0], [5, 2, 0], [10, 3, 0], [15, 3, 0]]
+smoothRoadGrade(dip, [0, 5, 10, 15])
+assert.deepEqual(dip.map(p => p[1]), [3, 2.45, 3, 3])
+smoothRoadGrade(dip, [0, 5, 10, 15])
+assert.deepEqual(dip.map(p => p[1]), [3, 2.45, 3, 3])
 const { StationClearance, stationShoulder } = clearance
 const { renderedStructures, makeTunnelShell, tunnelCrossSection } = tunnel
 const { overviewPlatformAt, platformLens } = overview
@@ -576,6 +581,19 @@ assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')
 const model = new Corridor(asset('terrain'), maps)
+for (const route of Object.values(routes)) {
+  const structures = renderedStructures(route)
+  const frame = s => ground.corridorFrame(route, model, s)
+  for (const [x,z,s] of [[3043.5,5364.3,7744.4],[3047.3,5362.1,7746.2]]) {
+    const h = ground.mappedHeight(route, model, structures, frame, s, x, z)
+    assert(h.crossing > .9 && h.rail - h.ground >= 7, 'Keep the Bandar crossing beneath both ERL tracks')
+  }
+}
+for (const [style, layer] of [['road', 1], ['walk', 1], ['footway', 0], ['rail', 0]]) {
+  const region = { masks: [], nearbyPaths: [[0, style, layer, 4, 1, [0, 0, 0, 0, 20, 20]]] }
+  assert(model.occupied(region, 5, 10, 4), 'Canopies must avoid ' + style)
+  assert(!model.occupied(region, 7, 10, 4))
+}
 {
   const trains = [erlFleet.createErlFleet('transit').opposing.model, mrtFleet.createPutrajayaFleet().player]
   const mrtTerrain = mrtScenery.createPutrajayaScenery(asset('putrajaya-terrain'))
@@ -1042,13 +1060,22 @@ for (const [route, starts] of [[routes.airport, [1092, 4914, 20748]], [routes.ci
   for (const start of starts) {
     const group = new Group()
     const end = start + 546
-    view.makeScenery(group, start, end, model.region(route, start, end))
+    const region = model.region(route, start, end)
+    const terrain = terrainMesh.corridorTerrainGeometry(route, model, structures, s => ground.corridorFrame(route, model, s), start, end, region, envelope)
+    const land = new Mesh(terrain, new MeshBasicMaterial({ side: DoubleSide }))
+    view.makeScenery(group, start, end, region, terrain)
     let instances = 0
     for (const mesh of group.children) {
       const positions = mesh.geometry.getAttribute('position')
       for (let i = 0; i < mesh.count; i++) {
         instances++
         mesh.getMatrixAt(i, matrix)
+        if (mesh.geometry.type === 'CylinderGeometry') {
+          const base = new Vector3(0, -.5, 0).applyMatrix4(matrix)
+          base.y += 1
+          assert(new Raycaster(base, new Vector3(0, -1, 0), 0, 1.01).intersectObject(land).length,
+            'Tree trunk must reach the rendered ground')
+        }
         for (let n = 0; n < positions.count; n++) {
           point.fromBufferAttribute(positions, n).applyMatrix4(matrix)
           assert(!envelope.contains(point.toArray(), -.65),
@@ -1056,6 +1083,8 @@ for (const [route, starts] of [[routes.airport, [1092, 4914, 20748]], [routes.ci
         }
       }
     }
+    terrain.dispose()
+    land.material.dispose()
     assert(instances > 50, 'Keep the vegetation beyond the corridor')
     view.disposeMeshes(group)
   }

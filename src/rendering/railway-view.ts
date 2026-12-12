@@ -1,3 +1,4 @@
+import { bandarCut } from '../routes/bandar-crossing'
 import * as T from 'three'
 import type { RailRoute as Route, Station, TrackStructure } from '../routes/model'
 import type { Snapshot } from '../engine/simulation'
@@ -30,6 +31,9 @@ import { TrainHeadlight } from './train-headlight'
 import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
 import { passengerDisplayFor } from '../gameplay/passenger-display'
+import { barkTrunk, broadleafCrown, palmFrond, rootHeightSampler } from './tropical-vegetation'
+import { sleeperClips } from './track-clips'
+import { sentralHall } from './sentral-hall'
 import { finishStation } from './station-finish'
 import { RailSurfaces } from './rail-surfaces'
 import { makeSalakPlatforms, salakRoofReference } from './salak-platform'
@@ -58,14 +62,11 @@ const interchangePreparationDistance = 560
 const interchangeReleaseDistance = 600
 const mrtBoardingHeight = 1.48
 const box = new T.BoxGeometry(1, 1, 1)
-const trunk = new T.CylinderGeometry(0.24, 0.43, 1, 7)
+const clips = sleeperClips()
+const trunk = barkTrunk()
 const foliage = new T.IcosahedronGeometry(1, 1)
-const leaf = new T.BufferGeometry()
-leaf.setAttribute('position', new T.Float32BufferAttribute([
-  0,0,0, 0.69,0.4,-0.23, 1.48,0.48,0, 0.69,0.4,0.23, 2.23,0.21,0, 2.9,-0.42,0,
-], 3))
-leaf.setIndex([0,1,2, 0,2,3, 1,4,2, 2,4,3, 2,4,5])
-leaf.computeVertexNormals()
+const crownShape = broadleafCrown()
+const leaf = palmFrond()
 
 function material(color: string, roughness = 0.86) {
   return new T.MeshStandardMaterial({ color, roughness })
@@ -272,11 +273,11 @@ export class RailwayView {
       const mapped = this.corridor.region(this.route, start, end)
       const region = this.interchange && start < this.interchange.playerStop + 480 && end > this.interchange.playerStop - 480
         ? putrajayaInterchangeRegion(mapped) : mapped
-      this.makeTerrain(group, start, end, region)
+      const terrain = this.makeTerrain(group, start, end, region)
       const terrainEnd = timing ? performance.now() : 0
       this.makeRailway(group, start, end)
       const trackEnd = timing ? performance.now() : 0
-      this.makeScenery(group, start, end, region)
+      this.makeScenery(group, start, end, region, terrain)
       if (timing) {
         timing.terrainMs = terrainEnd - begin
         timing.trackMs = trackEnd - terrainEnd
@@ -414,6 +415,7 @@ export class RailwayView {
     const clearance = this.route.fullSceneryClearance ? this.stationClearance : undefined
     const geometry = corridorTerrainGeometry(this.route, this.corridor, this.structures, s => this.frame(s), start, end, region, clearance)
     group.add(new T.Mesh(geometry, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 })))
+    return geometry
   }
 
   private addRails(group: T.Group, start: number, end: number, siding?: (s: number) => number) {
@@ -507,6 +509,9 @@ export class RailwayView {
     rock.map = this.surfaces.get('ballast')
     this.addRails(group, start, end)
     batchWetTrack(group, box, tagTrackWetSurface(ties, .46, .30), sleepers)
+    const clip = material('#776050', .62)
+    clip.side = T.DoubleSide
+    batchWetTrack(group, clips, tagTrackWetSurface(clip, .24, .16), sleepers)
     batchWetTrack(group, box, tagTrackWetSurface(rock, .63, .32), ballast)
     batchWetTrack(group, foliage, tagTrackWetSurface(material('#ffffff'), .63, .32), stones)
     batch(group, box, material('#565e58'), posts)
@@ -520,7 +525,8 @@ export class RailwayView {
     return siding && position >= siding.from && position <= siding.end && Math.abs(offset - sidingOffsetAt(siding, position)) < 4
   }
 
-  private makeScenery(group: T.Group, start: number, end: number, region: Region) {
+  private makeScenery(group: T.Group, start: number, end: number, region: Region, terrain?: T.BufferGeometry) {
+    const sampleRoot = terrain ? rootHeightSampler(terrain) : (p: T.Vector3) => p.y
     const random = randomGenerator(52 + start)
     const trunks: Placement[] = [], crowns: Placement[] = [], palms: Placement[] = [], brush: Placement[] = []
     const shades = ['#38572b', '#4c6830', '#657a34', '#788a3b', '#496e46', '#274f36'].map(color => new T.Color(color))
@@ -532,44 +538,54 @@ export class RailwayView {
       if ((land === 'city' && random() < 0.66) || (land === 'airport' && random() < 0.54)) continue
       for (const side of [-1, 1]) {
         const depth = 9 + random() * 62
-        const along = s + random() * 4
+        const along = Math.min(end - .05, s + random() * 4)
         if (this.route.stations.some(station => Math.abs(along - station.position) < station.platformLength * 0.62 && depth < 19)) continue
         if (this.besideSiding(along, side * depth)) continue
-        const { x, y, z } = this.track(along, side * depth, this.groundOffset(along, side * depth))
-        if (this.corridor.occupied(region, x, z)) continue
+        const root = this.track(along, side * depth, this.groundOffset(along, side * depth))
+        const { x, z } = root
+        const y = sampleRoot(root)
+        if (y === undefined) continue
         const height = 3.6 + random() * 9.7
         const shade = shades[Math.floor(random() * shades.length)]
         const palm = random() < 0.56
         const crownRadius = palm ? 4.4 : 2.28 * (2.25 + height * .19)
-        const fits = clear(x, y, z, height * 1.3 + 2.7, crownRadius)
+        const fits = !this.corridor.occupied(region, x, z, crownRadius) && clear(x, y - .04 * height, z, height * 1.36 + 2.7, crownRadius)
         if (fits) trunks.push(placement(x, y + height * 0.47, z, 0.77 + height * 0.049, height, 0.77 + height * 0.049))
         if (palm) {
           const rotation = random() * 6.28
           for (let frond = 0; frond < 9; frond++) {
             const scale = 0.7 + random() * 0.81
-            if (fits) palms.push({ ...placement(x, y + height * 0.97, z, scale, scale, scale, rotation + frond * 0.698), color: shade })
+            if (fits) {
+              const yaw = rotation + frond * .698
+              palms.push({ ...placement(x, y + height * .96, z, scale, scale, scale, yaw), color: shade })
+              palms.push({ ...placement(x, y + height * .96, z, scale * .66, scale * .9, scale * .83),
+                q: new T.Quaternion().setFromEuler(new T.Euler(0, yaw + .35, .54, 'YXZ')), color: shade })
+            }
           }
         } else {
           for (let crown = 0; crown < 4; crown++) {
             const size = 1.25 + height * 0.19 + random()
             const crownX = x + (random() - .5) * size * 1.8, crownY = y + height + (random() - .5) * size
             const crownZ = z + (random() - .5) * size * 1.8, yaw = random() * 6
-            if (fits) crowns.push({ ...placement(crownX, crownY, crownZ, size, size * .68, size, yaw), color: shade })
+            if (fits) crowns.push({ ...placement(crown ? crownX : x, crown ? crownY : y + height, crown ? crownZ : z, size, size * .68, size, yaw), color: shade })
           }
         }
         const verge = side * (8 + random() * 12)
         if (this.besideSiding(along, verge) || (Math.abs(verge) < 11 && stationShoulder(this.route, along))) continue
         const shrub = this.track(along, verge, this.groundOffset(along, verge) + 0.31)
-        if (this.corridor.occupied(region, shrub.x, shrub.z)) continue
+        const base = sampleRoot(shrub)
+        if (base === undefined || this.corridor.occupied(region, shrub.x, shrub.z, 2.4)) continue
+        shrub.y = base + .19
         const width = 1.1 + random() * 1.25, heightScale = .48 + random() * .77, yaw = random() * 6
         if (clear(shrub.x, shrub.y - heightScale, shrub.z, heightScale * 2, Math.max(width, 1.2))) {
           brush.push({ ...placement(shrub.x, shrub.y, shrub.z, width, heightScale, 1.2, yaw), color: shade })
         }
       }
     }
-    batch(group, trunk, material('#7f7254'), trunks)
-    batch(group, foliage, material('#ffffff'), crowns.concat(brush))
+    batch(group, trunk, new T.MeshStandardMaterial({ color: '#897252', vertexColors: true }), trunks)
+    batch(group, crownShape, new T.MeshStandardMaterial({ vertexColors: true }), crowns.concat(brush))
     const palmMat = material('#ffffff')
+    palmMat.vertexColors = true
     palmMat.side = T.DoubleSide
     batch(group, leaf, palmMat, palms)
     for (const station of this.route.stations) {
@@ -646,6 +662,7 @@ export class RailwayView {
           const head = -.94
           const foot = Math.min(head - .15, this.groundOffset(s, lateral) - .45)
           const p = this.track(s, lateral, (head + foot) / 2)
+          if ((this.route.direction === 'airport' || this.route.direction === 'city') && bandarCut(p.x, p.z) > .98) continue
           pillars.push(placement(p.x, p.y, p.z, 2.46, head - foot, 2, yaw))
         }
       }
@@ -867,6 +884,8 @@ export class RailwayView {
     }
     finishStation(group, box, (along, lateral, y) => this.track(along, lateral, y), station,
       decks.map(soffit), airportRoofs, along => this.inTunnel(along))
+    if (id === 'sentral') sentralHall(group, box, (along, lateral, height) => this.track(along, lateral, height),
+      s, length, along => this.inTunnel(along))
     if (id === 'terminal1') furnishKliaT1Platform(group, box, (along, lateral, height) => this.track(along, lateral, height),
       s, platformTop, airportRoofs)
     if (wayfinding) {
@@ -1452,7 +1471,7 @@ export class RailwayView {
       if (object instanceof T.InstancedMesh) object.dispose()
     })
     for (const geometry of geometries) {
-      if (geometry !== box && geometry !== trunk && geometry !== foliage && geometry !== leaf) geometry.dispose()
+      if (geometry !== box && geometry !== trunk && geometry !== foliage && geometry !== crownShape && geometry !== leaf) geometry.dispose()
     }
     for (const mat of materials) {
       if (mat instanceof T.MeshBasicMaterial && mat.map instanceof T.CanvasTexture) mat.map.dispose()

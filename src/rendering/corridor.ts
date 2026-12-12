@@ -205,12 +205,12 @@ export class Corridor {
     return field
   }
 
-  occupied(region: Region, x: number, z: number) {
+  occupied(region: Region, x: number, z: number, radius = 4) {
     const cover = this.cover(region, x, z)
     if (cover === 'solid' || cover === 'lake' || cover === 'lot' || cover === 'apron') return true
-    for (const [, style, layer, width, , points] of region.nearbyPaths) {
-      if (layer !== 0 || style === 'walk' || style === 'footway') continue
-      const margin = width / 2 + 4
+    for (const [, , layer, width, , points] of region.nearbyPaths) {
+      if (layer < 0) continue
+      const margin = width / 2 + radius
       for (let i = 3; i < points.length; i += 3) {
         const a = points[i - 3], b = points[i - 2], c = points[i], d = points[i + 1]
         if (x < Math.min(a, c) - margin || x > Math.max(a, c) + margin || z < Math.min(b, d) - margin || z > Math.max(b, d) + margin) continue

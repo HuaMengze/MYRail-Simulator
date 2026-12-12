@@ -50,7 +50,7 @@ export function corridorTerrainGeometry(route: RailRoute, corridor: ScenerySourc
       const variation = 0.5 + 0.5 * Math.sin(s * 1.89 + offset * 2.48 + Math.sin(s * 0.63 + offset))
       const cover = corridor.cover(region, point.x, point.z)
       if (cover === 'lake' && Math.abs(offset) > 11) coords[coords.length - 2] -= 0.95
-      const color = new Color().setHSL(0.225 + variation * 0.066, 0.42 + variation * 0.2, 0.16 + variation * 0.105)
+      const color = new Color().setHSL(0.235 + variation * 0.065, 0.38 + variation * 0.18, 0.125 + variation * 0.085)
       if (cover === 'solid' || cover === 'lot' || cover === 'apron') color.setHSL(0.12, 0.08, 0.22 + variation * 0.07)
       if (cover === 'lake') color.setHSL(0.45, 0.22, 0.21 + variation * 0.05)
       if (cover === 'forest') color.multiplyScalar(0.8)

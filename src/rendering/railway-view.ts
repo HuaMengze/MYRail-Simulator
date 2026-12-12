@@ -10,6 +10,8 @@ import type { Siding } from '../engine/traffic'
 import type { ScenerySource, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
 import { StationClearance, stationShoulder } from './station-clearance'
+import { destinationFor, updateTrafficExterior } from './train-exterior'
+import { wiperStroke } from './rain-motion'
 import { continuousRail } from './continuous-rail'
 import { corridorFrame, groundOffset, mappedHeight } from './corridor-ground'
 import { corridorTerrainGeometry } from './corridor-terrain'
@@ -1128,7 +1130,7 @@ export class RailwayView {
 
   get inspectionName() { return this.lastInspection }
   get inCab() { return this.mode === 'cab' }
-  get glassAnimationActive() { return this.inCab && this.atmosphere.glassAnimationActive }
+  get glassAnimationActive() { return (this.inCab || this.playerTrain.root.visible) && this.atmosphere.glassAnimationActive }
   resetWeatherEffects() { this.atmosphere.resetRainMotion() }
   get insideTrain() { return this.inCab || this.mode === 'passenger' }
   get listeningPosition(): ListeningPosition { return this.inCab ? 'cab' : this.insideTrain ? 'passenger' : 'outside' }
@@ -1294,7 +1296,7 @@ export class RailwayView {
     const streamEnd = work ? performance.now() : 0
     if (this.interchangeView?.root.parent) {
       const begin = work ? performance.now() : 0
-      this.interchangeView.draw(position, environment.seconds)
+      this.interchangeView.draw(position, environment.seconds, environment.rain)
       if (work) work.interchangeDrawMs = performance.now() - begin
     }
     if (this.switchBlades && siding) this.switchBlades.position.copy(this.track(siding.from + 2.8, state.traffic?.turnout === 'diverging' ? -0.19 : -0.04, 0.125))
@@ -1318,6 +1320,12 @@ export class RailwayView {
       if (!model) continue
       model.root.visible = true
       this.placeTrain(model, train, train.id === 'preceding' ? this.siding : null)
+      if (model.updateExterior) {
+        const nose = train.front + train.direction * this.playerFrontOffset
+        const track = train.direction === -1 ? opposingTrackOffset(this.route, nose) : 0
+        const open = this.shelter.at([nose, track, 3.18]) === 'open'
+        updateTrafficExterior(model, this.route, train, environment.seconds, open ? environment.rain : 0)
+      }
       if (train.speed >= .3) this.movingTrains.push({ id: train.id, speed: train.speed, model })
     }
     this.playerTrain.root.visible = !!this.photo || this.mode === 'chase' || this.mode === 'overview' || this.mode === 'passenger'
@@ -1377,6 +1385,9 @@ export class RailwayView {
     this.wiper.rotation.z = this.atmosphere.update(weather, cameraSpeed, shelter, cabVisible,
       { x: heading.nz, z: -heading.nx }, cabVisible ? shelter : this.cabWeatherShelter(front),
       tunnelStationLight(this.route, position))
+    if (this.playerTrain.root.visible) {
+      this.playerTrain.updateExterior?.(destinationFor(this.route, 1), wiperStroke(this.wiper.rotation.z))
+    }
     if (this.cab.visible) this.desk.update(state)
     this.headlight.update(heading, this.frame(TrainHeadlight.sampleBehind(front)).y, weather, this.inTunnel(front))
     const submitStart = work ? performance.now() : 0

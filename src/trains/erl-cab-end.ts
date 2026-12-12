@@ -80,6 +80,7 @@ export function erlCabEnd(end: -1 | 1, service: string, paint: T.Color, stripe: 
   }
   block(0, .91, 10.79, .61, .32, .32)
   block(0, .89, 10.99, .37, .19, .12)
+  const arms: ((stroke: number) => void)[] = []
   for (const side of [-1, 1]) {
     const cluster = new T.Group()
     cluster.position.set(side * .85, 1.32, depth(.85 / 1.4, 11))
@@ -92,25 +93,48 @@ export function erlCabEnd(end: -1 | 1, service: string, paint: T.Color, stripe: 
       if (mat === light) disc.name = end < 0 ? 'ERL headlight lens' : 'ERL tail light lens'
       cluster.add(disc)
     }
-    const blade = block(side * .49, 1.88, 10.76, .021, .57, .022)
-    blade.rotation.set(-.53, 0, side * .36)
-    blade.name = 'ERL windscreen wiper'
-    const pivot = block(side * .604, 1.59, 10.92, .048, .07, .09)
+    const pivot = block(side * .58, 1.59, 10.92, .048, .07, .09)
     pivot.rotation.x = -.5
-    block(side * .597, 1.625, 10.912, .023, .074, .04).rotation.x = -.5
+    const links = Array.from({ length: 5 }, () => block(0, 0, 0, .021, 1, .022))
+    for (const link of links) link.name = 'ERL wiper blade segment'
+    links[0].name = 'ERL windscreen wiper'
+    // Follow the same swept windscreen as the shell. A straight blade rotating
+    // in a flat plane would sink into the curved glass at its outer edge.
+    const a = new T.Vector3(), b = new T.Vector3(), up = new T.Vector3(0, 1, 0)
+    arms.push(stroke => {
+      const angle = 1.08 - stroke * 1.89
+      const dx = -side * Math.sin(angle), dy = Math.cos(angle) * .86
+      a.set(side * .58, 1.59, 10.93)
+      for (let i = 0; i < links.length; i++) {
+        const r = (i + 1) * .12
+        const x = side * .58 + dx * r, y = 1.59 + dy * r
+        const tip = y < 1.7 ? 10.92 - (y - 1.59) * .06 / .11 : 10.86 - (y - 1.7) * .59
+        b.set(x, y, depth(x / width(y), tip) + .032)
+        const mesh = links[i]
+        mesh.position.lerpVectors(a, b, .5)
+        mesh.scale.y = a.distanceTo(b) + .003
+        mesh.quaternion.setFromUnitVectors(up, a.subVectors(b, a).normalize())
+        a.copy(b)
+      }
+    })
   }
+  let message = ''
+  let print: ((text: string) => void) | undefined
   if (typeof document !== 'undefined') {
     const canvas = document.createElement('canvas')
     canvas.width = 512
     canvas.height = 76
     const pen = canvas.getContext('2d')!
-    pen.fillStyle = '#101920'
-    pen.fillRect(0, 0, 512, 76)
-    pen.fillStyle = '#ffc269'
-    pen.textAlign = 'center'
-    pen.font = 'bold 58px Arial'
-    pen.fillText(service, 256, 59, 482)
     const map = new T.CanvasTexture(canvas)
+    print = text => {
+      pen.fillStyle = '#101920'
+      pen.fillRect(0, 0, 512, 76)
+      pen.fillStyle = '#ffc269'
+      pen.textAlign = 'center'
+      pen.font = 'bold 58px Arial'
+      pen.fillText(text, 256, 59, 482)
+      map.needsUpdate = true
+    }
     map.colorSpace = T.SRGBColorSpace
     const sign = new T.Mesh(new T.PlaneGeometry(1.26, .18), new T.MeshBasicMaterial({ map, toneMapped: false }))
     sign.position.set(0, 2.36, 10.48)
@@ -118,5 +142,19 @@ export function erlCabEnd(end: -1 | 1, service: string, paint: T.Color, stripe: 
     sign.name = service + ' cab display'
     cab.add(sign)
   }
-  return cab
+  let previous = -1
+  function update(destination: string, sweep: number) {
+    const text = destination || service
+    if (text !== message) {
+      print?.(text)
+      message = text
+      cab.userData.destination = text
+    }
+    const stroke = end < 0 ? T.MathUtils.clamp(sweep, 0, 1) : 0
+    if (previous === stroke) return
+    for (const arm of arms) arm(stroke)
+    previous = stroke
+  }
+  update('', 0)
+  return { cab, update }
 }

@@ -61,6 +61,7 @@ export class EmuModel implements TrainModel {
   readonly cars: T.Group[] = []
   readonly connections: T.Mesh[] = []
   readonly bogies: [T.Group, T.Group][] = []
+  private readonly ends: ReturnType<typeof erlCabEnd>[] = []
   private readonly display?: OnboardDisplay
   private readonly doors: { mesh: T.Object3D; center: number; sign: number; side: number }[] = []
 
@@ -69,6 +70,9 @@ export class EmuModel implements TrainModel {
     const appearance: EmuAppearance = typeof service === 'string'
       ? { layout: erlConsist, serviceName: services[service].name, bandColor: erlLivery[service] }
       : service
+    if (erl) this.updateExterior = (destination, sweep) => {
+      for (const end of this.ends) end.update(destination, sweep)
+    }
     this.layout = appearance.layout
     const { carCount } = this.layout
     if (withInterior) this.observation = { car: observationCar, seats: appearance.coach?.seatCameras ?? seatCameras,
@@ -160,7 +164,11 @@ export class EmuModel implements TrainModel {
       if (front || rear) {
         const edge = front ? -1 : 1
         if (appearance.makeCabEnd) car.add(appearance.makeCabEnd(edge))
-        else if (erl) car.add(erlCabEnd(edge, appearance.serviceName, paint.color, band.color))
+        else if (erl) {
+          const end = erlCabEnd(edge, appearance.serviceName, paint.color, band.color)
+          this.ends.push(end)
+          car.add(end.cab)
+        }
       }
       if (!rear) this.connections.push(add(this.root, trim, 0, 0, 0, 1.74, 1.6 * car.scale.y, 1))
       if (erl && (index === 1 || index === 2)) {
@@ -176,6 +184,8 @@ export class EmuModel implements TrainModel {
     const opening = side === 'left' ? -1 : 1
     for (const door of this.doors) door.mesh.position.z = door.center + door.sign * amount * (door.side === opening ? .70 : 0)
   }
+
+  readonly updateExterior?: TrainModel['updateExterior']
 
   updatePassengerDisplay(display: PassengerDisplayState) { this.display?.update(display) }
 }

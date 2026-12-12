@@ -1,6 +1,9 @@
 const tau = Math.PI * 2
 export const dryWiperAngle = -1.35
 
+const strokeRange = 1.08 - dryWiperAngle
+export function wiperStroke(angle: number) { return (angle - dryWiperAngle) / strokeRange }
+
 export class RainMotion {
   private lastTime?: number
   private phase = 0
@@ -44,7 +47,7 @@ export class RainMotion {
     return {
       lateral: this.lateral, forward: this.forward,
       water: this.water, wiping,
-      blade: dryWiperAngle + (1.08 - dryWiperAngle) * (.5 - .5 * Math.cos(this.phase * tau)),
+      blade: dryWiperAngle + strokeRange * (.5 - .5 * Math.cos(this.phase * tau)),
     }
   }
 }

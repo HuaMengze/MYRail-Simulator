@@ -34,6 +34,45 @@ try {
   const allRoutes = [...Object.values(railway.serviceRoutes).flatMap(Object.values), ...Object.values(mrt.putrajayaRoutes)]
   checkAlignment(allRoutes, await vite.ssrLoadModule('/src/routes/alignment.ts'),
     await vite.ssrLoadModule('/src/rendering/continuous-rail.ts'), platformLayout)
+  const { destinationFor, updateTrafficExterior } = await vite.ssrLoadModule('/src/rendering/train-exterior.ts')
+  for (const route of Object.values(railway.serviceRoutes).flatMap(Object.values)) {
+    const train = erlFleet.createErlFleet(route.serviceId).opposing.model
+    const front = train.cars[0].getObjectByName('ERL streamlined cab')
+    const rear = train.cars.at(-1).getObjectByName('ERL streamlined cab')
+    const working = { direction: -1, id: 'reverse' }
+    const bladeAt = end => end.getObjectByName('ERL windscreen wiper').position.clone()
+    const parked = bladeAt(front)
+    assert.equal(destinationFor(route, 1), route.direction === 'airport' ? 'KLIA T2' : 'KL Sentral')
+    const tick = (t, rain) => updateTrafficExterior(train, route, working, t, rain)
+    tick(0, 1)
+    tick(.52, 1)
+    assert.equal(front.userData.destination, route.direction === 'airport' ? 'KL Sentral' : 'KLIA T2')
+    assert.equal(rear.userData.destination, front.userData.destination)
+    const wet = bladeAt(front)
+    assert(wet.distanceTo(parked) > .05)
+    assert.deepEqual(bladeAt(rear), parked)
+    tick(.52, 1)
+    assert.deepEqual(bladeAt(front), wet, 'Paused simulation must freeze the wipers')
+    tick(3, 0)
+    assert.deepEqual(bladeAt(front), parked, 'Park under cover')
+    tick(3.5, 1)
+    updateTrafficExterior(train, route, { direction: 1, id: 'new' }, 3.5, 1)
+    assert.deepEqual(bladeAt(front), parked)
+    assert.equal(front.userData.destination, destinationFor(route, 1))
+    const skin = front.getObjectByName('ERL wraparound nose')
+    const blades = front.getObjectsByProperty('name', 'ERL wiper blade segment')
+    assert.equal(blades.length, 8)
+    for (let step = 0; step <= 20; step++) {
+      train.updateExterior('KL Sentral', step / 20)
+      front.updateWorldMatrix(true, true)
+      for (const blade of blades) {
+        const eye = blade.getWorldPosition(new Vector3())
+        const hit = new Raycaster(eye, new Vector3(0, 0, 1), 0, .09).intersectObject(skin)[0]
+        assert(hit && hit.distance > .01, 'Wiper must follow the glass without crossing it')
+      }
+    }
+    railwayView.RailwayView.prototype.disposeMeshes(train.root)
+  }
   const { tunnelStationLight } = await vite.ssrLoadModule('/src/rendering/tunnel-profile.ts')
   for (const route of Object.values(railway.routes)) {
     const station = route.stations.find(stop => stop.id === 'sentral')

@@ -18,6 +18,8 @@ export interface TrainModel {
   readonly connections?: readonly Object3D[]
   readonly observation?: { readonly car: number; readonly seats: SeatCameras; readonly coaches?: readonly number[] }
   animateDoors(amount: number, side?: DoorSide): void
+  /** Normalized stroke from the parked position to full sweep. */
+  updateExterior?(destination: string, sweep: number): void
   updatePassengerDisplay?(display: PassengerDisplayState): void
 }
 

@@ -6,6 +6,7 @@ import type { Region, ScenerySource } from './corridor'
 import { trainFrontOffset, TrainPlacement } from './train-placement'
 import type { MovingConsist } from './train-placement'
 import { opposingTrackOffset } from '../routes/platform-layout'
+import { updateTrafficExterior } from './train-exterior'
 import { continuousRail } from './continuous-rail'
 import { batch, segment } from './scene-batch'
 import type { Placement } from './scene-batch'
@@ -139,7 +140,7 @@ export class PutrajayaInterchangeView {
     return true
   }
 
-  draw(position: number, elapsed: number) {
+  draw(position: number, elapsed: number, rain = 0) {
     this.movingTrains.length = 0
     this.root.visible = Math.abs(position - this.data.playerStop) < interchangeDrawDistance
     if (!this.root.visible) return
@@ -150,6 +151,8 @@ export class PutrajayaInterchangeView {
       const front = traffic.front + traffic.direction * trainFrontOffset(this.data.route, train.layout)
       this.placement.place(train, front, traffic.direction, s =>
         this.track(s, traffic.direction < 0 ? opposingTrackOffset(this.data.route, s) : 0, .13))
+      // The interchange canopy covers the platforms, leaving the ERL rails open.
+      updateTrafficExterior(train, this.data.route, traffic, elapsed, rain)
       if (traffic.speed >= .3) this.movingTrains.push({ id: 'adjacent:' + traffic.id, speed: traffic.speed, model: train })
     }
   }

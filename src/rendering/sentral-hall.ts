@@ -1,3 +1,4 @@
+import { boardingHeight, erlCanopyHeight } from '../routes/platform-layout'
 import * as T from 'three'
 import { batch, segment } from './scene-batch'
 import type { Placement } from './scene-batch'
@@ -45,9 +46,11 @@ function lightbox() {
 
 export function sentralHall(group: T.Group, box: T.BufferGeometry,
   track: (s: number, x: number, y: number) => T.Vector3, center: number, length: number, inside: (s: number) => boolean) {
-  const steel = new T.Color('#526278'), ink = new T.Color('#21364a'), accent = new T.Color('#16888c')
+  const steel = new T.Color('#526278'), ink = new T.Color('#21364a'), accent = new T.Color('#772d51')
   const warm = new T.Color('#c2915f'), trim = new T.Color('#c4cdd3')
   const parts: Placement[] = [], lit: Placement[] = []
+  const spots: Placement[] = []
+  const ceiling = erlCanopyHeight-.145
   const art = typeof document === 'undefined' ? undefined : lightbox()
   const plane = art && new T.PlaneGeometry(4.02, 1.51)
   for (let d = -length / 2, i = 0; d + 5 <= length / 2; d += 5, i++) {
@@ -60,23 +63,29 @@ export function sentralHall(group: T.Group, box: T.BufferGeometry,
     }
     const light = (x: number, y: number) =>
       lit.push(segment(track(s + .13, x, y), track(s + 4.87, x, y), .105, .06))
-    rail(-8.16, 2.23, .17, 4.05, steel)
-    rail(-8.02, .61, .17, .69, ink)
-    rail(-8.04, 2.1, .12, 2.22, trim, .03)
-    rail(-8.01, 3.54, .17, .57, accent)
-    rail(-7.98, 3.94, .22, .18, ink)
-    light(-7.88, 3.82)
-    rail(-7.99, 1.06, .15, .105, warm)
+    // Warm downlights in a dark slatted soffit, clear of the edge beams.
+    for (const x of [-3.21,-6.22,-7.46]) {
+      for (const along of [1.25,3.75]) {
+        spots.push({p:track(s+along,x,ceiling-.145),s:new T.Vector3(.18,.035,.18)})
+      }
+    }
+    rail(-8.16, 2.54, .17, 4.62, steel)
+    rail(-8.02, boardingHeight+.38, .17, .76, ink)
+    rail(-8.04, 2.92, .12, 1.95, trim, .03)
+    rail(-8.01, 4.05, .17, .45, accent)
+    rail(-7.98, 4.36, .22, .18, ink)
+    light(-7.88, 4.27)
+    rail(-7.99, boardingHeight+.66, .15, .105, warm)
     for (let j = 0; j < 4; j++) {
       const at = s + .14 + j * 1.23
-      parts.push({ ...segment(track(at, -7.96, .29), track(at, -7.96, 3.23), .08, .08), color: steel })
+      parts.push({ ...segment(track(at, -7.96, boardingHeight), track(at, -7.96, 3.85), .08, .08), color: steel })
     }
     // The opposite wall piers are in the middle of each bay.
     for (const x of [6.02, 6.42]) rail(x, -.07, .18, .32, steel)
     rail(6.22, .08, .22, .05, trim)
     if (d <= -length / 2 + 2.5 || !inside(s - 2.5)) continue
     for (const x of [-7.87, 9.91]) {
-      const side = Math.sign(x), y = side < 0 ? 2.18 : 3.43
+      const side = Math.sign(x), y = side < 0 ? 2.98 : 3.43
       const a = track(s - 2.09, x, y), b = track(s + 2.09, x, y)
       const panel = segment(a, b, .18, 1.68)
       panel.color = ink
@@ -98,6 +107,8 @@ export function sentralHall(group: T.Group, box: T.BufferGeometry,
       }
     }
   }
+  if (spots.length) batch(group,new T.CylinderGeometry(.5,.5,1,12),
+    new T.MeshBasicMaterial({color:'#ffe1ae',toneMapped:false}),spots).name='Sentral downlights'
   if (parts.length) batch(group, box, new T.MeshStandardMaterial({ roughness: .64 }), parts).name = 'Sentral wall panels'
   if (lit.length) batch(group, box, new T.MeshBasicMaterial({ color: '#ffefca' }), lit).name = 'Sentral wall lighting'
 }

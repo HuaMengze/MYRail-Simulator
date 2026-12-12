@@ -224,7 +224,7 @@ const { RailwayWeatherShelter } = weatherShelter
     const cover = new RailwayWeatherShelter(route, renderedStructures(route))
     const halls = cover.airportAtStation(station)
     assert(halls.length > 0)
-    kliaPlatform.furnishKliaT1Platform(room, box, (s, x, y) => new Vector3(-x, y, s), station.position, .28, halls)
+    kliaPlatform.furnishKliaT1Platform(room, box, (s, x, y) => new Vector3(-x, y, s), station.position, platformLayout.boardingHeight, halls)
     const fittings = room.getObjectByName('KLIA T1 waiting platform')
     assert.equal(fittings.children.length, 8)
     for (const mesh of fittings.children) {
@@ -590,6 +590,7 @@ assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')
 const model = new Corridor(asset('terrain'), maps)
+let doorChecks=0, maxStep=0, maxGap=0, minGap=Infinity
 for (const route of [...Object.values(serviceRoutes.transit), ...Object.values(serviceRoutes.express), ...Object.values(mrt.putrajayaRoutes)]) {
   const isMrt = route.serviceId === 'mrt-putrajaya'
   const train = isMrt ? mrtFleet.createPutrajayaFleet().player : erlFleet.createErlFleet(route.serviceId).player
@@ -628,10 +629,33 @@ for (const route of [...Object.values(serviceRoutes.transit), ...Object.values(s
     }
     const marker = scene.getObjectByName('Platform stop marker')
     const side = station.platformLayout?.kind === 'island' ? 1 : -1
-    const top = isMrt ? 1.48 : station.id === 'salak' ? .65 : .28
+    const top = platformLayout.boardingHeight
     const deck = scene.children.filter(o=>['Station platform deck','Putrajaya platform decks'].includes(o.name))
     const at = station.position
     const name = route.direction + ' ' + station.name
+    const placementTest = new placement.TrainPlacement()
+    for (const error of [-12,0,12]) {
+      placementTest.place(train,at+half+error,1,s=>view.track(s,0,.13))
+      train.root.updateMatrixWorld(true)
+      for (const car of train.cars) {
+        const outward = new Vector3(side,0,0).applyQuaternion(car.quaternion)
+        const leaves = car.getObjectsByProperty('name','passenger-door-leaf').filter(o=>side*o.position.x>0)
+        assert(leaves.length>0)
+        for(const leaf of leaves) {
+          const sill = car.localToWorld(new Vector3(side*1.43,1.125,leaf.position.z))
+          const probe = sill.clone().addScaledVector(outward,.6)
+          probe.y+=.45
+          const tile = new Raycaster(probe,new Vector3(0,-1,0),0,.95).intersectObjects(deck)[0]
+          const edge = new Raycaster(sill.clone().add(new Vector3(0,-.25,0)),outward,0,.85).intersectObjects(deck)[0]
+          assert(tile && Math.abs(tile.distance-.45)<.04, name+' vertical gap at '+[error,leaf.position.z,tile?.distance])
+          assert(edge && edge.distance>.06 && edge.distance<.22, name+' side gap at '+[error,leaf.position.z,edge?.distance])
+          maxStep = Math.max(maxStep,Math.abs(tile.distance-.45))
+          maxGap = Math.max(maxGap,edge.distance)
+          minGap = Math.min(minGap,edge.distance)
+          doorChecks++
+        }
+      }
+    }
     const nose = view.track(at + half)
     const across = view.track(at + half,1).sub(nose).normalize()
     const delta = marker.position.clone().sub(nose)
@@ -645,6 +669,7 @@ for (const route of [...Object.values(serviceRoutes.transit), ...Object.values(s
     view.disposeMeshes(scene)
   }
 }
+console.log('Boarding checks at model door leaves, metres:',{doorChecks,maxStep,minGap,maxGap})
 console.log('All 90 service stops: actual boarding decks and front markers verified in both directions.')
 for (const [service, directions] of Object.entries(serviceRoutes)) {
   const train = erlFleet.createErlFleet(service).player

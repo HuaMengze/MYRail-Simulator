@@ -1,3 +1,4 @@
+import { boardingHeight, boardingEdge } from '../routes/platform-layout'
 import * as T from 'three'
 import type { RailSurfaces } from './rail-surfaces'
 import { tagWetSurface } from './atmosphere'
@@ -123,16 +124,21 @@ export function makeSalakPlatforms(group: T.Group, track: Track, position: numbe
     matrices.push(transform.matrix.clone())
     parts.set(color, matrices)
   }
+  const top = boardingHeight
   for (const [inner, side] of sides) {
     makeCanopy(group, track, roofCenter, inner + side * .06, side)
     const lateral = (x: number) => inner + side * x
+    // The canopy and its supports stay outside the wire clearance. Only the
+    // coping and slab extend toward the door threshold.
+    const extension = 1.98-boardingEdge
+    const edge = (x:number) => lateral(x-extension)
     for (let from = position - length / 2; from < position + length / 2; from += 4) {
       const to = Math.min(from + 4, position + length / 2)
-      beam('#5b6b75', track(from, lateral(.035), .47), track(to, lateral(.035), .47), .1, .18)
-      beam('#a5a49b', track(from, lateral(3.05), .15), track(to, lateral(3.05), .15), 6.10, 1.0)
-      beam('#ddd1ba', track(from, lateral(.15), .654), track(to, lateral(.15), .654), .30, .038)
-      beam('#dfac42', track(from, lateral(.56), .675), track(to, lateral(.56), .675), .27, .037)
-      beam('#7f8179', track(from, lateral(.72), .66), track(from, lateral(5.96), .66), .034, .018)
+      beam('#5b6b75', track(from, edge(.035), top-.18), track(to, edge(.035), top-.18), .1, .18)
+      beam('#a5a49b', track(from, lateral(3.05-extension/2), (top-.35)/2), track(to, lateral(3.05-extension/2), (top-.35)/2), 6.1+extension, top+.35)
+      beam('#ddd1ba', track(from, edge(.15), top+.004), track(to, edge(.15), top+.004), .30, .038)
+      beam('#dfac42', track(from, edge(.56), top+.025), track(to, edge(.56), top+.025), .27, .037)
+      beam('#7f8179', track(from, edge(.72), top+.01), track(from, lateral(5.96), top+.01), .034, .018)
     }
     for (const offset of [-55, -43, -31, -19, -7, 7, 19, 31, 43, 55]) {
       const s = roofCenter + offset
@@ -147,8 +153,8 @@ export function makeSalakPlatforms(group: T.Group, track: Track, position: numbe
       }
       for (const [depth, cross] of [[1.0, .15], [5.5, .86]]) {
         const top = canopyHeight(offset, cross) - .19
-        beam('#abb4b2', track(s, lateral(depth), .64), track(s, lateral(depth), top), .28, .29)
-        beam('#6b7572', track(s - .28, lateral(depth), .80), track(s + .28, lateral(depth), .80), .52, .30)
+        beam('#abb4b2', track(s, lateral(depth), boardingHeight-.01), track(s, lateral(depth), top), .28, .29)
+        beam('#6b7572', track(s - .28, lateral(depth), boardingHeight+.15), track(s + .28, lateral(depth), boardingHeight+.15), .52, .30)
       }
       beam('#899391', track(s, lateral(.94), canopyHeight(offset, .14) - .20),
         track(s, lateral(5.55), canopyHeight(offset, .87) - .20), .24, .26)
@@ -156,8 +162,8 @@ export function makeSalakPlatforms(group: T.Group, track: Track, position: numbe
         track(s + 1.22, lateral(1.4), canopyHeight(offset, .20) - .30), .18, .10)
       if (Math.abs(offset) === 31 || Math.abs(offset) === 43) {
         const x = lateral(4.80)
-        beam('#787d77', track(s - 1.10, x, 1.13), track(s + 1.10, x, 1.13), .48, .12)
-        for (const z of [s - .82, s + .82]) beam('#53605d', track(z, x, .66), track(z, x, 1.11), .14, .15)
+        beam('#787d77', track(s - 1.10, x, top+.48), track(s + 1.10, x, top+.48), .48, .12)
+        for (const z of [s - .82, s + .82]) beam('#53605d', track(z, x, top+.01), track(z, x, top+.46), .14, .15)
       }
     }
     for (const offset of [-43, 32]) sign(roofCenter + offset, lateral(1.0), 2.69, side)

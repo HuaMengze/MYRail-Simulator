@@ -19,7 +19,7 @@ import { continuousRail } from './continuous-rail'
 import { corridorFrame, groundOffset, mappedHeight } from './corridor-ground'
 import { corridorTerrainGeometry } from './corridor-terrain'
 import { trackRainExposure } from '../routes/rail-cover'
-import { boardingEdge, opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing, sidePlatformShoulder, sidePlatformWidth } from '../routes/platform-layout'
+import { boardingHeight, boardingEdge, erlPlatformWidth, opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing, sidePlatformShoulder, sidePlatformWidth } from '../routes/platform-layout'
 import { Atmosphere, setWetSurface, tagTrackWetSurface } from './atmosphere'
 import type { EnvironmentFrame } from '../environment/weather'
 import type { ListeningPosition, PlatformSpeaker } from '../audio/sound'
@@ -62,7 +62,6 @@ const chunkSize = 546
 const chunkPreparationDistance = 140
 const interchangePreparationDistance = 560
 const interchangeReleaseDistance = 600
-const mrtBoardingHeight = 1.48
 const box = new T.BoxGeometry(1, 1, 1)
 const clips = sleeperClips()
 const trunk = barkTrunk()
@@ -719,7 +718,7 @@ export class RailwayView {
       return
     }
     const approach = facing === 'approach'
-    const height = approach ? 2.15 : 2.28
+    const height = approach ? 1.94 : 2.12
     const board = erlPlatformSign(info, height, approach ? 2.9 : 4.05)
     board.position.copy(this.track(along, lateral, deck + height))
     board.rotation.y = this.signHeading(along) + (approach ? 0 : facing === 'opposing-track' ? -Math.PI / 2 : Math.PI / 2)
@@ -731,7 +730,7 @@ export class RailwayView {
     if (station.platformLayout?.kind === 'split') {
       makeKwasa(group,box,station,(s,x,y)=>this.track(s,x,y),
         (board,text)=>this.sign(board,text,0,0,0,5.4,.82,'#213b51','#ffffff'))
-      this.makeStopSign(group,s,-boardingEdge-.5,mrtBoardingHeight)
+      this.makeStopSign(group,s,-boardingEdge-.5,boardingHeight)
       return
     }
     const wayfinding = erlPlatformInfo(this.route, station)
@@ -741,17 +740,17 @@ export class RailwayView {
       makeSalakPlatforms(group, (along, lateral, height) => this.track(along, lateral, height), s, roofCenter, length,
         (along, lateral, _height, side) => {
           const info = side > 0 ? oppositeWayfinding : wayfinding
-          if (info) this.makeErlWayfinding(group, info, along, lateral - side * .25, .65, side > 0 ? 'opposing-track' : 'own-track')
+          if (info) this.makeErlWayfinding(group, info, along, lateral - side * .25, boardingHeight, side > 0 ? 'opposing-track' : 'own-track')
         }, this.surfaces)
       if (wayfinding) {
-        this.makeErlWayfinding(group, wayfinding, s - length * .36, -5.85, .65, 'approach')
-        this.makeErlWayfinding(group, wayfinding, s + 11, -5.03, .65, 'approach')
+        this.makeErlWayfinding(group, wayfinding, s - length * .36, -5.85, boardingHeight, 'approach')
+        this.makeErlWayfinding(group, wayfinding, s + 11, -5.03, boardingHeight, 'approach')
       }
       this.makeStopSign(group, s)
       return
     }
     const terminal = id === 'sentral' || id === 'terminal1' || id === 'terminal2'
-    const platform = material(terminal ? '#dedad0' : '#c1c6bc', .52)
+    const platform = material(id === 'sentral' ? '#cfbea5' : terminal ? '#dedad0' : '#c1c6bc', .52)
     platform.map = this.surfaces.get('tile')
     const stationLights = new T.MeshBasicMaterial({ color: '#f2d9a2' })
     const line = material('#ffd550')
@@ -771,8 +770,8 @@ export class RailwayView {
     const side = layout?.kind === 'side' || stacked
     const sideCenter = boardingEdge + sidePlatformWidth / 2
     const platformCenters = island ? [gap / 2] : side ? [-sideCenter, gap + sideCenter] : [-5.05]
-    const platformWidth = island ? gap - 2 * boardingEdge : side ? sidePlatformWidth : 6.15
-    const platformTop = layout ? mrtBoardingHeight : .28
+    const platformWidth = island ? gap - 2 * boardingEdge : side ? sidePlatformWidth : erlPlatformWidth
+    const platformTop = boardingHeight
     const platformBottom = layout ? -.4 : -.2
     const shellEdges = stationShellEdges(station)
     const roof = platformWeatherRoof(station, shellEdges)
@@ -853,9 +852,11 @@ export class RailwayView {
       }
       if (Math.round((offset + length / 2) / 5) % 3 === 0) {
         const mountingPoint = (from + to) / 2
-        const p = this.track(mountingPoint, -5.27, 2.29)
         if (!structure && roof && !(id === 'terminal1' && airportRoofs.some(hall => mountingPoint >= hall.from && mountingPoint < hall.to))) {
-          addBox(group, pillar, p.x, p.y, p.z, .34, 4.15, .37).name = 'Station canopy column'
+          const cap = roof.height - roof.depth/2 + .06
+          const foot = platformTop - .06
+          const p = this.track(mountingPoint,-5.27,(foot+cap)/2)
+          addBox(group, pillar, p.x, p.y, p.z, .34, cap-foot, .37).name = 'Station canopy column'
           const lamp = this.track(mountingPoint, -3.45, roof.height - roof.depth / 2 - .027)
           const fixture = addBox(group, stationLights, lamp.x, lamp.y, lamp.z, .14, .1, 2.8)
           fixture.name = 'Station canopy lamp'
@@ -914,6 +915,15 @@ export class RailwayView {
           if (Math.abs(offset) < length / 2) this.makeErlWayfinding(group, wayfinding, s + offset, -4.29, canopyBottom, 'suspended')
         }
       }
+      if (id === 'sentral' && canopyBottom && typeof document !== 'undefined') {
+        for (const offset of [-63,-19,64]) {
+          const board = erlPlatformSign(wayfinding,.72,3.72,true,true)
+          board.name = 'Sentral exit lightbox'
+          board.position.copy(this.track(s+offset,-4.62,canopyBottom-.72))
+          board.rotation.y = this.signHeading(s+offset)
+          group.add(board)
+        }
+      }
       if (id === 'putrajaya') {
         const opposite = erlPlatformInfo(this.route, station, true)
         if (opposite && canopyBottom) this.makeErlWayfinding(group, opposite, s + 11, gap + 4.29, canopyBottom, 'suspended')
@@ -925,7 +935,7 @@ export class RailwayView {
       if (id === 'terminal1') for (const offset of [-64, -25, 25, 64]) {
         const along = s + offset
         if (!airportRoofs.some(hall => along >= hall.from && along < hall.to)) continue
-        const boardHeight = 3.56
+        const boardHeight = 3.79
         const board = erlPlatformSign(wayfinding, kliaT1WaitingCeiling - boardHeight, 2.82, true)
         board.name = 'KLIA T1 suspended wayfinding'
         board.position.copy(this.track(along, -4.28, boardHeight))
@@ -981,10 +991,10 @@ export class RailwayView {
       }
     }
     this.makeStopSign(group, s, layout ? (island ? 1 : -1) * (boardingEdge + .5) : undefined,
-      layout ? platformTop : 0)
+      platformTop)
   }
 
-  private makeStopSign(group: T.Group, position: number, lateral = -2.38, height = 0) {
+  private makeStopSign(group: T.Group, position: number, lateral = -2.38, height = boardingHeight) {
     const front = position + this.playerFrontOffset
     if (front <= 0) return
     const stop = new T.Group()
@@ -1088,7 +1098,7 @@ export class RailwayView {
     const salak = this.salakRoofCenter !== undefined && Math.abs(state.position - this.salakRoofCenter) <= 70
       ? this.track(front + 9.5, -5.1, 2.85) : undefined
     const terminalOne = this.route.stations.find(station => station.id === 'terminal1' && Math.abs(state.position - station.position) <= 46)
-    const airportEye = terminalOne && this.track(front + 7, -3.55, 2.24)
+    const airportEye = terminalOne && this.track(front + 7, -3.55, boardingHeight + 1.56)
     const platformEnd = platform ? platform.position + platform.platformLength / 2 : Infinity
     const layout = platform?.platformLayout
     const tunnel = this.inTunnel(front)
@@ -1096,7 +1106,7 @@ export class RailwayView {
     const eye = salak ?? airportEye ?? (besidePlatform
       ? this.track(Math.min(front + (layout ? 4 : 9.5), platformEnd - 2),
         layout?.kind === 'island' ? layout.trackSpacing * .68 : layout ? -6.2 : -4.55,
-        layout ? 4.5 : 2.65)
+        layout ? 4.5 : boardingHeight + 1.55)
       : tunnel ? this.track(front + 12, -3.5, 2.65) : this.track(front + 10, 14, 7.9))
     const target = this.track(front - (salak || airportEye || layout ? 19 : 4), 0, 1.85)
     const transfer = this.interchange && Math.abs(state.position - this.interchange.playerStop) <= 50

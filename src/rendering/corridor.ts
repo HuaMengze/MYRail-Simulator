@@ -250,7 +250,12 @@ export class Corridor {
     }
     const float = Math.max(0, Math.min(profile.length - 1.0001, (position + pad) / step))
     const low = Math.floor(float), blend = float - low
-    return profile[low] * (1 - blend) + profile[low + 1] * blend
+    // Uniform cubic B-spline. Its derivative blends neighbouring grades, so
+    // the 3% bound survives without a pitch jump at every 80 m sample.
+    const a = profile[Math.max(0,low-1)], b = profile[low]
+    const c = profile[low+1], d = profile[Math.min(profile.length-1,low+2)]
+    const u = 1-blend
+    return (a*u**3 + b*(4-6*blend**2+3*blend**3) + c*(4-6*u**2+3*u**3) + d*blend**3)/6
   }
 
 }

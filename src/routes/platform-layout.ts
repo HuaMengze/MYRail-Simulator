@@ -2,7 +2,13 @@ import type { RailRoute, Station } from './model'
 
 export const parallelTrackSpacing = 3.9
 export const platformTrackApproach = 160
-export const boardingEdge = 1.8
+// Visual dimensions in metres above the track reference. Both current fleets
+// have the same floor datum (.13 + 1.125 * 1.18). Not surveyed station data.
+export const boardingHeight = 1.455
+export const boardingEdge = 1.58
+export const erlPlatformCenter = 5.05
+export const erlPlatformWidth = 2 * (erlPlatformCenter - boardingEdge)
+export const erlCanopyHeight = 4.98
 export const sidePlatformWidth = 6.3
 export const stackedTrackDepth = 9
 export const stackedTrackApproach = 340

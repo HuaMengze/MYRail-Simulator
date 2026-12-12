@@ -2,7 +2,7 @@ import { MeshBasicMaterial, MeshStandardMaterial, Vector3 } from 'three'
 import type { BufferGeometry, Group } from 'three'
 import type { RailSurfaces } from './rail-surfaces'
 import type { Station } from '../routes/model'
-import { boardingEdge, parallelTrackSpacing } from '../routes/platform-layout'
+import { boardingHeight, erlPlatformWidth, erlCanopyHeight, boardingEdge, parallelTrackSpacing } from '../routes/platform-layout'
 import { batch, segment } from './scene-batch'
 import type { Placement } from './scene-batch'
 
@@ -12,10 +12,10 @@ export function putrajayaPlatform(station: Station) {
   const canopy = (center: number, width: number, height: number, depth = .32) => ({ from, to, center, width, height, depth })
   if (station.id === 'putrajaya') {
     return {
-      from, to, top: .28, bottom: -.2, width: 6.15,
+      from, to, top: boardingHeight, bottom: -.2, width: erlPlatformWidth,
       centers: [-5.05, parallelTrackSpacing + 5.05],
       stripes: [-2.09, parallelTrackSpacing + 2.09],
-      roofs: [canopy(-5.2, 6.6, 4.4), canopy(parallelTrackSpacing + 5.2, 6.6, 4.4)],
+      roofs: [canopy(-5.2, 6.84, erlCanopyHeight), canopy(parallelTrackSpacing + 5.2, 6.84, erlCanopyHeight)],
       posts: [-7.3, parallelTrackSpacing + 7.3],
       lights: [-3.8, parallelTrackSpacing + 3.8],
     }
@@ -23,7 +23,7 @@ export function putrajayaPlatform(station: Station) {
   if (station.id !== 'mrt-py-35' || station.platformLayout?.kind !== 'island') return
   const gap = station.platformLayout.trackSpacing
   return {
-    from, to, top: 1.48, bottom: -.4, width: gap - 2 * boardingEdge,
+    from, to, top: boardingHeight, bottom: -.4, width: gap - 2 * boardingEdge,
     centers: [gap / 2], stripes: [boardingEdge + .18, gap - boardingEdge - .18],
     roofs: [canopy(gap / 2, gap + 9, 7.86, .38)],
     posts: [], lights: [boardingEdge + .42, gap - boardingEdge - .42],

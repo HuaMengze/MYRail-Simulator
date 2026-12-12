@@ -18,7 +18,8 @@ export function finishStation(group: Group, box: BufferGeometry, track: Track, s
   const airport = id === 'terminal1' || id === 'terminal2'
   const steel = new Color('#46596b'), frame = new Color('#abb7bd'), ceramic = new Color('#dfdcd1')
   const shadow = new Color('#283943'), glass = new Color('#407082')
-  const band = new Color(mrt ? '#ecb430' : airport ? '#953574' : id === 'bandar' ? '#208892' : '#237c86')
+  const slat = new Color('#746556')
+  const band = new Color(sentral ? '#722b52' : mrt ? '#ecb430' : airport ? '#953574' : id === 'bandar' ? '#208892' : '#237c86')
   const parts: Placement[] = [], lamps: Placement[] = []
   const bar = (a: Vector3, b: Vector3, w: number, h: number, color: Color) => {
     const item = segment(a, b, w, h, .008)
@@ -71,7 +72,13 @@ export function finishStation(group: Group, box: BufferGeometry, track: Track, s
         lamp(x, soffit - .238, .22)
       }
       if (id !== 'terminal1') {
-        for (let i = 0; i < 8; i++) run(edge + towards * (1.86 + i * .23), soffit, .18, .064, frame)
+        if (sentral) {
+          for (let i = 0; i < 36; i++) {
+            const u = .16 + i*.18
+            if (Math.abs(u-.53)<.24 || Math.abs(u-3.86)<.24) continue
+            run(edge+towards*u,soffit-.05,.134,.117,slat)
+          }
+        } else for (let i = 0; i < 8; i++) run(edge + towards * (1.86 + i * .23), soffit, .18, .064, frame)
         const support = id === 'putrajaya' ? (center < 0 ? -7.3 : 11.2) : -5.27
         if (bay % 3 === 0 && id !== 'putrajaya') {
           post(mid, support, top - .025, top + .58, .48, steel)

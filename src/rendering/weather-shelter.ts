@@ -1,3 +1,4 @@
+import { erlCanopyHeight } from '../routes/platform-layout'
 import type { RailRoute, Station, TrackStructure } from '../routes/model'
 import type { WeatherShelter } from '../environment/weather'
 import { parallelTrackSpacing } from '../routes/platform-layout'
@@ -32,7 +33,7 @@ function airportWeatherRoofs(station: Station, tunnels: readonly TrackStructure[
 
 export function platformWeatherRoof(station: Station, shellEdges: readonly number[]) {
   const from = station.position - station.platformLength / 2, to = station.position + station.platformLength / 2
-  if (!station.structure && station.id !== 'salak') return { from, to, center: -5.2, width: 6.6, height: 4.4, depth: .29 }
+  if (!station.structure && station.id !== 'salak') return { from, to, center: -5.2, width: 6.84, height: erlCanopyHeight, depth: .29 }
   if (station.structure !== 'elevated' || station.id === 'mrt-py-35') return undefined
   const layout = station.platformLayout
   if (layout?.kind === 'split') return { from,to,center:-5.8,width:16.9,height:7.68,depth:.31 }

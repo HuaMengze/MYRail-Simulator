@@ -1,7 +1,7 @@
 import { Color, Group, MeshStandardMaterial, MeshBasicMaterial, Vector3 } from 'three'
 import type { BufferGeometry } from 'three'
 import type { RailRoute, Station } from '../routes/model'
-import { opposingTrackHeight, opposingTrackOffset, splitRadius, splitTerminal } from '../routes/platform-layout'
+import { boardingHeight, boardingEdge, opposingTrackHeight, opposingTrackOffset, splitRadius, splitTerminal } from '../routes/platform-layout'
 import { batch, segment, type Placement } from './scene-batch'
 
 type Track = (s: number, x: number, y: number) => Vector3
@@ -70,8 +70,8 @@ export function makeKwasa(group:Group, cube:BufferGeometry, station:Station, tra
       const b = Math.min(a+3,half)
       const run = (u:number,h:number,w:number,d:number,color:Color,target=parts) =>
         target.push({...segment(at(a,u,h),at(b,u,h),w,d),color})
-      run(5.8,.54,8,1.88,tile,decks)
-      for(const u of [2.08,9.52]) run(u,1.5,.22,.04,strip)
+      run(5.8,(boardingHeight-.4)/2,2*(5.8-boardingEdge),boardingHeight+.4,tile,decks)
+      for(const u of [2.08,9.52]) run(u,boardingHeight+.02,.22,.04,strip)
       for(const u of [3.35,8.25]) {
         run(u,5.08,.31,.38,frame)
         run(u,4.88,.2,.04,roof,lights)
@@ -93,7 +93,7 @@ export function makeKwasa(group:Group, cube:BufferGeometry, station:Station, tra
       const post = (u:number,lo:number,hi:number,w:number,d:number,color:Color) =>
         parts.push({ ...segment(at(s-d/2,u,(lo+hi)/2),at(s+d/2,u,(lo+hi)/2),w,hi-lo),color })
       post(-1.94,1.98,7.7,.26,.28,frame)
-      for(const u of [3.35,8.25]) post(u,1.48,7.68,.44,.44,frame)
+      for(const u of [3.35,8.25]) post(u,boardingHeight,7.68,.44,.44,frame)
       post(5.8,7.31,7.55,16.1,.28,metal)
       if(Math.abs(s)===54) {
         post(5.8,5.74,7.43,16.15,.38,metal)

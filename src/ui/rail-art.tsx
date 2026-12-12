@@ -1,11 +1,9 @@
+import logo from './myrs.svg?inline'
 import { useId } from 'react'
 
 export function RailMark() {
   return <div className="brand" aria-label="MYRail Simulator">
-    <svg viewBox="0 0 40 36" width="40" height="36" aria-hidden="true" fill="currentColor">
-      <path d="M1 23 11 4h6l3 11L28 4h10L28 23h-7l7-13-10 13h-3l-3-11-5 11Z" />
-      <path d="M4 26h31l-2 3H2zm6 5h20l-2 3H8z" opacity=".65"/>
-    </svg>
+    <img src={logo} width="44" height="44" alt="MYRS" />
     <div><strong>MYRail</strong><small>SIMULATOR</small></div>
   </div>
 }
@@ -31,6 +29,13 @@ export function RailArt({ metro }: { metro: boolean }) {
       <use href={'#' + id + 'tower'} x="92" y="107" /><use href={'#' + id + 'tower'} x="120" y="107" />
       <path d="M95 63h21v3H95zm119 51 2-65-5-4-2-8h5v-6h2l2-25 2 25h2v6h5l-2 8-5 4 2 65zm72 4V61l17-24 4-20v29l5 8v64zM0 84h18V69h18v31h15V86h17v16h61V81h14V67h12v36h28V86h23v26h35V92h24v13h48V80h16v13h10V73h21v111H0Z"/>
     </g>
+    <g fill="#ffdba2" opacity=".55">
+      {[24, 90, 118, 145, 291, 346].map(x => <path key={x} d={`M${x} 77h4v2h-4zm0 6h4v2h-4zm0 6h4v2h-4z`} />)}
+    </g>
+    {!metro && <g stroke="#0e2a3c" fill="none">
+      <path d="M0 94h360M38 109V73h3v36M41 81l28 13H41" />
+      <path strokeWidth="2" d="M182 109l-15-8 12-7m-8 0h16" />
+    </g>}
     <g transform="translate(0 109)">
       <path d="M0 37h292v7H0z" fill="#061929"/>
       {[22, 106, 148, 254].map(x => <g key={x} fill="#092031"><circle cx={x} cy="43" r="6" /><circle cx={x+14} cy="43" r="6" /></g>)}
@@ -43,7 +48,10 @@ export function RailArt({ metro }: { metro: boolean }) {
         <path fill="#22394d" d="M2 4h6v14H2zm8 0h6v14h-6z" />
         <path stroke="#456173" d="M9 0v35" />
       </g>)}
-      <path stroke="#102838" strokeWidth="6" d="M127 0v41"/><path stroke="#fff4cc" strokeWidth="3" d="M299 30h11"/>
+      <path stroke="#102838" strokeWidth="6" d="M127 0v41"/>
+      <path fill="#42657b" d={metro ? 'M279 7h24l4 13h-9Z' : 'M267 7h19l16 14h-12Z'} />
+      <path stroke="#a5d3df" strokeWidth="1.3" d={metro ? 'M294 8h8l3 10' : 'M277 8h9l11 10'} />
+      <path stroke="#fff4cc" strokeLinecap="round" strokeWidth="3" d="M299 30h11"/>
       <path fill="#87a8ad" d="M0 49h360v4H0z"/><path fill="#0b2231" d="M0 54h360v21H0z"/>
       <path stroke="#385569" d="M0 59h360M0 65h360M0 71h360"/>
     </g>

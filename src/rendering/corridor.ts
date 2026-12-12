@@ -1,3 +1,4 @@
+import { bridgeLinks, type RampLink } from './bridge-approach'
 import type { RailRoute as Route } from '../routes/model'
 import { fetchLocalAsset } from '../local-assets'
 import { roadEndKey } from './road-surface'
@@ -14,6 +15,7 @@ export interface Region extends MapGeometry {
   masks: FootprintMask[]
   nearbyPaths: Path[]
   nearbyBuildings: Building[]
+  rampLinks?: ReadonlyMap<Path, RampLink>
   roadBridges: ReadonlyMap<string, readonly Path[]>
   roadJunctions: ReadonlySet<string>
 }
@@ -106,6 +108,7 @@ export class Corridor {
   private buildings: Building[]
   private paths: Path[]
   private areas: Area[]
+  private rampLinks: ReadonlyMap<Path, RampLink>
   private roadBridges = new Map<string, Path[]>()
   private roadJunctions = new Set<string>()
   private masks = new Map<Building | Area, FootprintMask>()
@@ -136,6 +139,7 @@ export class Corridor {
         this.roadBridges.set(key, peers)
       }
     }
+    this.rampLinks = bridgeLinks(this.paths, this.roadBridges)
   }
 
   private remap(value: number, source: number[], target: number[]) {
@@ -177,7 +181,7 @@ export class Corridor {
       ...maskBuildings.map(building => this.mask(building, building[8], 'solid')),
       ...maskAreas.map(area => this.mask(area, area[4], area[1])),
     ]
-    return { buildings, areas, paths, masks, nearbyBuildings: maskBuildings, nearbyPaths: forRange(this.paths, from - 235, to + 235), roadBridges: this.roadBridges, roadJunctions: this.roadJunctions }
+    return { buildings, areas, paths, masks, nearbyBuildings: maskBuildings, nearbyPaths: forRange(this.paths, from - 235, to + 235), rampLinks: this.rampLinks, roadBridges: this.roadBridges, roadJunctions: this.roadJunctions }
   }
 
   private mask(feature: Building | Area, ring: number[], kind: FootprintMask['kind']) {

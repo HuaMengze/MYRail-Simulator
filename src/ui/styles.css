@@ -52,10 +52,11 @@ svg { flex: none; vertical-align: middle; }
   button.primary:enabled:hover { background: #ffd289; color: #28190a; border-color: #ffe9ce; }
 }
 .brand { display: inline-flex; gap: 9px; align-items: center; text-align: left; }
-.brand svg { color: var(--accent); }
+.brand img { display: block; border-radius: 21%; box-shadow: 0 0 0 1px #cedeee24; }
+.scene-message .brand img { width: 58px; height: 58px; }
 .brand strong, .brand small { display: block; line-height: 1; }
-.brand strong { font-size: 25px; font-style: italic; letter-spacing: -.05em; font-weight: 800; }
-.brand small { font-size: 9px; font-weight: 700; color: var(--muted); letter-spacing: .235em; margin-top: 4px; }
+.brand strong { font-size: 23px; letter-spacing: -.04em; font-weight: 750; }
+.brand small { font-size: 9px; font-weight: 700; color: var(--muted); letter-spacing: .19em; margin-top: 5px; }
 .service-name { display: flex; gap: 8px; align-items: center; line-height: 1.25; }
 .service-name::before { content: ''; flex: none; width: 4px; height: .93em; background: var(--map-color); border-radius: 2px; box-shadow: 0 0 10px color-mix(in srgb, var(--map-color) 24%, transparent); }
 kbd { padding: 3px 6px; border: 1px solid #587087; border-bottom-width: 2px; border-radius: 5px; background: #0c1928; font: 600 11px/1.15 Consolas, monospace; color: #d0dfeb; white-space: nowrap; }

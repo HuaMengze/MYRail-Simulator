@@ -1,0 +1,12 @@
+{
+  "name": "MYRail Simulator",
+  "short_name": "MYRS",
+  "display": "standalone",
+  "start_url": "./",
+  "theme_color": "#091827",
+  "background_color": "#091827",
+  "icons": [
+    { "src": "./myrs-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./myrs-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

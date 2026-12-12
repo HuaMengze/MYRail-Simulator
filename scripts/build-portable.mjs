@@ -23,7 +23,11 @@ const html = files.find(file => file.fileName === 'index.html')
 if (scripts.length !== 1 || html?.type !== 'asset') {
   throw new Error('The portable build must contain one JavaScript chunk and an HTML entry.')
 }
+// The standalone page has no install scope. Keep both icons available offline.
+const touchIcon = await readFile(new URL('myrs-180.png', publicFiles))
 let page = String(html.source)
+  .replace(/<link rel="manifest"[^>]*>/, '')
+  .replace(/<link rel="apple-touch-icon"[^>]*>/, '<link rel="apple-touch-icon" href="data:image/png;base64,' + touchIcon.toString('base64') + '">')
 const scriptTag = /<script type="module"[^>]* src="(\.\/assets\/[^"]+\.js)"[^>]*><\/script>/
 const cssLink = /<link rel="stylesheet"[^>]* href="(\.\/assets\/[^"]+\.css)"[^>]*>/
 const scriptPath = page.match(scriptTag)?.[1]

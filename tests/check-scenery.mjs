@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { BoxGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { createServer } from 'vite'
+import { checkMidValley } from './check-mid-valley.mjs'
 import { checkAlignment } from './check-alignment.mjs'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
@@ -581,6 +582,7 @@ assert.equal(platformLens(10, 35), 35, 'The lens stops at the wide field of view
 const asset = file => JSON.parse(readFileSync(new URL('../public/geography/' + file + '.json', import.meta.url), 'utf8'))
 const maps = asset('corridor')
 const model = new Corridor(asset('terrain'), maps)
+checkMidValley(routes, model, ground, renderedStructures, makeMappedScenery)
 for (const route of Object.values(routes)) {
   const structures = renderedStructures(route)
   const frame = s => ground.corridorFrame(route, model, s)

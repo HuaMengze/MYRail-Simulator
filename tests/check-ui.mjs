@@ -10,7 +10,9 @@ try {
     channel: process.env.MYRAIL_BROWSER ?? 'chrome', headless: true,
     args: ['--enable-unsafe-swiftshader'],
   })
-  const sizes = [[320,568], [390,844], [430,932], [568,320], [740,360], [844,390], [820,1180], [1024,768], [1180,820], [1366,768], [1920,1080], [2560,1080]]
+  const touchSizes = [[320,568], [360,800], [390,844], [430,932], [568,320], [740,360], [844,390], [915,412],
+    [820,1180], [1024,768], [1180,820], [1024,1366], [1366,1024]]
+  const desktopSizes = [[1366,768], [1536,864], [1920,1080], [2560,1080], [3440,1440]]
   const errors = []
   for (const touch of [true, false]) {
     const page = await browser.newPage({ hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 })
@@ -27,7 +29,7 @@ try {
     }
     await page.goto(server.resolvedUrls.local[0])
     await ready()
-    for (const [width, height] of touch ? sizes.slice(0,9) : sizes.slice(9)) {
+    for (const [width, height] of touch ? touchSizes : desktopSizes) {
       await page.setViewportSize({ width, height })
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
       const issues = await page.evaluate(() => {
@@ -74,6 +76,10 @@ try {
     await press('.photo-footer button:first-child >> nth=0')
     await press('.photo-header button:last-child')
     await press('.drive-label button')
+    const brand = get('.drive-menu .brand img[alt="MYRS"]')
+    await brand.waitFor()
+    await brand.evaluate(img => img.decode())
+    assert(await brand.evaluate(img => img.naturalWidth > 0))
     await press('.drive-menu-links button:first-child')
     await press('.checkpoint-actions button:first-child')
     await get('.checkpoint-card').waitFor()
@@ -115,7 +121,7 @@ try {
     await page.close()
   }
   assert.deepEqual(errors, [])
-  console.log('UI passed: 12 viewports, 3 services × 4 languages, cab, brake, route, photo and save dialogs.')
+  console.log('UI passed: ' + (touchSizes.length + desktopSizes.length) + ' viewports, 3 services × 4 languages, cab, brake, route, photo and save dialogs.')
 } finally {
   await browser?.close()
   await server.close()

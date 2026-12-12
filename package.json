@@ -1,10 +1,11 @@
 {
   "name": "myrail-simulator",
-  "version": "1.0.0-alpha.137",
+  "version": "1.0.0-alpha.138",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "icons": "node scripts/brand-icons.mjs",
     "build": "tsc --noEmit && vite build && node scripts/copy-release-license.mjs",
     "preview": "vite preview",
     "build:portable": "tsc --noEmit && node scripts/build-portable.mjs",

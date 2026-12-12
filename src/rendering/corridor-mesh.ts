@@ -1,3 +1,4 @@
+import { midValley, midValleyStation, mallLink, concourseHeight } from './mid-valley'
 import { CityFacades } from './city-facades'
 import * as T from 'three'
 import { tagWetSurface } from './atmosphere'
@@ -9,8 +10,7 @@ import type { Area, Building, BuildingStyle, Path, Region } from './corridor'
 
 import { offsetPoint, roadApproachLift, roadEndKey, roadOffsets, smoothRoadGrade } from './road-surface'
 import type { Offset, Point } from './road-surface'
-type TrackHeight = { rail: number; gap: number }
-type Height = (reference: number, x: number, z: number) => TrackHeight & { ground: number; approach?: number; crossing?: number; covered: boolean; opposing?: TrackHeight }
+import { applyBridgeApproach, measureCrossing, type Crossing, type Height } from './bridge-approach'
 type Label = (text: string, x: number, y: number, z: number, facing: number, width: number) => void
 
 class MeshBatch {
@@ -206,6 +206,7 @@ function buildingLevel(row: Building, height: Height): readonly [number, number]
 function makeBuilding(batch: MeshBatch, city: CityFacades, row: Building, neighbors: readonly Building[], height: Height, label: Label,
   track: (s: number) => { x: number; z: number }, erlScenery: boolean) {
   const [reference, id, style, name, , minHeight, x, z, outline, holes] = row
+  if (erlScenery && id === midValleyStation) return midValley(batch, row, height, label)
   const [base, top] = buildingLevel(row, height)
   const color = new T.Color(wallColors[style]).multiplyScalar(0.85 + (id % 21) / 100)
   const roof = color.clone().lerp(new T.Color('#728083'), 0.36)
@@ -361,27 +362,7 @@ function makeArea(batch: MeshBatch, waterBatch: MeshBatch, area: Area, height: H
   }, color)
 }
 
-function bridgeClearance(row: Path, height: Height, cache: Map<Path, number>) {
-  const cached = cache.get(row)
-  if (cached !== undefined) return cached
-  const vertices = row[5]
-  let floor = -Infinity
-  for (let i = 0; i + 5 < vertices.length; i += 3) {
-    const n = Math.max(1, Math.ceil(Math.hypot(vertices[i + 3] - vertices[i], vertices[i + 4] - vertices[i + 1]) / 6))
-    for (let p = 0; p <= n; p++) {
-      const t = p / n
-      const h = height(vertices[i + 2] * (1 - t) + vertices[i + 5] * t, vertices[i] * (1 - t) + vertices[i + 3] * t,
-        vertices[i + 1] * (1 - t) + vertices[i + 4] * t)
-      const margin = 8 + row[3] / 2
-      if (h.gap < margin) floor = Math.max(floor, h.rail + 7.9)
-      if (h.opposing && h.opposing.gap < margin) floor = Math.max(floor, h.opposing.rail + 7.9)
-    }
-  }
-  cache.set(row, floor)
-  return floor
-}
-
-function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: Height, region: Region, clearance: Map<Path, number>, buildingLevels: (row: Building) => readonly [number, number]) {
+function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: Height, region: Region, clearance: Map<Path, Crossing>, buildingLevels: (row: Building) => readonly [number, number]) {
   const [, style, layer, width, lanes, vertices] = row
   const street = style === 'road' || style === 'street'
   const startKey = street ? roadEndKey(vertices, false) : ''
@@ -401,11 +382,12 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
   }
   const railway = style === 'rail' || style === 'metro'
   const walk = style === 'walk'
+  const landing = mallLink(row) ? concourseHeight(height) : undefined
   const air = style === 'runway' || style === 'taxi'
   let paintedMetres = 0
   let lastPier = -38
   const elevated = Math.max(layer, walk ? 1 : 0)
-  const bridgeFloor = elevated > 0 ? bridgeClearance(row, height, clearance) : -Infinity
+  const bridgeFloor = elevated > 0 ? measureCrossing(row, height, clearance).floor : -Infinity
   const deck: Point[] = []
   const ground: number[] = []
   const offsetsAlong = [0]
@@ -417,7 +399,7 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
     omit.push(railway && !underpass && h.gap < 7 && (layer === 0 || (layer < 0 && h.covered)))
     const surface = elevated > 0 ? Math.max((h.approach ?? h.ground) + 4.6 * elevated + 0.24, bridgeFloor)
       : h.ground + (style === 'river' ? 0.11 : 0.24) + Math.min(layer, 0) * 2.6
-    deck.push([x, underpass ? surface + .12 : surface, z])
+    deck.push([x, landing ?? (underpass ? surface + .12 : surface), z])
     ground.push(h.ground)
     if (i) offsetsAlong.push(offsetsAlong.at(-1)! + Math.hypot(x - points[i - 3], z - points[i - 2]))
   }
@@ -428,7 +410,7 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
     const liftAt = (index: number, peers?: readonly Path[]) => {
       const current = deck[index][1]
       return (peers ?? []).reduce((target, peer) => Math.max(target, ground[index] + 4.6 * peer[2] + 0.24,
-        bridgeClearance(peer, height, clearance)), current) - current
+        measureCrossing(peer, height, clearance).floor), current) - current
     }
     const startLift = liftAt(0, startBridges), endLift = liftAt(deck.length - 1, endBridges)
     for (let i = 0; i < deck.length; i++) deck[i] = rising(deck[i], roadApproachLift(offsetsAlong[i], roadLength, startLift, endLift))
@@ -449,6 +431,8 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
     }
   }
   if (gradePath && layer >= 0) smoothRoadGrade(deck, offsetsAlong)
+  const link = region.rampLinks?.get(row)
+  if (link) applyBridgeApproach(link, row, deck, offsetsAlong, height, clearance)
   for (let i = 1; i < deck.length; i++) {
     if (omit[i - 1] || omit[i]) continue
     const a = deck[i - 1], b = deck[i], na = offsets[i - 1], nb = offsets[i]
@@ -610,7 +594,7 @@ export function makeMappedScenery(group: T.Group, region: Region, height: Height
     groundFeatures.clip = waterFeatures.clip = stationClearance?.forMappedSurface(area[4])
     makeArea(groundFeatures, waterFeatures, area, height)
   }
-  const clearance = new Map<Path, number>()
+  const clearance = new Map<Path, Crossing>()
   const cachedLevels = new Map<Building, readonly [number, number]>()
   const levels = (row: Building) => {
     let level = cachedLevels.get(row)

@@ -37,6 +37,8 @@
 | KL Sentral 站厅和钢轨扣件 | `rendering/sentral-hall.ts`、`rendering/track-clips.ts` | 出站驾驶位和站台外观 |
 | 城市窗格、夜间灯光、商场重叠外墙 | `rendering/city-facades.ts` 在净空裁切后投影窗格，`rendering/footprint-clearance.ts` 计算共享墙面高度，`rendering/railway-view.ts` 传入当前场景昼夜强度 | `pnpm test:scenery` 与 Mid Valley 日夜对照 |
 | 热带植被和 Bandar 双线下穿 | `rendering/tropical-vegetation.ts`、`routes/bandar-crossing.ts`、`rendering/corridor-ground.ts` | `pnpm test:scenery` 和机场方向 7.74 km |
+| 越轨公路、Mid Valley 站厅与连廊 | `rendering/bridge-approach.ts`、`rendering/mid-valley.ts`、`rendering/corridor.ts` | `tests/check-mid-valley.mjs` 由 `pnpm test:scenery` 调用 |
+| MYRS 图标及菜单插画 | `ui/myrs.svg`、`ui/rail-art.tsx`、`scripts/brand-icons.mjs` | 修改矢量原稿后运行 `pnpm icons`、`pnpm build` 和 `pnpm test:ui` |
 | 站台穿模、桥面、植被或建筑 | `rendering/station-clearance.ts`、`rendering/corridor-ground.ts`、`rendering/corridor-terrain.ts`、`rendering/corridor-mesh.ts`、`rendering/road-surface.ts` | `pnpm test:scenery` |
 | Salak Tinggi 站台与波浪棚 | `rendering/salak-platform.ts`、`rendering/railway-view.ts` 的站台入口 | `pnpm test:scenery` 与车站俯瞰 |
 | 机场铁路站牌 | `routes/erl-wayfinding.ts` 根据停站表生成内容，`rendering/erl-platform-sign.ts` 绘制牌面，由车站生成逻辑布置 | `pnpm test:scenery` 与车窗观察 |

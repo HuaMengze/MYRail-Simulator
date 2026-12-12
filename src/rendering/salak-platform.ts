@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { RailSurfaces } from './rail-surfaces'
 import { tagWetSurface } from './atmosphere'
 
 type Track = (position: number, lateral: number, height: number) => T.Vector3
@@ -88,7 +89,8 @@ function makeCanopy(group: T.Group, track: Track, center: number, inner: number,
   roof.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   roof.computeVertexNormals()
   const sheet = new T.Mesh(roof, tagWetSurface(new T.MeshStandardMaterial({
-    vertexColors: true, side: T.DoubleSide, metalness: .23, roughness: .55,
+    vertexColors: true, side: T.DoubleSide, metalness: .16, roughness: .62,
+    emissive: '#a3abb1', emissiveIntensity: .28,
   }), .28, .12))
   sheet.name = 'Salak Tinggi wave canopy'
   group.add(sheet)
@@ -103,7 +105,7 @@ function makeCanopy(group: T.Group, track: Track, center: number, inner: number,
   }
 }
 
-export function makeSalakPlatforms(group: T.Group, track: Track, position: number, roofCenter: number, length: number, sign: Sign) {
+export function makeSalakPlatforms(group: T.Group, track: Track, position: number, roofCenter: number, length: number, sign: Sign, surfaces?: RailSurfaces) {
   const parts = new Map<string, T.Matrix4[]>()
   const box = new T.BoxGeometry()
   const column = new T.CylinderGeometry(.5, .5, 1, 12).rotateX(Math.PI / 2)
@@ -124,6 +126,7 @@ export function makeSalakPlatforms(group: T.Group, track: Track, position: numbe
     const lateral = (x: number) => inner + side * x
     for (let from = position - length / 2; from < position + length / 2; from += 4) {
       const to = Math.min(from + 4, position + length / 2)
+      beam('#5b6b75', track(from, lateral(.035), .47), track(to, lateral(.035), .47), .1, .18)
       beam('#a5a49b', track(from, lateral(3.05), .15), track(to, lateral(3.05), .15), 6.10, 1.0)
       beam('#ddd1ba', track(from, lateral(.15), .654), track(to, lateral(.15), .654), .30, .038)
       beam('#dfac42', track(from, lateral(.56), .675), track(to, lateral(.56), .675), .27, .037)
@@ -131,6 +134,15 @@ export function makeSalakPlatforms(group: T.Group, track: Track, position: numbe
     }
     for (const offset of [-55, -43, -31, -19, -7, 7, 19, 31, 43, 55]) {
       const s = roofCenter + offset
+      // Follow the same curved underside as the skin. Keep the centre passage open.
+      const underside = (u: number) => track(s, lateral(.06 + canopyWidth(offset) * u), canopyHeight(offset, u) - .066)
+      for (let rib = 0; rib < strips; rib++) {
+        beam('#788994', underside(rib / strips), underside((rib + 1) / strips), .115, .14)
+      }
+      for (const t of [.18, .82]) {
+        beam('#788994', track(s, lateral(t < .5 ? 1 : 5.5), canopyHeight(offset, t) - 1.28),
+          underside(t < .5 ? .35 : .65), .13, .13)
+      }
       for (const [depth, cross] of [[1.0, .15], [5.5, .86]]) {
         const top = canopyHeight(offset, cross) - .19
         beam('#abb4b2', track(s, lateral(depth), .64), track(s, lateral(depth), top), .28, .29)
@@ -150,6 +162,8 @@ export function makeSalakPlatforms(group: T.Group, track: Track, position: numbe
   }
   for (const [color, transforms] of parts) {
     const material = color === '#f4dfb5' ? new T.MeshBasicMaterial({ color }) : new T.MeshStandardMaterial({ color, roughness: .81 })
+    if (surfaces && color === '#a5a49b') material.map = surfaces.get('tile')
+    if (surfaces && color === '#dfac42') material.map = surfaces.get('tactile')
     const mesh = new T.InstancedMesh(color === '#abb4b2' ? column : box, material, transforms.length)
     transforms.forEach((matrix, index) => mesh.setMatrixAt(index, matrix))
     mesh.computeBoundingSphere()

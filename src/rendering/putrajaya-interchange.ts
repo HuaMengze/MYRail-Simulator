@@ -6,6 +6,7 @@ import type { Region, ScenerySource } from './corridor'
 import { trainFrontOffset, TrainPlacement } from './train-placement'
 import type { MovingConsist } from './train-placement'
 import { opposingTrackOffset } from '../routes/platform-layout'
+import { continuousRail } from './continuous-rail'
 import { batch, segment } from './scene-batch'
 import type { Placement } from './scene-batch'
 import { buildPutrajayaPlatform, putrajayaPlatform } from './putrajaya-platform'
@@ -33,11 +34,8 @@ export function interchangeRailLift(route: RailRoute, position: number) {
 }
 
 function interchangeFrame(route: RailRoute, terrain: ScenerySource, s: number) {
-  const point = route.point(s), before = route.point(s - .8), after = route.point(s + .8)
-  const nx = before.z - after.z, nz = after.x - before.x
-  const length = Math.hypot(nx, nz) || 1
   return {
-    x: point.x, z: point.z, nx: nx / length, nz: nz / length,
+    ...route.trackFrame(s),
     y: route.elevation(s) + terrain.railDatum(route, s) + interchangeRailLift(route, s),
   }
 }
@@ -86,7 +84,7 @@ export class PutrajayaInterchangeView {
   constructor(private readonly data: InterchangeRenderData, private readonly terrain: ScenerySource, primaryRoute: RailRoute) {
     this.root.name = 'Putrajaya adjacent railway'
     const box = new T.BoxGeometry()
-    const steel = new T.MeshStandardMaterial({ color: '#9c9f9f', roughness: .4 })
+    const steel = new T.MeshStandardMaterial({ color: '#cbd1d8', roughness: .4, vertexColors: true })
     const deck = new T.MeshStandardMaterial({ color: '#858a88', roughness: .88 })
     const station = data.route.stations.find(stop => stop.position === data.otherStop)
     const start = Math.max(-290, -data.otherStop - 110)
@@ -94,24 +92,22 @@ export class PutrajayaInterchangeView {
     let from = interchangeFrame(data.route, terrain, data.otherStop + start)
     let offset = opposingTrackOffset(data.route, data.otherStop + start)
     for (let section = start; section < end; section += sectionLength) {
-      const decks: Placement[] = [], rails: Placement[] = []
+      const decks: Placement[] = []
       for (let at = section; at < Math.min(section + sectionLength, end); at += beamLength) {
-        const s = data.otherStop + at + beamLength
+        const s = data.otherStop + Math.min(at + beamLength, end)
         const to = interchangeFrame(data.route, terrain, s)
         const nextOffset = opposingTrackOffset(data.route, s)
         const beam = (placements: Placement[], lateral: number, lift: number, width: number, depth: number, next = lateral) =>
           placements.push(segment(offsetPoint(from, lateral, lift), offsetPoint(to, next, lift), width, depth, .02))
         beam(decks, 0, -.36, 3.5, .48)
         beam(decks, offset, -.36, 3.5, .48, nextOffset)
-        for (const lateral of [-.75, .75]) {
-          beam(rails, lateral, .04, .075, .12)
-          beam(rails, offset + lateral, .04, .075, .12, nextOffset + lateral)
-        }
         from = to
         offset = nextOffset
       }
       batch(this.root, box, deck, decks)
-      batch(this.root, box, steel, rails)
+      const rails = continuousRail(data.route, s => interchangeFrame(data.route, terrain, s),
+        data.otherStop + section, data.otherStop + Math.min(end, section + sectionLength), () => 1)
+      this.root.add(new T.Mesh(rails, steel))
     }
     const profile = station && putrajayaPlatform(station)
     if (profile) {
@@ -153,7 +149,7 @@ export class PutrajayaInterchangeView {
       train.root.visible = true
       const front = traffic.front + traffic.direction * trainFrontOffset(this.data.route, train.layout)
       this.placement.place(train, front, traffic.direction, s =>
-        this.track(s, traffic.direction < 0 ? opposingTrackOffset(this.data.route, s) : 0, .13), -.03)
+        this.track(s, traffic.direction < 0 ? opposingTrackOffset(this.data.route, s) : 0, .13))
       if (traffic.speed >= .3) this.movingTrains.push({ id: 'adjacent:' + traffic.id, speed: traffic.speed, model: train })
     }
   }

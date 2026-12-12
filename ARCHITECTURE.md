@@ -31,6 +31,8 @@
 | 信号、AI、停车或观光 | `signalling/blocks.ts`、`engine/traffic.ts`、`engine/opposing-schedule.ts`、`gameplay/erl-traffic.ts`、`gameplay/stops.ts`、`gameplay/passenger.ts` | `pnpm test:line` |
 | 新车站、线路或时刻表 | `routes/erl.ts`、`routes/erl-schedule-data.ts`、`gameplay/erl-timetable.ts` 及通用时刻计算 `gameplay/timetable.ts` | `pnpm test:line` |
 | 多线路驾驶入口 | `gameplay/drive-catalog.ts` 登记线路与车型，MRT 线路、车型及地景分别在 `routes/putrajaya.ts`、`trains/putrajaya-stock.ts`、`rendering/putrajaya-scenery.ts` | `pnpm test:line` 与驾驶菜单 |
+| 线路过弯、钢轨与相机 | `routes/alignment.ts` 按里程拟合平面线形，`route.trackFrame` 返回中心与法向。站台、地形、列车和驾驶相机复用这条线。正线、侧线与邻线共用 `rendering/continuous-rail.ts` | `pnpm test:scenery` 内含 `tests/check-alignment.mjs` |
+| 站厅近景与贴图 | `rendering/station-finish.ts` 分批生成灯带与构件。`rendering/rail-surfaces.ts` 在单个视图内复用贴图，退出视图时释放 | `pnpm test:scenery` 与进出站检查 |
 | 站台穿模、桥面、植被或建筑 | `rendering/station-clearance.ts`、`rendering/corridor-ground.ts`、`rendering/corridor-terrain.ts`、`rendering/corridor-mesh.ts`、`rendering/road-surface.ts` | `pnpm test:scenery` |
 | Salak Tinggi 站台与波浪棚 | `rendering/salak-platform.ts`、`rendering/railway-view.ts` 的站台入口 | `pnpm test:scenery` 与车站俯瞰 |
 | 机场铁路站牌 | `routes/erl-wayfinding.ts` 根据停站表生成内容，`rendering/erl-platform-sign.ts` 绘制牌面，由车站生成逻辑布置 | `pnpm test:scenery` 与车窗观察 |

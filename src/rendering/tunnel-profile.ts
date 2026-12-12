@@ -1,5 +1,5 @@
 import type { RailRoute } from '../routes/model'
-import { laidOutStations, opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing, stackedTrackDepth } from '../routes/platform-layout'
+import { opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing, stackedTrackDepth } from '../routes/platform-layout'
 
 export function tunnelRightWall(route: RailRoute, position: number) {
   const stacked = Math.abs(opposingTrackHeight(route, position)) / stackedTrackDepth
@@ -7,7 +7,7 @@ export function tunnelRightWall(route: RailRoute, position: number) {
 }
 
 export function tunnelStationLight(route: RailRoute, position: number) {
-  for (const station of laidOutStations(route)) {
+  for (const station of route.stations) {
     if (station.structure === 'elevated') continue
     const distance = Math.abs(position - station.position) - station.platformLength / 2
     if (distance >= 45) continue

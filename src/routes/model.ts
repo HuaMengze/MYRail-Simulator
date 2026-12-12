@@ -1,3 +1,5 @@
+import { buildAlignment } from './alignment'
+export { sampleTrackPoint } from './alignment'
 import { buildSignalPlan } from '../signalling/blocks'
 import type { Signal } from '../signalling/blocks'
 import type { SpeedZone } from '../signalling/protection'
@@ -35,28 +37,15 @@ export interface RailRoute<Service extends string = string, Stop extends string 
   mapTrace: readonly TrackPoint[]
   speedLimit(position: number): number
   point(position: number): { x: number; z: number }
+  trackFrame(position: number): { x: number; z: number; nx: number; nz: number }
   elevation(position: number): number
   landscape(position: number): Landscape
 }
 
-type Derived = 'mapTrace' | 'signals' | 'point' | 'speedLimit'
+type Derived = 'mapTrace' | 'signals' | 'point' | 'trackFrame' | 'speedLimit'
 type RouteData<R extends RailRoute> = Omit<R, Derived> & {
   trace: readonly TrackPoint[]
   signals?: readonly Signal[]
-}
-
-export function sampleTrackPoint(points: readonly TrackPoint[], position: number) {
-  let low = 0
-  let high = points.length - 1
-  while (high - low > 1) {
-    const middle = (high + low) >>> 1
-    if (points[middle][0] < position) low = middle
-    else high = middle
-  }
-  const [start, x, z] = points[low]
-  const [end, toX, toZ] = points[high]
-  const t = (position - start) / (end - start)
-  return { x: x + (toX - x) * t, z: z + (toZ - z) * t }
 }
 
 export function defineRoute<Service extends string, Stop extends string, Direction extends string>(
@@ -73,10 +62,15 @@ export function defineRoute<Service extends string, Stop extends string, Directi
     || trace[0][0] > 0 || trace.at(-1)![0] < length
     || speedZones.some(({ from, limit }, i) => !Number.isFinite(from) || !Number.isFinite(limit) || limit <= 0
       || (i > 0 && from < speedZones[i - 1].from))) throw new RangeError('Invalid railway route data')
+  const trackFrame = buildAlignment(trace, stations)
   return {
     ...route, signals: signals ?? buildSignalPlan(stations, length),
     mapTrace: trace.filter(([position]) => position >= 0 && position <= length),
     speedLimit: position => speedZones.findLast(zone => zone.from <= position)?.limit ?? speedZones[0].limit,
-    point: position => sampleTrackPoint(trace, position),
+    trackFrame,
+    point(position) {
+      const { x, z } = trackFrame(position)
+      return { x, z }
+    },
   }
 }

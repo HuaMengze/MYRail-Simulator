@@ -3,7 +3,7 @@ import type { RailRoute, TrackStructure } from '../routes/model'
 import { tunnelSpans } from '../routes/rail-cover'
 import { stationShoulder } from './station-clearance'
 import { laidOutStations, opposingTrackHeight } from '../routes/platform-layout'
-import { tunnelRightWall } from './tunnel-profile'
+import { tunnelRightWall, tunnelStationLight } from './tunnel-profile'
 
 export function renderedStructures(route: RailRoute): TrackStructure[] {
   const station = route.stations.find(stop => stop.id === 'putrajaya')
@@ -44,11 +44,12 @@ export function tunnelCeilingAtTrackLevel(route: RailRoute, position: number, ra
     ? upper + stackedSlabUnderside : section.ceiling
 }
 
-export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, from: number, to: number, portalStart: boolean, portalEnd: boolean) {
+export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, from: number, to: number, portalStart: boolean, portalEnd: boolean, finish?: T.Texture) {
   const positions: number[] = [], indices: number[] = [], divider: number[] = []
-  const color: number[] = []
+  const color: number[] = [], uv: number[] = []
   const topColor = new T.Color('#384149'), wallColor = new T.Color('#424c53')
   const floorColor = new T.Color('#343b40')
+  const litWall = new T.Color('#aebbc0'), litSoffit = new T.Color('#778993'), tint = new T.Color()
   const divisions = Math.max(1, Math.ceil((to - from) / 4))
   const floor = route.fullSceneryClearance
   const pairCount = floor ? 4 : 3
@@ -56,6 +57,7 @@ export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, 
   for (let row = 0; row < rows; row++) {
     const position = T.MathUtils.lerp(from, to, row / divisions)
     const { left, right, other, ceiling, bottom } = tunnelCrossSection(route, position)
+    const glow = tunnelStationLight(route, position)
     const profile = [
       [left, bottom - .78], [left, ceiling],
       [left, ceiling], [right, ceiling],
@@ -65,7 +67,11 @@ export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, 
     for (const [i, [x, y]] of profile.entries()) {
       const point = track(position, x, y)
       positions.push(point.x, point.y, point.z)
-      const tint = i >= 6 ? floorColor : i === 2 || i === 3 ? topColor : wallColor
+      const soffit = i === 2 || i === 3
+      uv.push(position / 10, i === 0 || i === 5 || i === 2 || i === 6 ? 0 : 1)
+      tint.copy(i >= 6 ? floorColor : soffit ? topColor : wallColor)
+      if (i < 6) tint.lerp(soffit ? litSoffit : litWall, glow)
+      if (i === 0 || i === 5) tint.multiplyScalar(.54)
       color.push(tint.r, tint.g, tint.b)
     }
     if (row > 0) for (let side = 0; side < pairCount; side++) {
@@ -89,9 +95,10 @@ export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, 
   }
   const shell = new T.BufferGeometry()
   shell.setIndex(indices)
+  shell.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   shell.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   shell.setAttribute('color', new T.Float32BufferAttribute(color, 3))
-  const lining = new T.Mesh(shell, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }))
+  const lining = new T.Mesh(shell, new T.MeshBasicMaterial({ vertexColors: true, map: finish ?? null, side: T.DoubleSide }))
   lining.name = 'tunnel lining'
   group.add(lining)
   if (divider.length) {

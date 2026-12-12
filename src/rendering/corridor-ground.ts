@@ -8,13 +8,8 @@ import { opposingTrackHeight, opposingTrackOffset, parallelTrackSpacing } from '
 type RailFrame = { x: number; y: number; z: number; nx: number; nz: number }
 
 export function corridorFrame(route: RailRoute, corridor: ScenerySource, s: number): RailFrame {
-  const { x, z } = route.point(s)
-  const before = route.point(s - 4)
-  const after = route.point(s + 4)
-  const dx = after.x - before.x
-  const dz = after.z - before.z
-  const span = Math.hypot(dx, dz) || 1
-  return { x, y: route.elevation(s) + corridor.railDatum(route, s) + interchangeRailLift(route, s), z, nx: -dz / span, nz: dx / span }
+  const { x, z, nx, nz } = route.trackFrame(s)
+  return { x, y: route.elevation(s) + corridor.railDatum(route, s) + interchangeRailLift(route, s), z, nx, nz }
 }
 
 export function groundOffset(route: RailRoute, corridor: ScenerySource, structures: readonly TrackStructure[],

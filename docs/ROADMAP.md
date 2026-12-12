@@ -31,6 +31,17 @@
 | 6 质量保证 | In Progress | 保留完整逻辑及场景回归。长途硬件验收与手机、iPad 真机测试待做。 |
 | 7 发行 | Not Started | 完成许可、构建、已知问题和最终验收报告，人工验收通过后再发布。 |
 
+## Alpha 131 试驾范围
+
+| 项目 | 状态 | 验证范围 |
+| --- | --- | --- |
+| 平面线形和相机 | Verified | 六个运行方向每米采样，逐个原始节点检查切向和曲率连续，每站比对原始坐标。方向变化峰值为 ERL 0.279°/米、MRT 0.419°/米。 |
+| 钢轨渲染 | Verified | 三维网格使用最长 1.5 米的采样间距。抽查每方向最急弯、邻近分块边界、侧线与布城换乘段的轨顶、法向和湿轨属性。 |
+| 站台近景 | Implemented | 检查首屏、Salak Tinggi、KLIA T1、布城两侧及地下弯道。全线各视角仍需人工复核。 |
+| 跨屏界面 | Verified | Chrome 12 种视口及三种服务的四语菜单。手机、iPad 真机和玩家操作体验待验收。 |
+
+**数据范围**　沿用仓库的 OpenStreetMap 轨迹和地形高程。保留线路里程及停车点，对折线进行曲线拟合。相对原始折点的位移在机场铁路最大约 2.1 米，在布城线最大约 6.4 米。半径与缓和段均为模拟估计，未拿到实测工程线形。此次 Google 卫星地图访问未获授权，场景参考[布城航拍](https://www.wilayahku.com.my/terminal-putrajaya-sentral-berwajah-baharu-menjelang-2024/)、[KL Sentral 站台照片](https://www.tunneltime.io/en/kuala-lumpur-malaysia/klia-train)和[机场站实拍](https://www.klia2.info/trips/malaysia/klia-erl-station/)。图像只作参考，游戏内材质与结构本地生成。
+
 ## 验证流程
 
 1. `pnpm build` 生成生产包。运行 `pnpm test` 检查模块、驾驶逻辑、跨线与几何。可分别运行 `test:line` 和 `test:scenery` 定位问题。

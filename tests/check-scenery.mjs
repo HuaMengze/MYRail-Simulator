@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { BoxGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { createServer } from 'vite'
+import { checkAlignment } from './check-alignment.mjs'
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null }, appType: 'custom' })
 let railway, geography, mesh, surface, clearance, salak, tunnel, overview, mrt, mrtScenery, mrtFleet, erlFleet, ground, terrainMesh, placement, platformLayout, interchange, wayfinding, weatherShelter, kliaPlatform, railwayView, putrajayaPlatform
@@ -30,6 +31,29 @@ try {
     vite.ssrLoadModule('/src/rendering/railway-view.ts'),
     vite.ssrLoadModule('/src/rendering/putrajaya-platform.ts'),
   ])
+  const allRoutes = [...Object.values(railway.serviceRoutes).flatMap(Object.values), ...Object.values(mrt.putrajayaRoutes)]
+  checkAlignment(allRoutes, await vite.ssrLoadModule('/src/routes/alignment.ts'),
+    await vite.ssrLoadModule('/src/rendering/continuous-rail.ts'), platformLayout)
+  const { tunnelStationLight } = await vite.ssrLoadModule('/src/rendering/tunnel-profile.ts')
+  for (const route of Object.values(railway.routes)) {
+    const station = route.stations.find(stop => stop.id === 'sentral')
+    const edge = station.position + station.platformLength / 2
+    assert.equal(tunnelStationLight(route, station.position), 1)
+    assert.equal(tunnelStationLight(route, edge + 22.5), .5)
+    assert.equal(tunnelStationLight(route, edge + 45), 0)
+  }
+  const { RailSurfaces } = await vite.ssrLoadModule('/src/rendering/rail-surfaces.ts')
+  const surfaces = new RailSurfaces()
+  const tile = surfaces.get('tile')
+  assert.equal(tile, surfaces.get('tile'))
+  let disposed = 0
+  tile.addEventListener('dispose', () => disposed++)
+  railwayView.RailwayView.prototype.disposeMeshes(new Mesh(new BoxGeometry(), new MeshBasicMaterial({ map: tile })))
+  assert.equal(disposed, 0, 'Shared platform tile survives chunk release')
+  surfaces.dispose()
+  assert.equal(disposed, 1)
+  assert.notEqual(tile, surfaces.get('tile'))
+  surfaces.dispose()
 } finally {
   await vite.close()
 }
@@ -698,7 +722,7 @@ const model = new Corridor(asset('terrain'), maps)
       const view = Object.assign(Object.create(prototype), {
         route, corridor: model, structures, playerFrontOffset: placement.trainFrontOffset(route, playerTrain.layout), playerTrain,
         shelter: new weatherShelter.RailwayWeatherShelter(route, structures),
-        makeStopSign() {}, makeErlWayfinding() {},
+        makeStopSign() {},
       })
       for (const id of ['bandar', 'terminal1', 'terminal2']) {
         const station = route.stations.find(stop => stop.id === id)
@@ -712,6 +736,13 @@ const model = new Corridor(asset('terrain'), maps)
           assert(hits.length > 0, route.direction + ' ' + station.name + ': ' + label)
         }
         const canopies = scene.getObjectsByProperty('name', 'Station canopy')
+        if (id !== 'terminal1') {
+          const boards = scene.getObjectsByProperty('name', 'ERL suspended wayfinding')
+          assert(boards.length >= 2)
+          for (const board of boards) for (const rod of board.getObjectsByProperty('name', 'ERL wayfinding support')) {
+            assertJoint(rod, canopies, rod.geometry.parameters.height / 2, up, 'suspended station sign must meet roof')
+          }
+        }
         const lamps = scene.getObjectsByProperty('name', 'Station canopy lamp')
         assert(lamps.length > 0)
         for (const lamp of lamps) assertJoint(lamp, canopies, .5, up, 'lamp must overlap the canopy')
@@ -1055,9 +1086,9 @@ for (const route of Object.values(routes)) {
   const eye = { x: point.x - 5.1 * point.nx, y: point.y + 2.85, z: point.z - 5.1 * point.nz }
   assert.equal(cover.fromWorld(eye, center, s => ground.corridorFrame(route, model, s)), 'roof')
 }
-for (const [route, stationId, instances, batches, platforms] of [
-  [routes.airport, 'putrajaya', 696, 8, 2],
-  [mrt.putrajayaRoutes.northbound, 'mrt-py-35', 480, 6, 1],
+for (const [route, stationId, deckInstances, batches, platforms] of [
+  [routes.airport, 'putrajaya', 232, 8, 2],
+  [mrt.putrajayaRoutes.northbound, 'mrt-py-35', 160, 6, 1],
 ]) {
   const station = route.stations.find(station => station.id === stationId)
   const otherStop = station.position
@@ -1078,10 +1109,27 @@ for (const [route, stationId, instances, batches, platforms] of [
   }
   const primary = stationId === 'putrajaya' ? mrt.putrajayaRoutes.northbound : routes.airport
   const view = new interchange.PutrajayaInterchangeView(data, terrain, primary)
-  const trackBatches = view.root.children.filter(mesh => mesh instanceof InstancedMesh)
-  assert.equal(trackBatches.length, batches)
-  assert(trackBatches.every(mesh => mesh.boundingSphere.radius < 90))
-  assert.equal(trackBatches.reduce((sum, mesh) => sum + mesh.count, 0), instances)
+  const decks = view.root.children.filter(mesh => mesh instanceof InstancedMesh)
+  const rails = view.root.children.filter(mesh => mesh instanceof Mesh && !(mesh instanceof InstancedMesh))
+  assert.equal(decks.length + rails.length, batches)
+  assert.equal(decks.length, rails.length)
+  assert(decks.every(mesh => mesh.boundingSphere.radius < 90))
+  assert.equal(decks.reduce((sum, mesh) => sum + mesh.count, 0), deckInstances)
+  // Running rails are now continuous indexed sweeps instead of five-metre boxes.
+  for (const { geometry } of rails) {
+    geometry.computeBoundingSphere()
+    assert(geometry.boundingSphere.radius < 90)
+    assert(geometry.index && geometry.index.count > 0)
+  }
+  const railStart = Math.max(otherStop - 290, -110)
+  const railEnd = Math.min(route.length + 110, otherStop + 290)
+  for (let at = railStart + .51; at < railEnd; at += 3.7) {
+    for (const center of [0, platformLayout.opposingTrackOffset(route, at)]) for (const side of [-1, 1]) {
+      const eye = interchange.interchangeTrack(route, terrain, at, center + side * .755, .5)
+      const hit = new Raycaster(eye, new Vector3(0, -1, 0), 0, .45).intersectObjects(rails, false)[0]
+      assert(hit && Math.abs(hit.distance - .38) < .01, stationId + ' continuous rail head at ' + at)
+    }
+  }
   const slabs = view.root.getObjectByName('Putrajaya platform decks')
   const edges = view.root.getObjectByName('Putrajaya platform edges')
   const roofs = view.root.getObjectByName('Putrajaya platform roofs')

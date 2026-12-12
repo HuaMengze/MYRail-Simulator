@@ -156,7 +156,7 @@ export class Atmosphere {
   private sun = new T.DirectionalLight('#fff0ce', 2.1)
   private rain = rainVolume()
   private glass = cabDrops()
-  private cabLight = new T.PointLight('#98c1c7', 0, 3.3, 1.8)
+  private cabLight = new T.PointLight('#fff2dc', 0, 3.1, 1.35)
   private scratchColor = new T.Color()
   private rainMotion = new RainMotion()
   private localWind = new T.Vector3()
@@ -168,7 +168,7 @@ export class Atmosphere {
     scene.fog = this.fog
     scene.add(this.sky, this.fill, this.sun)
     rig.add(this.rain)
-    this.cabLight.position.set(.22, .24, -.86)
+    this.cabLight.position.set(-.18, .21, -.99)
     cab.add(this.glass, this.cabLight)
   }
 
@@ -203,10 +203,14 @@ export class Atmosphere {
     sky.flashDirection.value.set(Math.cos(environment.lightningBearing), Math.sin(environment.lightningBearing))
     this.fog.color.copy(sky.horizon.value)
     this.fog.density = covered ? .0017 : .00118 * this.fogScale + fog*.0062
-    this.fill.intensity = covered ? .40 + daylight*.15 + .84 * stationLight : .16 + daylight*(1.78 - clouds*.53) + .37 * flash
+    // Artificial spill at a platform falls away smoothly towards the portals.
+    this.fill.color.set(covered ? '#e6efff' : '#c9e1ff')
+    this.fill.groundColor.set(covered ? '#817e79' : '#767266')
+    this.fill.intensity = covered ? .43 + daylight*.14 + 1.96 * stationLight
+      : .18 + daylight*(1.9 - clouds*.5) + .37 * flash + stationLight * (1 - daylight) * .76
     this.sun.intensity = covered ? .04 : daylight*Math.max(0, environment.sunY) * (2.48 - clouds*2.25)
     this.sun.color.copy(this.scratchColor.copy(whiteSun).lerp(warmSun, twilight))
-    this.cabLight.intensity = inCab ? .45 + (covered ? 1.1 : (1-daylight)*1.2) : 0
+    this.cabLight.intensity = inCab ? 1.65 + (covered ? .65 : (1-daylight)*.4) : 0
 
     const outsideRain = shelter === 'open' ? rain : 0
     const wind = this.localWind.set(

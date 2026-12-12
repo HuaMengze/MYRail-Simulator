@@ -1,5 +1,6 @@
 import { MeshBasicMaterial, MeshStandardMaterial, Vector3 } from 'three'
 import type { BufferGeometry, Group } from 'three'
+import type { RailSurfaces } from './rail-surfaces'
 import type { Station } from '../routes/model'
 import { boardingEdge, parallelTrackSpacing } from '../routes/platform-layout'
 import { batch, segment } from './scene-batch'
@@ -31,7 +32,7 @@ export function putrajayaPlatform(station: Station) {
 }
 
 export function buildPutrajayaPlatform(group: Group, profile: NonNullable<ReturnType<typeof putrajayaPlatform>>,
-  box: BufferGeometry, track: (s: number, lateral: number, lift: number) => Vector3) {
+  box: BufferGeometry, track: (s: number, lateral: number, lift: number) => Vector3, surfaces?: RailSurfaces) {
   const decks: Placement[] = [], stripes: Placement[] = [], roofs: Placement[] = [], lamps: Placement[] = [], posts: Placement[] = [], hangers: Placement[] = []
   const { from, to, top, bottom, width } = profile
   const beam = (a: number, b: number, x: number, y: number, w: number, d: number) =>
@@ -61,8 +62,8 @@ export function buildPutrajayaPlatform(group: Group, profile: NonNullable<Return
       posts.push({ p: point, s: new Vector3(.38, height, .43) })
     }
   }
-  batch(group, box, new MeshStandardMaterial({ color: '#989e9b' }), decks).name = 'Putrajaya platform decks'
-  batch(group, box, new MeshStandardMaterial({ color: '#e4af46' }), stripes).name = 'Putrajaya platform edges'
+  batch(group, box, new MeshStandardMaterial({ color: '#c8c9bd', map: surfaces?.get('tile') ?? null }), decks).name = 'Putrajaya platform decks'
+  batch(group, box, new MeshStandardMaterial({ color: '#ffd55f', map: surfaces?.get('tactile') ?? null }), stripes).name = 'Putrajaya platform edges'
   const roofMaterial = profile.enclosure
     ? new MeshStandardMaterial({ color: '#b9c4c8', emissive: '#adb5b6', emissiveIntensity: .24 })
     : new MeshStandardMaterial({ color: '#74878d' })
@@ -71,13 +72,14 @@ export function buildPutrajayaPlatform(group: Group, profile: NonNullable<Return
   if (posts.length) batch(group, box, supportMaterial, posts).name = 'Putrajaya platform columns'
   if (hangers.length) batch(group, box, supportMaterial, hangers).name = 'Putrajaya platform light hangers'
   batch(group, box, new MeshBasicMaterial({ color: '#efe3c8' }), lamps).name = 'Putrajaya platform lights'
-  if (profile.enclosure) buildMrtEnclosure(group, box, track, from, to, top, profile.enclosure.gap, profile.enclosure.edge)
+  if (profile.enclosure) buildMrtEnclosure(group, box, track, from, to, top, profile.enclosure.gap, profile.enclosure.edge, surfaces)
 }
 
 function buildMrtEnclosure(group: Group, box: BufferGeometry,
-  track: (s: number, lateral: number, lift: number) => Vector3, from: number, to: number, platformTop: number, gap: number, edge: number) {
+  track: (s: number, lateral: number, lift: number) => Vector3, from: number, to: number, platformTop: number, gap: number, edge: number, surfaces?: RailSurfaces) {
   const walls: Placement[] = [], glazing: Placement[] = [], frame: Placement[] = [], louvers: Placement[] = []
   const portals: Placement[] = [], floorTiles: Placement[] = []
+  const trim: Placement[] = [], accents: Placement[] = [], lighting: Placement[] = []
   const sides = [-edge, gap + edge]
   const longitudinal = (a: number, b: number, x: number, y: number, width: number, height: number) =>
     segment(track(a, x, y), track(b, x, y), width, height, .045)
@@ -117,6 +119,27 @@ function buildMrtEnclosure(group: Group, box: BufferGeometry,
   // The apron and header connect the two facades without blocking either train opening.
   for (const at of [from, to]) {
     const opening = 2.6
+    const inward = at === from ? 1 : -1
+    const face = at + inward * .245
+    for (const x of [0, gap]) {
+      trim.push(cross(face, x - 2.88, x + 2.88, 5.93, .27, .36))
+      lighting.push(cross(face + inward * .15, x - 2.53, x + 2.53, 5.87, .08, .09))
+      for (const sign of [-1, 1]) {
+        const jamb = x + sign * 2.75
+        trim.push(longitudinal(at - .32, at + .32, jamb, 2.83, .28, 5.89))
+        accents.push(longitudinal(face - .105, face + .105, jamb + sign * .24, 3.58, .14, 4.19))
+      }
+    }
+    for (const y of [6.27, 6.52, 6.77, 7.02]) {
+      trim.push(cross(face, sides[0], sides[1], y, .13, .095))
+    }
+    for (let i = 1; i < 9; i++) {
+      const x = 3.13 + (gap - 6.26) * i / 9
+      frame.push(longitudinal(face - .045, face + .045, x, 3.63, .055, 4.26))
+    }
+    accents.push(cross(face + inward * .055, 3.02, gap - 3.02, 3.39, .06, .16))
+    trim.push(cross(face + inward * .045, 3.02, gap - 3.02, 2.34, .055, 1.5))
+    lighting.push(cross(face + inward * .05, 3.02, gap - 3.02, 5.36, .09, .085))
     portals.push(cross(at, sides[0], sides[1], 6.68, .38, 1.91))
     portals.push(cross(at, sides[0], sides[1], -.73, .54, .46))
     for (const [left, right] of [[sides[0], -opening], [opening, gap - opening], [gap + opening, sides[1]]]) {
@@ -129,6 +152,12 @@ function buildMrtEnclosure(group: Group, box: BufferGeometry,
   batch(group, box, new MeshStandardMaterial({ color: '#65838f', opacity: .39, transparent: true, depthWrite: false }), glazing).name = 'MRT terminal glazing'
   batch(group, box, steel, frame).name = 'MRT terminal steel frame'
   batch(group, box, new MeshStandardMaterial({ color: '#866849', roughness: .89 }), louvers).name = 'MRT terminal timber louvers'
-  batch(group, box, steel, portals).name = 'MRT terminal rail portals'
-  batch(group, box, new MeshStandardMaterial({ color: '#5d6164', roughness: .86 }), floorTiles).name = 'MRT terminal platform floor tiles'
+  const cladding = new MeshStandardMaterial({
+    color: '#99b1b6', emissive: '#7a9194', emissiveIntensity: .34, map: surfaces?.get('panel') ?? null,
+  })
+  batch(group, box, new MeshStandardMaterial({ color: '#e1e8e6', emissive: '#828b89', emissiveIntensity: .5 }), trim).name = 'MRT terminal portal trim'
+  batch(group, box, new MeshBasicMaterial({ color: '#eab244' }), accents).name = 'MRT terminal gold bands'
+  batch(group, box, new MeshBasicMaterial({ color: '#fff7de' }), lighting).name = 'MRT terminal recessed lighting'
+  batch(group, box, cladding, portals).name = 'MRT terminal rail portals'
+  batch(group, box, new MeshStandardMaterial({ color: '#959a9b', roughness: .86, map: surfaces?.get('tile') ?? null }), floorTiles).name = 'MRT terminal platform floor tiles'
 }

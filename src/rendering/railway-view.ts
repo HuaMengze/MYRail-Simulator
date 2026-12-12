@@ -10,6 +10,7 @@ import type { Siding } from '../engine/traffic'
 import type { ScenerySource, Region } from './corridor'
 import { makeMappedScenery } from './corridor-mesh'
 import { StationClearance, stationShoulder } from './station-clearance'
+import { continuousRail } from './continuous-rail'
 import { corridorFrame, groundOffset, mappedHeight } from './corridor-ground'
 import { corridorTerrainGeometry } from './corridor-terrain'
 import { trackRainExposure } from '../routes/rail-cover'
@@ -27,6 +28,8 @@ import { TrainHeadlight } from './train-headlight'
 import { PhotoCamera } from './photo-camera'
 import type { PhotoDirection } from './photo-camera'
 import { passengerDisplayFor } from '../gameplay/passenger-display'
+import { finishStation } from './station-finish'
+import { RailSurfaces } from './rail-surfaces'
 import { makeSalakPlatforms, salakRoofReference } from './salak-platform'
 import { furnishKliaT1Platform, kliaT1WaitingCeiling } from './klia-t1-platform'
 import { buildPutrajayaPlatform, putrajayaPlatform } from './putrajaya-platform'
@@ -114,6 +117,8 @@ export class RailwayView {
   private rig = new T.Group()
   private cab = new T.Group()
   private desk: CabDesk
+  private surfaceSet?: RailSurfaces
+  private get surfaces() { return this.surfaceSet ??= new RailSurfaces() }
   private renderer: T.WebGLRenderer
   private observer: ResizeObserver
   private atmosphere: Atmosphere
@@ -154,7 +159,7 @@ export class RailwayView {
     private models: FleetModels, quality = defaultQuality, speedUnit = 'km/h',
     private interchange?: InterchangeRenderData, private fixedBuffer?: { width: number; height: number }) {
     this.quality = quality
-    this.desk = new CabDesk(route.designSpeed, speedUnit)
+    this.desk = new CabDesk(route.designSpeed, speedUnit, this.surfaces.get('grip'))
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.renderer.toneMapping = T.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.14
@@ -328,8 +333,8 @@ export class RailwayView {
 
   private makeSiding(group: T.Group, start: number, end: number) {
     const siding = this.siding
-    if (!siding || siding.end < start || siding.from >= end) return
-    const rails: TrackPlacement[] = [], ties: TrackPlacement[] = [], ballast: TrackPlacement[] = []
+    if (!siding || siding.end <= start || siding.from >= end) return
+    const ties: TrackPlacement[] = [], ballast: TrackPlacement[] = []
     const contact: Placement[] = []
     const offset = (s: number) => sidingOffsetAt(siding, s)
     const first = Math.max(0, Math.ceil((start - siding.from) / 2.7))
@@ -340,9 +345,6 @@ export class RailwayView {
       if (offset(s) < -2.6) ballast.push({
         ...segment(this.track(s, offset(s), -.30), this.track(next, offset(next), -.30), 2.47, .37), rainExposure,
       })
-      for (const g of [-0.75, 0.75]) rails.push({
-        ...segment(this.track(s, offset(s) + g, 0.055), this.track(next, offset(next) + g, 0.055), 0.069, 0.13), rainExposure,
-      })
       if (s >= siding.from + 74) contact.push(segment(this.track(s, offset(s), 5.73), this.track(next, offset(next), 5.73), 0.021, 0.021))
     }
     const firstTie = Math.max(0, Math.ceil((start - siding.from) / 0.76))
@@ -350,7 +352,7 @@ export class RailwayView {
       const p = this.track(s, offset(s), -0.066)
       ties.push({ ...placement(p.x, p.y, p.z, 2.15, 0.15, 0.25, this.signHeading(s)), rainExposure: this.trackExposure(s, s) })
     }
-    batchWetTrack(group, box, tagTrackWetSurface(material('#8e9996', 0.38), .16, .14), rails)
+    this.addRails(group, Math.max(start, siding.from), Math.min(end, siding.end), offset)
     if (ballast.length) batchWetTrack(group, box, tagTrackWetSurface(material('#5c564a'), .63, .32), ballast)
     batchWetTrack(group, box, tagTrackWetSurface(material('#777367'), .46, .30), ties)
     batch(group, box, material('#404b41'), contact)
@@ -412,8 +414,18 @@ export class RailwayView {
     group.add(new T.Mesh(geometry, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 })))
   }
 
+  private addRails(group: T.Group, start: number, end: number, siding?: (s: number) => number) {
+    const steel = material('#cbd1d8', .29)
+    steel.vertexColors = true
+    steel.metalness = .24
+    const profile = continuousRail(this.route, s => this.frame(s), start, end, this.trackExposure, siding)
+    const rails = new T.Mesh(profile, tagTrackWetSurface(steel, .16, .14))
+    rails.name = siding ? 'Siding rails' : 'Running rails'
+    group.add(rails)
+  }
+
   private makeRailway(group: T.Group, start: number, end: number) {
-    const rails: TrackPlacement[] = [], sleepers: TrackPlacement[] = [], ballast: TrackPlacement[] = [], stones: TrackPlacement[] = []
+    const sleepers: TrackPlacement[] = [], ballast: TrackPlacement[] = [], stones: TrackPlacement[] = []
     const wires: Placement[] = [], posts: Placement[] = [], hangers: Placement[] = [], footings: Placement[] = []
     const markers: Placement[] = []
     const random = randomGenerator(213 + start)
@@ -428,12 +440,6 @@ export class RailwayView {
         ballast.push({
           ...segment(railPoint(fromFrame, offset, fromHeight - .29), railPoint(nextFrame, to, toHeight - .29), 2.65, 0.35), rainExposure,
         })
-        for (const gauge of [-0.755, 0.755]) {
-          rails.push({
-            ...segment(railPoint(fromFrame, offset + gauge, fromHeight + .055), railPoint(nextFrame, to + gauge, toHeight + .055), 0.069, 0.13),
-            rainExposure,
-          })
-        }
       }
       if (thirdRail) {
         wires.push(segment(railPoint(fromFrame, -1.25, .13), railPoint(nextFrame, -1.25, .13), .09, .13))
@@ -493,9 +499,13 @@ export class RailwayView {
       const point = this.track(s, 2.03)
       markers.push(placement(point.x, point.y - 0.08, point.z, 0.2, 0.64, 0.19))
     }
-    batchWetTrack(group, box, tagTrackWetSurface(material('#8e9996', 0.38), .16, .14), rails)
-    batchWetTrack(group, box, tagTrackWetSurface(material('#6f6b5f'), .46, .30), sleepers)
-    batchWetTrack(group, box, tagTrackWetSurface(material('#57554c'), .63, .32), ballast)
+    const ties = material('#aaa494')
+    ties.map = this.surfaces.get('sleepers')
+    const rock = material('#8c8780')
+    rock.map = this.surfaces.get('ballast')
+    this.addRails(group, start, end)
+    batchWetTrack(group, box, tagTrackWetSurface(ties, .46, .30), sleepers)
+    batchWetTrack(group, box, tagTrackWetSurface(rock, .63, .32), ballast)
     batchWetTrack(group, foliage, tagTrackWetSurface(material('#ffffff'), .63, .32), stones)
     batch(group, box, material('#565e58'), posts)
     batch(group, box, material('#878376'), footings)
@@ -589,7 +599,7 @@ export class RailwayView {
     for (const [a, b, kind] of this.structures) {
       if (b <= start || a >= end) continue
       if (kind === 'tunnel') {
-        makeTunnelShell(group, this.route, (s, x, y) => this.track(s, x, y), Math.max(start, a), Math.min(end, b), a >= start, b <= end)
+        makeTunnelShell(group, this.route, (s, x, y) => this.track(s, x, y), Math.max(start, a), Math.min(end, b), a >= start, b <= end, this.surfaces.get('panel'))
       }
       for (let s = Math.max(start, a); s < Math.min(end, b); s += 5) {
         const next = Math.min(s + 5, end, b)
@@ -673,7 +683,15 @@ export class RailwayView {
   }
 
   private makeErlWayfinding(group: T.Group, info: ErlPlatformInfo, along: number, lateral: number, deck: number,
-    facing: 'approach' | 'own-track' | 'opposing-track') {
+    facing: 'approach' | 'own-track' | 'opposing-track' | 'suspended') {
+    if (facing === 'suspended') {
+      const board = erlPlatformSign(info, .84, 3.24, true)
+      board.name = 'ERL suspended wayfinding'
+      board.position.copy(this.track(along, lateral, deck - .84))
+      board.rotation.y = this.signHeading(along)
+      group.add(board)
+      return
+    }
     const approach = facing === 'approach'
     const height = approach ? 2.15 : 2.28
     const board = erlPlatformSign(info, height, approach ? 2.9 : 4.05)
@@ -692,19 +710,25 @@ export class RailwayView {
         (along, lateral, _height, side) => {
           const info = side > 0 ? oppositeWayfinding : wayfinding
           if (info) this.makeErlWayfinding(group, info, along, lateral - side * .25, .65, side > 0 ? 'opposing-track' : 'own-track')
-        })
-      if (wayfinding) this.makeErlWayfinding(group, wayfinding, s - length * .36, -5.85, .65, 'approach')
+        }, this.surfaces)
+      if (wayfinding) {
+        this.makeErlWayfinding(group, wayfinding, s - length * .36, -5.85, .65, 'approach')
+        this.makeErlWayfinding(group, wayfinding, s + 11, -5.03, .65, 'approach')
+      }
       this.makeStopSign(group, s)
       return
     }
     const terminal = id === 'sentral' || id === 'terminal1' || id === 'terminal2'
-    const platform = material(terminal ? '#a6a398' : '#8c9185')
+    const platform = material(terminal ? '#dedad0' : '#c1c6bc', .52)
+    platform.map = this.surfaces.get('tile')
     const stationLights = new T.MeshBasicMaterial({ color: '#f2d9a2' })
-    const line = material('#e4af46')
+    const line = material('#ffd550')
+    line.map = this.surfaces.get('tactile')
     const canopy = material(terminal ? '#354955' : id === 'bandar' ? '#5a7884' : id === 'putrajaya' ? '#808f8d' : '#567069')
     const airportRoofs = this.shelter.airportAtStation(station)
     const hallRoof = airportRoofs.length ? material('#9fa6a6') : null
-    const pillar = material('#c0c0a8')
+    if (hallRoof) hallRoof.map = this.surfaces.get('panel')
+    const pillar = material('#b8c3c3', .52)
     const stationBox = structure === 'elevated' && id !== 'mrt-py-35'
     const stationShell = stationBox ? material('#99a5aa') : null
     const stationGlass = stationBox ? new T.MeshStandardMaterial({ color: '#526e78', opacity: .33, transparent: true, depthWrite: false }) : null
@@ -728,7 +752,7 @@ export class RailwayView {
     const ceilingAt = (position: number, railHeight: number) => overheadRoof
       ? overheadRoof.height - overheadRoof.depth / 2
       : this.inTunnel(position) ? tunnelCeilingAtTrackLevel(this.route, position, railHeight) : undefined
-    if (interchangePlatform) buildPutrajayaPlatform(group, interchangePlatform, box, (along, lateral, height) => this.track(along, lateral, height))
+    if (interchangePlatform) buildPutrajayaPlatform(group, interchangePlatform, box, (along, lateral, height) => this.track(along, lateral, height), this.surfaces)
     else for (let offset = -length / 2; offset < length / 2; offset += 5) {
       const from = s + offset
       const to = Math.min(s + length / 2, from + 5)
@@ -833,6 +857,14 @@ export class RailwayView {
         pier.rotation.y = this.signHeading(along)
       }
     }
+    const decks = interchangePlatform?.centers ?? platformCenters
+    const soffit = (center: number, index: number) => {
+      const cover = interchangePlatform?.roofs[index] ?? roof
+      return { center, width: interchangePlatform?.width ?? platformWidth, top: platformTop + level(center),
+        roof: cover ? cover.height - cover.depth / 2 : undefined }
+    }
+    finishStation(group, box, (along, lateral, y) => this.track(along, lateral, y), station,
+      decks.map(soffit), airportRoofs, along => this.inTunnel(along))
     if (id === 'terminal1') furnishKliaT1Platform(group, box, (along, lateral, height) => this.track(along, lateral, height),
       s, platformTop, airportRoofs)
     if (wayfinding) {
@@ -842,8 +874,15 @@ export class RailwayView {
       for (const offset of [rearCoach, middleCoach, 21]) {
         this.makeErlWayfinding(group, wayfinding, s + offset, -3.48, platformTop, 'own-track')
       }
+      const canopyBottom = soffit(-5.05, 0).roof
+      if (canopyBottom && id !== 'terminal1') {
+        for (const offset of [-44, 11, 41]) {
+          if (Math.abs(offset) < length / 2) this.makeErlWayfinding(group, wayfinding, s + offset, -4.29, canopyBottom, 'suspended')
+        }
+      }
       if (id === 'putrajaya') {
         const opposite = erlPlatformInfo(this.route, station, true)
+        if (opposite && canopyBottom) this.makeErlWayfinding(group, opposite, s + 11, gap + 4.29, canopyBottom, 'suspended')
         if (opposite) for (const offset of [-65, 0, 65]) {
           this.makeErlWayfinding(group, opposite, s + offset, parallelTrackSpacing + 3.48, platformTop, 'opposing-track')
         }
@@ -882,6 +921,19 @@ export class RailwayView {
       label.rotation.y = this.signHeading(along) + (side && center > gap ? Math.PI : 0)
       group.add(label)
     }
+    if (interchangePlatform?.enclosure) {
+      for (const [along, inward] of [[interchangePlatform.from, 1], [interchangePlatform.to, -1]]) {
+        const locations = gap > 13.5 ? [4.86, gap - 4.86] : [gap / 2]
+        for (const lateral of locations) {
+          const panel = new T.Group()
+          panel.name = 'MRT terminal end sign'
+          panel.position.copy(this.track(along + inward * .35, lateral, 4.32))
+          panel.rotation.y = this.signHeading(along) + (inward > 0 ? Math.PI : 0)
+          this.sign(panel, name, 0, 0, 0, 3.28, .82, '#163950', '#fcf4db')
+          group.add(panel)
+        }
+      }
+    }
     if (layout) {
       const seat = material('#405e65')
       for (const offset of [-25, 25]) for (const center of platformCenters) {
@@ -910,8 +962,21 @@ export class RailwayView {
   }
 
   private makeCab() {
-    const trim = material('#172329')
-    addBox(this.cab, trim, 0, -1.13, -2.04, 4.6, 1.36, 0.14)
+    const trim = material('#354659')
+    const seal = material('#162029')
+    const gasket = material('#536471', .48)
+    const surround = material('#536372', .67)
+    // Layered moulding and inside faces keep the window enclosed on wide displays.
+    addBox(this.cab, surround, 0, 1.24, -1.15, 5.9, .16, 2.2)
+    addBox(this.cab, gasket, 0, .882, -1.926, 3.55, .045, .038)
+    addBox(this.cab, seal, 0, -.45, -1.956, 3.56, .055, .076)
+    addBox(this.cab, gasket, 0, -.487, -1.901, 3.55, .042, .076)
+    for (const side of [-1, 1]) {
+      addBox(this.cab, surround, side * 1.855, .09, -1.1, .14, 2.43, 2.16)
+      addBox(this.cab, seal, side * 1.654, .19, -1.85, .074, 1.69, .048).rotation.z = side * .085
+      addBox(this.cab, gasket, side * 1.723, .19, -1.835, .045, 1.68, .048).rotation.z = side * .085
+    }
+    addBox(this.cab, trim, 0, -1.13, -2.04, 5.4, 1.36, 0.14)
     addBox(this.cab, trim, 0, 1.05, -2.05, 5, 0.37, 0.26)
     for (const side of [-1, 1]) {
       const pillar = addBox(this.cab, trim, side * 1.74, 0.19, -1.98, 0.18, 1.7, 0.27)
@@ -990,7 +1055,7 @@ export class RailwayView {
     const front = state.position + this.playerFrontOffset
     const platform = overviewPlatformAt(this.route.stations, state.position)
     const salak = this.salakRoofCenter !== undefined && Math.abs(state.position - this.salakRoofCenter) <= 70
-      ? this.track(this.salakRoofCenter + 14, -5.1, 2.85) : undefined
+      ? this.track(front + 9.5, -5.1, 2.85) : undefined
     const terminalOne = this.route.stations.find(station => station.id === 'terminal1' && Math.abs(state.position - station.position) <= 46)
     const airportEye = terminalOne && this.track(front + 7, -3.55, 2.24)
     const platformEnd = platform ? platform.position + platform.platformLength / 2 : Infinity
@@ -998,7 +1063,7 @@ export class RailwayView {
     const tunnel = this.inTunnel(front)
     const besidePlatform = platform && platformEnd >= front + 4
     const eye = salak ?? airportEye ?? (besidePlatform
-      ? this.track(Math.min(front + (layout ? 4 : 12), platformEnd - 2),
+      ? this.track(Math.min(front + (layout ? 4 : 9.5), platformEnd - 2),
         layout?.kind === 'island' ? layout.trackSpacing * .68 : layout ? -6.2 : -4.55,
         layout ? 4.5 : 2.65)
       : tunnel ? this.track(front + 12, -3.5, 2.65) : this.track(front + 10, 14, 7.9))
@@ -1360,6 +1425,7 @@ export class RailwayView {
     this.releaseInterchange()
     this.disposeMeshes(this.scene)
     this.signalHeads.clear()
+    this.surfaceSet?.dispose()
     this.renderer.dispose()
     this.renderer.forceContextLoss()
     this.renderer.domElement.remove()
@@ -1378,7 +1444,7 @@ export class RailwayView {
       if (geometry !== box && geometry !== trunk && geometry !== foliage && geometry !== leaf) geometry.dispose()
     }
     for (const mat of materials) {
-      if (mat instanceof T.MeshBasicMaterial) mat.map?.dispose()
+      if (mat instanceof T.MeshBasicMaterial && mat.map instanceof T.CanvasTexture) mat.map.dispose()
       mat.dispose()
     }
   }

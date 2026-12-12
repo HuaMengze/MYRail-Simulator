@@ -113,7 +113,8 @@ const sentralFoundationEnd = 3500
 // Canonical ERL chainage around both airport terminals, in either travel direction.
 const airportFoundationStart = 55000
 const airportFoundationDepth = 8
-const roadPierEmbed = 5
+// The coarse outer terrain can be over 5 m below its analytic height near KL Sentral.
+const roadPierEmbed = 8
 // The city data contains this housing outline twice, including a taller parking volume on the same polygon.
 const duplicateSentralHousing = 1324054859
 

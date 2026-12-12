@@ -9,9 +9,20 @@ import { northLabel, routeMapText } from '../locales/route-map'
 
 type Projection = (point: { x: number; z: number }) => readonly [number, number]
 
+const sampledPaths = new WeakMap<RailRoute, { x: number; z: number }[]>()
+function mapPoints(route: RailRoute) {
+  let path = sampledPaths.get(route)
+  if (!path) {
+    const samples = Math.ceil(route.length / 25)
+    path = Array.from({ length: samples + 1 }, (_, i) => route.point(route.length * i / samples))
+    sampledPaths.set(route, path)
+  }
+  return path
+}
+
 function fitNorthUp(routes: readonly RailRoute[], size: number, insetX: number, insetY: number): Projection {
   let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity
-  for (const route of routes) for (const [, x, z] of route.mapTrace) {
+  for (const route of routes) for (const { x, z } of mapPoints(route)) {
     west = Math.min(west, x)
     east = Math.max(east, x)
     north = Math.min(north, z)
@@ -22,7 +33,7 @@ function fitNorthUp(routes: readonly RailRoute[], size: number, insetX: number, 
 }
 
 function routePath(route: RailRoute, project: Projection) {
-  return route.mapTrace.map(([, x, z]) => project({ x, z }).map(value => value.toFixed(2)).join(',')).join(' ')
+  return mapPoints(route).map(point => project(point).map(value => value.toFixed(2)).join(',')).join(' ')
 }
 
 function Compass({ locale }: { locale: Locale }) {

@@ -45,8 +45,8 @@ export class CabDesk {
   private readonly controls = new Map<T.Object3D, CabControl>()
   private box = new T.BoxGeometry()
   private round = new T.CylinderGeometry(1, 1, 1, 24)
-  private shell = surface('#46535a')
-  private inset = surface('#232e34')
+  private shell = surface('#667582', .69)
+  private inset = surface('#364652')
   private grip = surface('#20262a')
   private steel = surface('#a3acab', .44, .28)
   private power: T.Group
@@ -60,7 +60,8 @@ export class CabDesk {
   private doorLamp = new T.MeshBasicMaterial({ color: '#40514d' })
   private brakeLamp = new T.MeshBasicMaterial({ color: '#593f35' })
 
-  constructor(private readonly limit: number, private unit = 'km/h') {
+  constructor(private readonly limit: number, private unit = 'km/h', grain?: T.Texture) {
+    if (grain) { this.shell.map = grain; this.grip.map = grain }
     this.dialMaximum = Math.ceil((limit + 10) / 20) * 20
     this.dial = speedDial(unit, limit, this.dialMaximum)
     this.root.position.set(0, -.62, -1.49)
@@ -114,6 +115,12 @@ export class CabDesk {
       for (const end of [-1, 1]) this.cylinder(gate, this.steel, side * .093, .04, end * .111, .011, .007)
     }
 
+    const marks = control === 'power' ? powerNotches : brakeNotches
+    const color = new T.MeshBasicMaterial({ color: control === 'power' ? '#ffbd60' : '#75bcf5' })
+    for (let stop = 0; stop <= marks; stop++) {
+      const along = (.5 - stop / marks) * .156 * (control === 'power' ? 1 : -1)
+      this.block(gate, color, Math.sign(x) * .091, .038, along, stop === 0 ? .028 : .018, .003, .005)
+    }
     const lever = new T.Group()
     lever.position.y = .044
     gate.add(lever)
@@ -238,8 +245,9 @@ export class CabDesk {
       this.block(this.root, this.grip, -.67 + slot * .024, .051, -.087, .01, .012, .21)
       this.block(this.root, this.grip, .67 + slot * .024, .051, -.087, .01, .012, .21)
     }
-    this.cylinder(this.root, this.inset, .209, .018, .225, .053, .033)
-    const emergency = this.cylinder(this.root, surface('#a54f47', .58), .209, .056, .225, .045, .050)
+    this.cylinder(this.root, surface('#f3bb48'), .209, .011, .225, .065, .021)
+    this.cylinder(this.root, this.inset, .209, .024, .225, .051, .027)
+    const emergency = this.cylinder(this.root, surface('#d14539', .42), .209, .056, .225, .045, .050)
     this.controls.set(emergency, 'emergency')
   }
 

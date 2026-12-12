@@ -1,0 +1,23 @@
+.photo-viewport > :not(.scene,.photo-interface) { display: none; }
+.photo-interface, .photo-drag-area { position: absolute; inset: 0; }
+.photo-interface { pointer-events: none; }
+.photo-drag-area { touch-action: none; cursor: grab; pointer-events: auto; }
+.photo-drag-area:active { cursor: grabbing; }
+.photo-header, .photo-footer { position: absolute; left: var(--left); right: var(--right); display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+.photo-header { top: var(--top); }
+.photo-header > div:first-child:not(.photo-actions) { background: var(--panel); padding: 10px 14px; border-radius: 10px; max-width: 430px; }
+.photo-header h2 { color: var(--accent); font-size: 18px; }
+.photo-header p { color: #dbe4f2; font-size: 12px; margin-top: 4px; }
+.photo-footer { bottom: var(--bottom); flex-wrap: wrap; }
+.photo-actions { display: flex; gap: 5px; align-items: center; pointer-events: auto; flex-wrap: wrap; }
+.photo-actions .header-button { white-space: nowrap; background: var(--accent); color: #211812; }
+.photo-header.photo-clean { justify-content: flex-end; }
+.photo-error { position: absolute; bottom: 72px; right: 15px; color: #ffe1d7; background: #371c24; padding: 8px 10px; border-radius: 7px; }
+@media (max-width: 540px) {
+  .photo-header { flex-wrap: wrap; }
+  .photo-header .photo-actions, .photo-footer .photo-actions:last-child { margin-left: auto; }
+  .photo-header > div:first-child:not(.photo-actions) { width: 100%; }
+  .photo-footer { justify-content: center; }
+  .photo-footer .photo-actions { gap: 4px; }
+}
+@media (max-height: 420px) { .photo-header p { max-width: 230px; } }

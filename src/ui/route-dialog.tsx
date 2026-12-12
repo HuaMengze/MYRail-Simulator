@@ -1,4 +1,4 @@
-import { Clock3, ExternalLink, Play, Route as RouteIcon, X } from 'lucide-react'
+import { Clock3, LocateFixed, ExternalLink, Play, Route as RouteIcon, X } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { Snapshot } from '../engine/simulation'
@@ -8,6 +8,7 @@ import type { TimetableDiagram } from '../gameplay/timetable'
 import { lineText, messages } from '../locales/messages'
 import type { Locale } from '../locales/messages'
 import { timetableText } from '../locales/timetable'
+import { interfaceText } from '../locales/interface'
 import { routeMapText } from '../locales/route-map'
 import { driveServices } from '../gameplay/drive-catalog'
 import type { DriveRoute } from '../gameplay/drive-catalog'
@@ -47,19 +48,20 @@ export function RouteDialog({ routeRef, open, onClose, route, state, locale, sta
   const t = messages[locale], line = lineText[locale], schedule = timetableText[locale]
   const map = routeMapText[locale]
   const [view, setView] = useState<'current' | 'network'>('current')
+  const [selectedStop, setSelectedStop] = useState<number>()
   const activeStop = state.phase === 'overrun' ? undefined : state.stationIndex
   const stopList = useRef<HTMLOListElement>(null)
   useLayoutEffect(() => {
     const list = stopList.current
-    const row = list?.querySelector('[aria-current="step"]')
+    const row = list?.querySelector(selectedStop === undefined ? '[aria-current="step"]' : '.selected')
     if (!open || view !== 'current' || !list || !row) return
     const viewport = list.getBoundingClientRect(), stop = row.getBoundingClientRect()
     if (stop.top < viewport.top || stop.bottom > viewport.bottom) {
       list.scrollTop += stop.top - viewport.top - (viewport.height - stop.height) / 2
     }
-  }, [open, view, route, activeStop])
+  }, [open, view, route, activeStop, selectedStop])
   const lastScore = state.scores.at(-1)
-  return <dialog className="help-dialog route-dialog" ref={routeRef} aria-label={t.route} onClose={() => { setView('current'); onClose() }}
+  return <dialog className="help-dialog route-dialog" ref={routeRef} aria-label={t.route} onClose={() => { setView('current'); setSelectedStop(undefined); onClose() }}
     onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
     <div className="help-content">
       <div className="section-line"><div className="panel-heading"><RouteIcon size={20} /><h2>{t.route}</h2></div>
@@ -69,14 +71,15 @@ export function RouteDialog({ routeRef, open, onClose, route, state, locale, sta
         <button type="button" aria-pressed={view === 'network'} onClick={() => setView('network')}>{map.network}</button>
       </div>
       {view === 'network' ? <NetworkComparison route={route} position={state.position} locale={locale} /> : <>
-      <section className="route-panel">
+      <section className="route-panel" data-map-service={route.serviceId}>
         <div className="section-line route-summary">
-          <h3>{route.service}</h3>
+          <h3 className="service-name">{route.service}</h3>
           <div className="elapsed"><Clock3 size={14} /> <span>{t.elapsed}</span> <strong>{formatClock(state.elapsed)}</strong></div>
         </div>
         <div className="full-route">
           <div className="route-graphic">
-            <GeographicMap route={route} position={state.position} locale={locale} activeStop={activeStop} />
+            <GeographicMap route={route} position={state.position} locale={locale} activeStop={activeStop} selectedStop={selectedStop} />
+            {selectedStop !== undefined && <button className="header-button follow-train" onClick={() => setSelectedStop(undefined)}><LocateFixed size={16} />{interfaceText[locale].follow}</button>}
             <a className="osm-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
           </div>
           <div className="line-detail">
@@ -90,7 +93,8 @@ export function RouteDialog({ routeRef, open, onClose, route, state, locale, sta
                 const previous = call > 0 ? route.stations[route.calls[call - 1]] : undefined
                 const active = activeStop === index
                 const status = active ? 'target' : index < startIndex ? 'bypassed' : index < state.stationIndex ? 'served' : undefined
-                return <li key={station.id} className={status} aria-current={active ? 'step' : undefined}>
+                return <li key={station.id} className={selectedStop === index ? [status, 'selected'].filter(Boolean).join(' ') : status} aria-current={active ? 'step' : undefined}>
+                <button className="locate-stop" aria-label={station.name} aria-pressed={selectedStop === index} onClick={() => setSelectedStop(selectedStop === index ? undefined : index)} />
                 <span className="station-node" aria-hidden="true" />
                 <div><strong>{station.name}</strong>{active && <span className="stop-status">{stopHeading(state.phase, locale)}</span>}</div>
                 <small title={previous ? line.segment + ' · ' + formatDistance(station.position - previous.position, locale) : t.start}>{index === 0 ? '0 km' : formatDistance(station.position, locale)}</small>

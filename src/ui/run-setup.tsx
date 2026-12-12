@@ -1,9 +1,12 @@
 import { useState } from 'react'
-import { Play } from 'lucide-react'
+import { ArrowRight, Play } from 'lucide-react'
 import { driveRoutesFor, driveServices, findDriveRoute, isErlRoute } from '../gameplay/drive-catalog'
 import type { DriveDirection, DriveService } from '../gameplay/drive-catalog'
 import { findDiagram, publishedDiagrams } from '../gameplay/erl-timetable'
 import type { ServiceDay } from '../gameplay/erl-timetable'
+import { tutorialOrigin, tutorialRoute } from '../gameplay/tutorial'
+import { RailArt } from './rail-art'
+import { formatDistance } from './format'
 import { lineText } from '../locales/messages'
 import type { Locale } from '../locales/messages'
 import { passengerText } from '../locales/passenger'
@@ -33,12 +36,25 @@ export function RunSetup({ initial, locale, launch }: { initial: RunSetupValues;
   const savedDiagram = erl ? findDiagram(route.serviceId, route.direction, draft.diagramId) : undefined
   const legacy = savedDiagram && !diagrams.includes(savedDiagram) ? savedDiagram : undefined
   const diagram = savedDiagram ?? diagrams.find(item => item.startIndex === 0) ?? diagrams[0]
+  const preview = draft.mode === 'tutorial' ? tutorialRoute : route
+  const first = draft.mode === 'tutorial' ? tutorialOrigin : draft.mode === 'scheduled' ? diagram?.startIndex ?? preview.calls[0] : draft.startIndex
+  const departure = preview.stations[first]
+  const terminal = preview.stations.at(-1)!
   return <form className="run-setup" onSubmit={event => {
     event.preventDefault()
     const selected = draft.mode === 'scheduled' ? diagram : undefined
     launch({ ...draft, direction: route.direction, startIndex: selected ? selected.startIndex ?? route.calls[0] : draft.startIndex,
       diagramId: selected?.id ?? null })
   }}>
+    <div className="run-ticket" data-map-service={preview.serviceId}>
+      <RailArt metro={!isErlRoute(preview)} />
+      <div className="ticket-content">
+        <strong className="service-name">{preview.service}</strong>
+        <div className="itinerary">{departure.name} <ArrowRight size={15} /> {terminal.name}</div>
+        <small>{formatDistance(terminal.position - departure.position, locale)} · {line.stationCount(preview.calls.filter(index => index >= first).length)}</small>
+      </div>
+    </div>
+    <div className="run-fields">
     <label><span>{schedule.mode}</span><select value={draft.mode} onChange={event => setDraft({ ...draft, mode: event.target.value as RunSetupValues['mode'] })}>
       <option value="free">{schedule.free}</option><option value="scheduled" disabled={!erl}>{schedule.timetable}</option><option value="tutorial">{tutorialText[locale].mode}</option><option value="passenger">{passengerText[locale].mode}</option>
     </select></label>
@@ -52,7 +68,7 @@ export function RunSetup({ initial, locale, launch }: { initial: RunSetupValues;
       }}>
         {Object.entries(driveServices).map(([key, name]) => <option value={key} key={key}>{name}</option>)}
       </select></label>
-      <label><span>{line.direction}</span><select value={route.direction} onChange={event => setDraft({ ...draft, direction: event.target.value as DriveDirection, startIndex: 0, diagramId: null })}>
+      <label className="wide-field"><span>{line.direction}</span><select value={route.direction} onChange={event => setDraft({ ...draft, direction: event.target.value as DriveDirection, startIndex: 0, diagramId: null })}>
         {directions.map(option => <option key={option.direction} value={option.direction}>{option.stations[0].name} → {option.stations.at(-1)?.name}</option>)}
       </select></label>
       {draft.mode === 'scheduled' && diagram ? <>
@@ -71,6 +87,7 @@ export function RunSetup({ initial, locale, launch }: { initial: RunSetupValues;
         {route.calls.slice(0, -1).map(index => <option value={index} key={index}>{route.stations[index].name}</option>)}
       </select></label>}
     </>}
-    <button className="primary" type="submit"><Play size={15} />{sessionText[locale].launch}</button>
+    <button className="primary" type="submit"><Play size={16} fill="currentColor" />{sessionText[locale].launch}</button>
+    </div>
   </form>
 }

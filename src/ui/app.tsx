@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { version } from '../../package.json'
 import {
-  Layers3, Menu, Camera, CircleHelp, History, HardDrive, Map, MapPin, Megaphone, Armchair,
+  Layers3, Menu, Camera, Play, Settings2, ArrowRight, Volume2, VolumeX, Keyboard, SlidersHorizontal, CircleHelp, History, HardDrive, Map, MapPin, Megaphone, Armchair,
   Maximize, Minimize, RotateCcw, ScanEye, TrainFront, TriangleAlert, Trophy, X,
 } from 'lucide-react'
+import { interfaceText } from '../locales/interface'
+import { RailMark } from './rail-art'
 import { railwayKeys, formatClock } from './format'
 import { routes } from '../routes/erl'
 import { brakeNotches } from '../physics/controls'
@@ -161,6 +163,7 @@ export function App() {
   const [seat, setSeat] = useState<SeatView>('leftSeat')
   const [coach, setCoach] = useState<number | null>(null)
   const [inspection, setInspection] = useState<string | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [setup, setSetup] = useState<RunSetupValues | null>(null)
   const [automaticScreenControls, setAutomaticScreenControls] = useState(() => matchMedia(screenControlsQuery).matches)
   const [screenControls, setScreenControls] = useState(true)
@@ -202,7 +205,7 @@ export function App() {
   const climate = environmentText[locale]
   const riding = passengerText[locale]
   const photography = photoText[locale]
-  const session = sessionText[locale]
+  const session = sessionText[locale], copy = interfaceText[locale]
   const WeatherIcon = weatherIcon(weatherStatus)
   const lessonOutcome = lessonRef.current?.outcome(state) ?? null
   const origin = route.stations[startIndex]
@@ -387,6 +390,11 @@ export function App() {
         }
         paused = true
         previous = 0
+        // Resizing clears a WebGL canvas even when the simulation is paused.
+        if (needsFrame && !photoRef.current && viewRef.current && !preparingRun.current && simRef.current.route === route) {
+          drawScene(simRef.current.state, now)
+          needsFrame = false
+        }
         if (photoRef.current && simRef.current.route === route) {
           const delta = photoPrevious ? Math.min(.1, (now - photoPrevious) / 1000) : 0
           photoPrevious = now
@@ -815,13 +823,16 @@ export function App() {
     if (!dialog || dialog.open) return
     setState(simRef.current.state)
     dialog.showModal()
+    dialog.scrollTo(0, 0)
     setRouteOpen(true)
   }
   function openDriveMenu() {
     const snapshot = simRef.current.state
+    setSettingsOpen(false)
     setSetup({ service, direction, startIndex, diagramId, mode: lessonRef.current ? 'tutorial' : passengerRef.current ? 'passenger' : diagramId ? 'scheduled' : 'free' })
     setState(snapshot)
     menuRef.current?.showModal()
+    menuRef.current?.scrollTo(0, 0)
   }
   function launchSetup(draft: RunSetupValues) {
     if (draft.mode === 'tutorial') startLesson()
@@ -1018,17 +1029,17 @@ export function App() {
   return <>
     <main className={'layout' + (photo ? ' photo-active' : '')} ref={frameRef}>
       <div className="drive-layout">
-        <section className={'viewport' + (photo ? ' photo-viewport' : '') + (manualDashboard ? ' manual-dashboard' : '')} aria-label={photo ? photography.title : t.viewport}>
+        <section data-map-service={route.serviceId} className={'viewport' + (photo ? ' photo-viewport' : '') + (manualDashboard ? ' manual-dashboard' : '')} aria-label={photo ? photography.title : t.viewport}>
           <div className={cameraMode === 'cab' && !photo && !passenger ? 'scene cab-scene' : 'scene'} ref={hostRef} data-testid="scene" {...cabPointer} />
           {photo && <PhotoPanel locale={locale} compact={automaticScreenControls} clean={photoClean} failed={photoFailed} toggleClean={() => setPhotoClean(value => !value)}
             close={togglePhoto} capture={() => void savePhoto()} move={movePhoto} rotate={rotatePhoto} zoom={zoomPhoto} />}
-          {loading && <div className="scene-message" role="status" data-testid="scene-loading">{t.loading}</div>}
-          {sceneError && <div className="scene-message">{t[sceneError]}</div>}
+          {loading && <div className="scene-message" role="status" data-testid="scene-loading"><RailMark /><span>{route.service}</span><i />{t.loading}</div>}
+          {sceneError && <div className="scene-message" role="alert"><TriangleAlert size={32} /><p>{t[sceneError]}</p><button className="primary" onClick={() => location.reload()}><RotateCcw size={16} />{copy.retry}</button></div>}
           {(wantsCruiseBenchmark || wantsJourneyBenchmark) && <BenchmarkPanel locale={locale} report={benchmarkReport} journey={wantsJourneyBenchmark} />}
           <div className="scene-top">
             <div className="drive-label">
-              <button className="glass-button" ref={menuEntry} onClick={openDriveMenu} aria-label={session.menu} title={session.menu + ' (Esc)'}><Menu size={20} /></button>
-              <div><h1>{route.service}</h1><small>{origin.name} → {destination.name}</small></div>
+              <button className="glass-button" ref={menuEntry} onClick={openDriveMenu} aria-haspopup="dialog" aria-label={session.menu} title={session.menu + ' (Esc)'}><Menu size={20} /></button>
+              <div><h1 className="service-name">{route.service}</h1><small>{origin.name} <ArrowRight size={12} /> {destination.name}</small></div>
             </div>
             <div className="view-tags">
               {cameraMode !== 'cab' && <div className="view-tag">{cameraMode === 'passenger' ? riding.passenger + ' · ' + riding[seat] : t[cameraMode]}</div>}
@@ -1039,39 +1050,45 @@ export function App() {
               </div>
             </div>
           </div>
-          {lessonStep && !ended && <TutorialPanel step={lessonStep} outcome={lessonOutcome} state={state} locale={locale} />}
-          {state.timetable && state.timetable.waitRemaining > 0 && <div className="departure-clock" data-testid="timetable-hold">{schedule.opensIn} · {formatClock(Math.ceil(state.timetable.waitRemaining))}</div>}
-          <div className="drive-dock">
-            <div className="scene-bottom">
-              {!ended && announcement}
-              {!ended && transferActions}
-              {(feedback || state.signalPassed || (!lessonStep && !passenger && (state.phase === 'berth' || state.phase === 'dwelling'))) && <div className="hint" aria-live="polite"><span className="hint-icon">{feedback || state.phase === 'overrun' ? <TriangleAlert size={16} /> : <MapPin size={16} />}</span>{hint}</div>}
-              <div className="camera-actions">
-                {passenger && !ended && <select className="ride-speed" aria-label={riding.speed} title={riding.speed} value={rideSpeed} onChange={event => {
-                  const next = parseRideSpeed(event.target.value)
-                  worldClock.setRate(performance.now(), next)
-                  rideSpeedRef.current = next
-                  setRideSpeed(next)
-                  try { localStorage.setItem(rideSpeedStorage, String(next)) } catch { /* storage is optional */ }
-                }}>
-                  {rideSpeeds.map(rate => <option key={rate} value={rate}>{rate}×</option>)}
+          {!ended && <div className="drive-messages">
+            {lessonStep && <TutorialPanel step={lessonStep} outcome={lessonOutcome} state={state} locale={locale} />}
+            {state.timetable && state.timetable.waitRemaining > 0 && <div className="departure-clock" data-testid="timetable-hold">{schedule.opensIn} · {formatClock(Math.ceil(state.timetable.waitRemaining))}</div>}
+            {transferActions}
+            {(feedback || state.signalPassed || (!lessonStep && !passenger && (state.phase === 'berth' || state.phase === 'dwelling'))) && <div className="hint" aria-live="polite"><span className="hint-icon">{feedback || state.phase === 'overrun' ? <TriangleAlert size={16} /> : <MapPin size={16} />}</span>{hint}</div>}
+            {announcement}
+          </div>}
+          {!ended && <div className="drive-dock">
+            <div className="camera-actions">
+              {passenger && !ended && <select className="ride-speed" aria-label={riding.speed} title={riding.speed} value={rideSpeed} onChange={event => {
+                const next = parseRideSpeed(event.target.value)
+                worldClock.setRate(performance.now(), next)
+                rideSpeedRef.current = next
+                setRideSpeed(next)
+                try { localStorage.setItem(rideSpeedStorage, String(next)) } catch { /* storage is optional */ }
+              }}>
+                {rideSpeeds.map(rate => <option key={rate} value={rate}>{rate}×</option>)}
+              </select>}
+              {cameraMode === 'passenger' && <button className="glass-button" onClick={changeSeat} aria-label={riding.changeSeat} title={riding.changeSeat + ' (C)'}><Armchair size={17} /></button>}
+              {cameraMode === 'passenger' && coach !== null && (viewRef.current?.passengerCoaches.length ?? 0) > 1 &&
+                <select className="ride-speed" aria-label={riding.coach} value={coach} onChange={event => changeCoach(Number(event.currentTarget.value))}>
+                  {viewRef.current?.passengerCoaches.map(index => <option key={index} value={index}>{riding.coach} {index + 1}</option>)}
                 </select>}
-                {cameraMode === 'passenger' && <button className="glass-button" onClick={changeSeat} aria-label={riding.changeSeat} title={riding.changeSeat + ' (C)'}><Armchair size={17} /></button>}
-                {cameraMode === 'passenger' && coach !== null && (viewRef.current?.passengerCoaches.length ?? 0) > 1 &&
-                  <select className="ride-speed" aria-label={riding.coach} value={coach} onChange={event => changeCoach(Number(event.currentTarget.value))}>
-                    {viewRef.current?.passengerCoaches.map(index => <option key={index} value={index}>{riding.coach} {index + 1}</option>)}
-                  </select>}
-                <button className="glass-button" ref={ended ? undefined : photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)} aria-label={photography.title} title={photography.title + ' (P)'}><Camera size={17} /></button>
-                <button className="glass-button" onClick={toggleView} disabled={loading || Boolean(sceneError)} aria-label={t.view} title={t.view + ' (V)'}><ScanEye size={17} /></button>
-                {typeof document.documentElement.requestFullscreen === 'function' && <button className="glass-button" onClick={() => void toggleFull().catch(() => setFull(false))} aria-label={full ? t.exitFullscreen : t.fullscreen} title={full ? t.exitFullscreen : t.fullscreen}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>}
-              </div>
+              <button className="glass-button" ref={photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)} aria-label={photography.title} title={photography.title + ' (P)'}><Camera size={17} /></button>
+              <button className="glass-button" onClick={toggleView} disabled={loading || Boolean(sceneError)} aria-label={t.view} title={t.view + ' (V)'}><ScanEye size={17} /></button>
+              <button className="glass-button audio-action" onClick={toggleAudio} aria-label={audio ? t.audioOn : t.audioOff} title={audio ? t.audioOn : t.audioOff}>{audio ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
+              {!passenger && <>
+                <button className="glass-button keyboard-help" onClick={() => helpRef.current?.showModal()} aria-label={t.help} aria-haspopup="dialog" title={t.help}><Keyboard size={18} /></button>
+                <button className="glass-button" onClick={() => setScreenControls(value => !value)} aria-label={session.controls} aria-expanded={screenControls} aria-controls={screenControls ? 'screen-drive-controls' : undefined} title={session.controls}><SlidersHorizontal size={18} /></button>
+              </>}
+              {typeof document.documentElement.requestFullscreen === 'function' && <button className="glass-button" onClick={() => void toggleFull().catch(() => setFull(false))} aria-label={full ? t.exitFullscreen : t.fullscreen} title={full ? t.exitFullscreen : t.fullscreen}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button>}
             </div>
-            {!ended && <DriverHud state={state} route={route} locale={locale} passenger={passenger} controls={screenControls} wipers={environment.wipers}
-              apply={apply} horn={playHorn} cycleWipers={cycleWipers} openHelp={() => helpRef.current?.showModal()}
-              routeDetails={openRouteDetails} toggleControls={() => setScreenControls(value => !value)} />}
-          </div>
+            <DriverHud maximumSpeed={vehicle.maximumSpeedKmh} startIndex={startIndex} state={state} route={route} locale={locale} passenger={passenger} controls={screenControls} wipers={environment.wipers}
+              apply={apply} horn={playHorn} cycleWipers={cycleWipers} routeDetails={openRouteDetails} />
+          </div>}
           {ended && <div className="finish-overlay">
             <div className="finish-card" role="status">
+              <div className="service-name">{route.service}</div>
+              <small>{origin.name} → {destination.name}</small>
               <span className="finish-icon">{state.phase === 'complete' && lessonOutcome !== 'incomplete' ? <Trophy size={24} /> : <TriangleAlert size={24} />}</span>
               <h2>{passenger ? riding[state.phase === 'complete' ? 'complete' : 'failed'] : lessonOutcome ? training[lessonOutcome] : state.phase === 'complete' ? line.runScore : state.signalPassed ? signal.signalPassed : t.overrun}</h2>
               {lessonOutcome === 'incomplete' && <p className="tutorial-result">{state.phase === 'overrun' ? state.signalPassed ? signal.signalPassed : t.overrun : training.missing}</p>}
@@ -1081,10 +1098,12 @@ export function App() {
                   <RunBreakdownRows breakdown={assessment.breakdown} locale={locale} />
                   {punctuality !== null && <div><dt>{schedule.punctuality}</dt><dd>{punctuality} / 100</dd></div>}
                   <div><dt>{schedule.energy}</dt><dd>{state.energyKWh.toFixed(1)} kWh</dd></div>
+                  </dl>
+                <dl className="finish-stops">
                   {state.scores.map(score => <div key={score.stationIndex}><dt>{route.stations[score.stationIndex].name}</dt><dd>{score.total} / 100 · {score.error.toFixed(1)} m</dd></div>)}
                 </dl>
               </>}
-              <div className="finish-actions"><button className="primary" onClick={reset}><RotateCcw size={15} />{t.reset}</button>
+              <div className="finish-actions"><button className="header-button" onClick={openDriveMenu}><Menu size={16} />{session.menu}</button><button className="primary" onClick={reset}><RotateCcw size={15} />{t.reset}</button>
                 <button className="header-button" ref={photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)}><Camera size={16} />{photography.title}</button>
                 <button className="header-button" onClick={openRouteDetails} aria-haspopup="dialog"><Map size={16} />{t.route}</button></div>
               {transferActions.length > 0 && <div className="finish-actions">{transferActions}</div>}
@@ -1096,17 +1115,26 @@ export function App() {
     </main>
     <dialog className="help-dialog drive-menu" ref={menuRef} aria-labelledby="drive-menu-title" onClose={() => setSetup(null)} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
       <div className="help-content">
-        <div className="section-line"><div className="panel-heading"><TrainFront size={20} /><h2 id="drive-menu-title">{session.menu}</h2></div>
-          <button className="header-button icon-only" onClick={() => menuRef.current?.close()} aria-label={session.resume} title={session.resume}><X size={19} /></button></div>
-        {setup && <RunSetup initial={setup} locale={locale} launch={launchSetup} />}
+        <div className="section-line">
+          <RailMark />
+          <h2 className="sr-only" id="drive-menu-title">{session.menu}</h2>
+          <button className="header-button resume" onClick={() => menuRef.current?.close()} aria-label={ended ? t.close : session.resume}>
+            {ended ? <X size={17} /> : <Play size={15} fill="currentColor" />}{ended ? t.close : session.resume}<kbd>Esc</kbd>
+          </button>
+        </div>
+        <div className="menu-tabs" role="group" aria-label={session.menu}>
+          <button aria-pressed={!settingsOpen} onClick={() => setSettingsOpen(false)}><TrainFront size={17} />{copy.newRun}</button>
+          <button aria-pressed={settingsOpen} onClick={() => setSettingsOpen(true)}><Settings2 size={17} />{session.panels}</button>
+        </div>
+        <div hidden={settingsOpen}>{setup && <RunSetup initial={setup} locale={locale} launch={launchSetup} />}</div>
+        {settingsOpen && <DrivePreferences locale={locale} setLocale={setLocale} audio={audio} toggleAudio={toggleAudio} environment={environment}
+          changeEnvironment={changeEnvironment} quality={quality} changeQuality={changeQuality} scheduled={Boolean(diagram)} weatherStatus={weatherStatus} />}
         <div className="drive-menu-links">
-          <button className="header-button" onClick={openCheckpoint}><HardDrive size={16} />{checkpoint.title}</button>
+          <button className="header-button" aria-haspopup="dialog" onClick={openCheckpoint}><HardDrive size={16} />{checkpoint.title}</button>
           <button className="header-button" onClick={() => historyRef.current?.showModal()}><History size={16} />{schedule.history}</button>
           <button className="header-button" onClick={() => helpRef.current?.showModal()}><CircleHelp size={16} />{t.help}</button>
-          <button className="header-button" onClick={() => { menuRef.current?.close(); reset() }}><RotateCcw size={16} />{t.reset}</button>
+          <button className="header-button restart" onClick={() => { menuRef.current?.close(); reset() }}><RotateCcw size={16} />{t.reset}</button>
         </div>
-        <DrivePreferences locale={locale} setLocale={setLocale} audio={audio} toggleAudio={toggleAudio} environment={environment}
-          changeEnvironment={changeEnvironment} quality={quality} changeQuality={changeQuality} scheduled={Boolean(diagram)} weatherStatus={weatherStatus} />
       </div>
     </dialog>
     <RouteDialog routeRef={routeRef} open={routeOpen} onClose={() => setRouteOpen(false)} route={route} state={state} locale={locale} startIndex={startIndex} diagram={diagram} canReplay={Boolean(lastAnnouncement)} replay={replay} />

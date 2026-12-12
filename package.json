@@ -1,6 +1,6 @@
 {
   "name": "myrail-simulator",
-  "version": "1.0.0-alpha.129",
+  "version": "1.0.0-alpha.130",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,23 +9,25 @@
     "preview": "vite preview",
     "build:portable": "tsc --noEmit && node scripts/build-portable.mjs",
     "test": "node tests/module-boundaries.mjs && node tests/check-line.mjs && node tests/check-scenery.mjs",
+    "test:ui": "node tests/check-ui.mjs",
     "test:line": "node tests/check-line.mjs",
     "test:scenery": "node tests/check-scenery.mjs",
     "test:architecture": "node tests/module-boundaries.mjs"
   },
   "dependencies": {
+    "lucide-react": "^0.544.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "three": "^0.179.1",
-    "lucide-react": "^0.544.0"
+    "three": "^0.179.1"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@types/three": "^0.179.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "playwright-core": "^1.66.0",
     "typescript": "~5.9.2",
-    "vite": "^7.1.0",
-    "@vitejs/plugin-react": "^5.0.0"
+    "vite": "^7.1.0"
   },
   "engines": {
     "node": "^20.19.0 || >=22.12.0"

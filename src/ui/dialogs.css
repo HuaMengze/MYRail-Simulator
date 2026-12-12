@@ -1,0 +1,111 @@
+.help-dialog {
+  --pad: clamp(14px, 2vw, 24px);
+  --available: calc(100vw - 24px - env(safe-area-inset-right) - env(safe-area-inset-left));
+  color: #f1f7fb; background: #0f1e2c; border: 1px solid #496074; border-radius: 16px; padding: 0;
+  width: min(var(--available), 490px); max-width: none; margin: auto;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overscroll-behavior: contain; box-shadow: 0 30px 100px #0009;
+}
+.help-dialog::backdrop { background: #03091299; backdrop-filter: blur(5px); }
+.help-content { padding: 0 var(--pad) var(--pad); }
+.section-line, .panel-heading { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.help-content > .section-line { position: sticky; z-index: 3; top: 0; padding: 15px 0; margin-bottom: 16px; border-bottom: 1px solid var(--border); background: #0f1e2c; }
+.panel-heading svg { color: var(--accent); }
+.panel-heading h2 { font-size: 19px; font-weight: 700; line-height: 1.15; }
+.help-content p { margin: 10px 0 16px; color: #c1d2e0; font-size: 14px; line-height: 1.5; }
+.drive-menu { width: min(var(--available), 740px); }
+.drive-menu .section-line { margin: 0; border: 0; }
+.resume { background: #153542; color: #99f4de; border-color: #528d90; }
+.menu-tabs, .map-switcher { display: flex; align-items: stretch; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.menu-tabs button, .map-switcher button { display: inline-flex; justify-content: center; align-items: center; min-height: 43px; padding: 8px 16px; gap: 8px; border: none; background: none; color: var(--muted); font-size: 14px; font-weight: 600; border-radius: 6px 6px 0 0; }
+.menu-tabs [aria-pressed=true], .map-switcher [aria-pressed=true] { box-shadow: inset 0 -3px var(--accent); color: var(--accent); background: linear-gradient(transparent, #ffba4b0e); }
+.run-setup { display: grid; grid-template-columns: minmax(0, .88fr) minmax(0, 1fr); gap: 20px; }
+.run-ticket { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 11px; overflow: hidden; background: linear-gradient(125deg, #21384d, #132b3c); }
+.rail-art { width: 100%; display: block; }
+.ticket-content { padding: 18px; display: grid; align-content: center; gap: 8px; flex: 1; }
+.ticket-content strong { font-size: 20px; font-weight: 750; letter-spacing: -.02em; }
+.itinerary { font-size: 14px; font-weight: 550; }
+.itinerary svg { margin-inline: 3px; color: var(--map-color); }
+.ticket-content small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.run-fields, .drive-preferences { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.run-fields { align-content: center; }
+.run-fields label, .drive-preferences label, .sound-preference { display: grid; min-width: 0; align-content: end; gap: 5px; }
+.run-fields label > span, .drive-preferences :is(label, div) > span { display: flex; align-items: center; gap: 7px; color: #bfd0dd; font-size: 13px; font-weight: 550; }
+.drive-preferences label > span svg, .sound-preference > span svg { color: var(--teal); }
+.help-dialog select, .help-dialog input { width: 100%; background: #0a1724; color: #fafcff; border: 1px solid #41566a; border-radius: 7px; font-size: 14px; padding: 8px 9px; min-height: 42px; }
+.help-dialog select:hover, .help-dialog input:hover { border-color: #728ea4; }
+.run-fields .wide-field, .run-fields label:last-of-type, .run-fields .primary { grid-column: 1 / -1; }
+.run-fields .primary { margin-top: 3px; min-height: 45px; font-size: 15px; }
+.drive-menu-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 18px; border-top: 1px solid var(--border); padding-top: 16px; }
+.drive-menu-links button { padding: 8px 4px; font-size: 13px; font-weight: 550; }
+.drive-menu-links svg { color: var(--muted); }
+.drive-menu-links .restart { background: transparent; }
+.sound-preference .header-button { justify-content: start; min-height: 42px; }
+.switch { display: inline-flex; align-items: center; margin-left: auto; width: 34px; border-radius: 12px; padding: 3px; background: #6f8193; }
+.switch::after { content: ''; background: white; width: 13px; height: 13px; border-radius: 50%; }
+.switch.checked { justify-content: end; background: #198269; }
+.checkpoint-card, .history-runs li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; padding: 14px; border: 1px solid var(--border); border-radius: 9px; background: #0b1825; }
+.checkpoint-card div, .history-runs li > div { display: grid; gap: 4px; align-content: start; }
+.checkpoint-card span, .checkpoint-card time, .history-runs small { font-size: 13px; color: var(--muted); }
+.checkpoint-actions, .finish-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.checkpoint-actions { justify-content: end; margin-top: 14px; }
+.history-runs { display: grid; gap: 10px; }
+.history-runs li > div:last-child strong { color: var(--accent); }
+.history-breakdown { margin-top: 6px; font-size: 13px; color: #d3e0ed; }
+.history-breakdown dl div, .finish-card dl div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; }
+.help-content ul { margin-top: 14px; }
+.help-content ul li { min-height: 43px; padding: 8px 0; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 9px; font-size: 14px; }
+.help-content ul li svg { color: var(--teal); }
+.help-content ul li span { margin-left: auto; display: flex; gap: 5px; }
+.finish-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; background: #030b15a8; padding: var(--top) var(--right) var(--bottom) var(--left); overflow: auto; }
+.finish-card { flex: none; width: min(100%, 470px); margin: auto; padding: clamp(14px, 3vw, 26px); background: var(--panel); border: 1px solid #486275; box-shadow: var(--shadow); border-radius: 14px; text-align: center; }
+.finish-card .service-name { justify-content: center; font-size: 16px; font-weight: 600; }
+.finish-card small { color: var(--muted); font-size: 13px; }
+.finish-icon { display: block; margin: 18px auto 4px; color: var(--accent); }
+.finish-card h2 { font-size: 21px; }
+.total { font-weight: 800; font-size: 46px; color: var(--accent); }
+.total span { font-size: 17px; font-weight: 600; color: var(--muted); }
+.finish-card dl { border-top: 1px solid var(--border); margin-bottom: 8px; text-align: left; color: #c0d2e2; font-size: 13px; }
+.finish-card dd { color: white; font-weight: 600; font-variant-numeric: tabular-nums; }
+.finish-stops { max-height: min(22dvh, 160px); overflow-y: auto; }
+.finish-actions { margin-top: 12px; }
+.finish-actions button { flex: 1 0 43%; }
+.finish-overlay .announcement { width: min(100%, 470px); }
+@media (any-pointer: coarse), (max-width: 680px) {
+  .help-dialog select, .help-dialog input { font-size: 16px; min-height: 44px; }
+  .resume kbd { display: none; }
+}
+@media (max-width: 700px) {
+  .run-setup { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .run-ticket { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.3fr); align-items: center; }
+  .rail-art { height: 100%; object-fit: cover; }
+  .ticket-content { padding: 10px; gap: 3px; }
+  .ticket-content strong { font-size: 15px; }
+  .ticket-content small, .itinerary { font-size: 12px; }
+  .run-fields, .drive-preferences { gap: 9px; }
+  .drive-menu-links { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; padding-top: 12px; gap: 6px; }
+  .menu-tabs, .map-switcher { margin-bottom: 12px; }
+  .menu-tabs button, .map-switcher button { flex: 1; font-size: 13px; padding: 6px; min-height: 44px; }
+  .help-content > .section-line { padding: 10px 0; }
+  .help-dialog select, .help-dialog input { padding: 6px 4px; }
+  .drive-menu .header-button { font-size: 12px; }
+}
+@media (max-width: 385px) {
+  .drive-preferences, .run-fields { grid-template-columns: minmax(0,1fr); }
+  .run-ticket { display: block; }
+  .rail-art { display: none; }
+  .drive-menu-links button { gap: 4px; font-size: 12px; }
+}
+@media (max-height: 490px) {
+  .help-content > .section-line { padding: 7px 0; margin-bottom: 6px; }
+  .drive-menu .section-line { margin: 0; }
+  .run-setup { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .run-ticket { display: block; }
+  .rail-art { display: none; }
+  .ticket-content { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 8px; }
+  .ticket-content strong { font-size: 14px; }
+  .itinerary { font-size: 12px; }
+  .run-fields { gap: 6px 10px; }
+  .run-fields .wide-field, .run-fields label:last-of-type { grid-column: auto; }
+  .menu-tabs { margin-bottom: 8px; }
+}

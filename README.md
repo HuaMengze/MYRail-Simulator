@@ -1,5 +1,7 @@
 # MYRail Simulator
 
+[2.0 工程计划、任务状态与浏览器测试](docs/ROADMAP.md)
+
 在浏览器中驾驶马来西亚机场铁路 ERL 7。新安装默认使用英语。设置菜单依次显示英语、马来语、简体中文、繁體中文。
 
 支持 KLIA Transit 和 KLIA Ekspres 双服务、KL Sentral 至 KLIA T2 全线双向运行、从沿线车站发车练习、马来语和英语车内广播，以及简体中文、繁體中文、English 和 Bahasa Melayu 界面。沿线场景由真实建筑轮廓、道路和开源地形高程驱动。

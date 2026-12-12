@@ -1,4 +1,4 @@
-import { Armchair, ArrowLeftRight, AudioLines, Camera, ChevronsDown, CloudRain, Keyboard, ScanEye, TrainFront, TriangleAlert, X, Zap } from 'lucide-react'
+import { Armchair, ArrowLeftRight, AudioLines, Camera, ChevronsDown, CloudRain, Keyboard, Map, Menu, ScanEye, TrainFront, TriangleAlert, X, Zap } from 'lucide-react'
 import type { RefObject } from 'react'
 import { environmentText } from '../locales/environment'
 import { messages } from '../locales/messages'
@@ -21,6 +21,8 @@ export function ControlsDialog({ helpRef, locale, lessonActive, startLesson }: {
       <p>{session.cabHelp}</p>
       {!lessonActive && <button className="header-button" onClick={() => { helpRef.current?.close(); startLesson() }}><TrainFront size={16} />{training.mode}</button>}
       <ul>
+        <li><Menu size={17} />{session.menu}<span><kbd>Esc</kbd></span></li>
+        <li><Map size={17} />{t.route}<span><kbd>M</kbd></span></li>
         <li><Zap size={17} />{t.power}<span><kbd>W / ↑</kbd><kbd>S / ↓</kbd></span></li>
         <li><ChevronsDown size={17} />{t.brake}<span><kbd>Q</kbd><kbd>E</kbd></span></li>
         <li><AudioLines size={17} />{session.horn}<span><kbd>H</kbd></span></li>

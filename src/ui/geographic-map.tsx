@@ -32,8 +32,8 @@ function Compass({ locale }: { locale: Locale }) {
   </g>
 }
 
-export function GeographicMap({ route, position, locale, compact = false, activeStop }: {
-  route: RailRoute; position?: number; locale: Locale; compact?: boolean; activeStop?: number
+export function GeographicMap({ route, position, locale, compact = false, activeStop, selectedStop }: {
+  route: RailRoute; position?: number; locale: Locale; compact?: boolean; activeStop?: number; selectedStop?: number
 }) {
   const size = compact ? 154 : 360
   const map = useMemo(() => {
@@ -41,6 +41,8 @@ export function GeographicMap({ route, position, locale, compact = false, active
     return { project, path: routePath(route, project), stations: route.stations.map(station => project(route.point(station.position))) }
   }, [route, compact, size])
   const marker = position === undefined ? undefined : map.project(route.point(Math.max(0, Math.min(position, route.length))))
+  const selected = selectedStop ?? activeStop
+  const focus = selected !== undefined && route.calls.includes(selected) && !compact ? map.stations[selected] : null
   return <svg className={compact ? 'mini-geo-map' : 'geo-map'} viewBox={`0 0 ${size} ${size}`}
     role={compact ? undefined : 'img'} aria-hidden={compact || undefined} aria-label={compact ? undefined : lineText[locale].map}
     data-map-service={route.serviceId}>
@@ -53,6 +55,10 @@ export function GeographicMap({ route, position, locale, compact = false, active
         <title>{route.stations[i].name}</title>
       </circle>
     })}
+    {focus && selected !== undefined && <g className="stop-pin">
+      <circle cx={focus[0]} cy={focus[1]} r="10" />
+      <text x={Math.min(size - 100, Math.max(100, focus[0]))} y={focus[1] < 40 ? focus[1] + 27 : focus[1] - 18} textAnchor="middle">{route.stations[selected].name}</text>
+    </g>}
     {marker && <circle cx={marker[0]} cy={marker[1]} r="4" className="map-train" data-testid={compact ? 'map-train' : undefined} />}
   </svg>
 }

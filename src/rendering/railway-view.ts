@@ -973,7 +973,11 @@ export class RailwayView {
     this.camera.aspect = width / height
     const horizontalFov = 2 * Math.atan((this.mode === 'overview' ? 1.43 : this.mode === 'passenger' ? 1.91 : 1.8) / 2.02)
     const verticalFov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(horizontalFov / 2) / this.camera.aspect))
-    this.camera.fov = this.photo?.fov ?? Math.min(verticalFov, this.inCab ? 62 : 90)
+    // Keep the emergency button below the dial in frame on wide displays and
+    // both lever grips in frame on tall phones. Never change the photo lens.
+    const leverFov = T.MathUtils.radToDeg(2 * Math.atan(.36 / this.camera.aspect))
+    const cabFov = Math.max(56, leverFov, Math.min(verticalFov, 62))
+    this.camera.fov = this.photo?.fov ?? (this.inCab ? cabFov : Math.min(verticalFov, 90))
     if (this.mode === 'overview' && !this.photo) this.overviewWideFov = this.camera.fov
     this.camera.updateProjectionMatrix()
     const canvas = this.renderer.domElement

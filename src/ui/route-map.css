@@ -1,0 +1,79 @@
+.schedule-sheet { overflow-x: auto; }
+.schedule-table { width: 100%; margin-top: .55rem; border-collapse: collapse; font-size: .78rem; text-align: left; }
+.schedule-table :is(th, td) { padding: .52rem .3rem; border-bottom: 1px solid #27394b; }
+.schedule-table th { color: #9cb5ca; font-weight: 500; }
+.schedule-table td:nth-child(n+3) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.geo-map { border: 1px solid var(--border); border-radius: 10px; }
+.geo-map, .hud-route {
+  background-color: #0c1b2bf2;
+  background-image: linear-gradient(#90c4f00b 1px,transparent 1px), linear-gradient(90deg,#90c4f00b 1px,transparent 1px), radial-gradient(ellipse at center, #25415c75, transparent);
+  background-size: 10% 10%, 10% 10%, cover;
+}
+.map-stop.active-stop { stroke: var(--accent); stroke-width: 2; }
+.stop-pin circle { fill: #ffbd4826; stroke: var(--accent); }
+.geo-map .stop-pin text { font-size: 12px; fill: #ffdf9e; paint-order: stroke fill; stroke: #102333; stroke-width: 5; stroke-linejoin: round; }
+.elapsed { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.elapsed strong { color: white; font-variant-numeric: tabular-nums; }
+.route-summary { flex-wrap: wrap; }
+.route-graphic { position: relative; }
+.follow-train { position: absolute; left: 8px; bottom: 34px; min-height: 36px; padding: 6px 10px; font-size: 12px; }
+.station-list .stop-status { display: block; color: var(--accent); font-size: 11px; }
+.station-list .target { background: #ffba5314; }
+.station-list li:hover, .station-list .selected { background: #294358; color: white; }
+.station-list button.locate-stop { position: absolute; inset: 0; background: transparent; border: none; width: 100%; z-index: 2; }
+.locate-stop:focus-visible { outline-offset: -2px; }
+.route-dialog .help-content > .section-line { margin: 0; border: 0; }
+.route-dialog .panel-heading h2 { font-size: 17px; }
+.geo-map text, .map-compass text { fill: #becfe1; font-size: 9px; font-weight: 650; }
+.map-compass path { fill: none; stroke: #9fb2c7; stroke-width: 1.2; }
+.map-trace { fill: none; stroke: var(--map-color, #73dbba); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.map-stop { fill: #172639; stroke: var(--map-color, #73dbba); stroke-width: 1.2; }
+.network-map .map-trace[data-map-service="transit"] { stroke-width: 3.8; }
+.network-map .map-trace[data-map-service="express"] { stroke-dasharray: 5 4; }
+.network-map .map-interchange { fill: none; stroke: #e7f3ff; stroke-width: 1.2; }
+.map-connection { stroke: #e7f3ff; stroke-width: 1.5; }
+.map-train { fill: var(--accent); stroke: #51361d; stroke-width: 1.2; }
+.line-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #9facbf; }
+.line-meta strong { color: #ebedf4; }
+.station-list { display: grid; list-style: none; padding: 0; margin: 6px 0; }
+.station-list li { min-width: 0; position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; min-height: 44px; gap: 8px; padding: 4px 7px 4px 3px; border-radius: 6px; color: #9aaac0; }
+.station-list li:not(:last-child)::before { content: ""; position: absolute; top: 50%; left: 11px; width: 2px; height: 100%; background: #34455b; }
+.station-list li.served:not(:last-child)::before { background: var(--map-color); }
+.station-node { z-index: 1; justify-self: center; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #6e8098; background: #151e2a; }
+.bypassed .station-node { width: 8px; height: 8px; margin: 2px; border-color: #516078; }
+.served .station-node { background: var(--map-color); border-color: var(--map-color); }
+.target .station-node { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 10px #f3b55565; }
+.station-list strong { font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; }
+.station-list .target strong, .station-list .served strong { color: #e4ebf4; }
+.station-list small { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.osm-credit { color: #9aaac0; font-size: 10px; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.osm-credit:hover { color: #dbe5f4; }
+
+.route-dialog { width: min(890px, var(--available)); }
+
+.route-dialog { --route-map-size: clamp(286px, 55dvh, 410px); }
+.route-dialog h3 { margin: 0; font-size: 16px; line-height: 1.25; }
+.route-dialog .route-panel { margin-top: 10px; padding: 6px 0; border: 0; background: transparent; }
+.route-summary { padding-bottom: 9px; }
+.full-route, .map-comparison { display: grid; gap: 14px; align-items: start; }
+.full-route, .map-comparison { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.route-graphic, .map-comparison > section { width: min(100%, var(--route-map-size)); margin-inline: auto; }
+.route-dialog .geo-map, .official-preview { display: block; width: 100%; aspect-ratio: 1; margin-bottom: 5px; }
+.route-dialog .line-detail { display: flex; flex-direction: column; min-width: 0; max-height: var(--route-map-size); padding: 10px 11px 4px; border: 1px solid #29374c; border-radius: 7px; background: #101b29; }
+.route-dialog .line-detail > p { margin: 6px 0 2px; }
+.route-dialog .station-list { min-height: 0; overflow: auto; }
+.map-comparison h3 { margin-bottom: 7px; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 5px 12px; margin: 8px 0 4px; color: #d5e1ee; font-size: 11px; }
+.map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.map-legend i { width: 15px; border-top: 2px solid var(--map-color); }
+.map-legend [data-map-service="express"] i { border-top-style: dashed; }
+.official-preview { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; border-radius: 7px; border: 1px solid #344457; background: #eaf0f1; color: #27354a; }
+.official-preview img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.official-map-link { margin: 4px 8px 4px 0; }
+
+@media (max-width: 620px) {
+  .full-route, .map-comparison { grid-template-columns: minmax(0, 1fr); }
+  .route-dialog { --route-map-size: min(100%, 365px); }
+  .route-dialog .line-detail { max-height: 250px; }
+}

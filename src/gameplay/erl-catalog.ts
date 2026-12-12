@@ -9,8 +9,8 @@ const stock: Record<ServiceId, readonly VehicleSpec[]> = { transit: [erlVehicle]
 
 // Per stop-to-stop leg, measured with the automatic driver on a clear line.
 const tractionReference = {
-  transit: { airport: [88, 156.4, 125.3, 94.5, 43.8], city: [50, 86.7, 122.5, 169, 85.8] },
-  express: { airport: [364.9, 43.9], city: [50, 360.1] },
+  transit: { airport: [88, 156, 125.3, 94.9, 43.8], city: [50, 87, 122.8, 168.6, 85.6] },
+  express: { airport: [364.9, 43.9], city: [50, 359.8] },
 }
 
 export function erlTractionReference(route: Route, startIndex: number, vehicle: VehicleSpec) {

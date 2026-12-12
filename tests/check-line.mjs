@@ -608,6 +608,7 @@ try {
     for (let frame = 0; frame < 12_000 && train.state.phase !== 'complete'; frame++) {
       train.advance(.12, drivePassengerTrain, 8)
       const state = train.state
+      if (state.phase === 'complete') assert(state.scores.every(score=>score.error<.1),'MRT passenger door alignment')
       assert.notEqual(state.phase, 'overrun', mrtRoute.direction + ' automatic run missed a station')
       peak = Math.max(peak, state.speed * 3.6)
     }
@@ -1663,6 +1664,7 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
         }
       }
       assert.equal(clearTrain.state.phase, 'complete', 'Clear-track passenger run did not finish')
+      assert(clearTrain.state.scores.every(score=>score.error<.1),'ERL passenger door alignment')
       verifyCruise(route, cruiseByLeg, 'clear track')
     }
   }

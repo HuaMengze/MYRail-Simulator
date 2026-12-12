@@ -1,7 +1,7 @@
 import type { Snapshot, TrainSimulation } from '../engine/simulation'
 import type { RailRoute } from '../routes/model'
-import { serviceBrakeWorkMargin, serviceStoppingDistance } from '../physics/motion'
-import { powerNotches } from '../physics/controls'
+import { runningResistance, serviceBrakeWorkMargin, serviceStoppingDistance } from '../physics/motion'
+import { brakeNotches, powerNotches } from '../physics/controls'
 
 export const rideSpeeds = [1, 1.5, 2, 4, 8] as const
 export type RideSpeed = typeof rideSpeeds[number]
@@ -60,8 +60,20 @@ export function drivePassengerTrain(train: TrainSimulation) {
   }
   const grade = train.route.elevation(position + .5) - train.route.elevation(position - .5)
   const grip = state.stoppingGrip
-  const wetApproach = train.usesAdhesionLimit && grip < 1 && remaining < speed ** 2 / .70 + 130
-  const brakeForStation = wetApproach
+  // Let the initial approach keep its margin. In the platform, release
+  // brake effort as needed to bring the doors onto the queue marks.
+  if (speed > 0 && remaining < 48 && (state.brake || speed > 2.2 || remaining < 6)) {
+    const stock = train.vehicle
+    const free = runningResistance(stock,speed)/stock.massKg + 9.81*grade
+    const desired = speed**2/(2*Math.max(.02,remaining))
+    const rated = stock.serviceDeceleration * (train.usesAdhesionLimit ? 1 : grip)
+    const brake = Math.round((desired-free)*brakeNotches/rated)
+    setNotches(train,0,remaining <= .08 ? brakeNotches : Math.max(1,Math.min(brakeNotches,brake)))
+    return
+  }
+  const profileApproach = (train.usesAdhesionLimit && grip < 1 || train.route.electrification === 'third-rail')
+    && remaining < speed ** 2 / .70 + 130
+  const brakeForStation = profileApproach
     ? serviceBrakeWorkMargin(train.vehicle, { speed, acceleration, grade, distance: remaining - 3, grip, controlDelay: .15 },
       distance => train.route.elevation(position + distance)) <= 0
     : remaining < serviceStoppingDistance(train.vehicle, speed, acceleration, grade, .15, grip) + 3

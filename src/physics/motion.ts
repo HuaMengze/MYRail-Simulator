@@ -15,7 +15,7 @@ interface MotionInput {
 
 export type AdhesionStatus = 'normal' | 'tractionLimited' | 'brakeLimited'
 
-function runningResistance(vehicle: VehicleSpec, speed: number) {
+export function runningResistance(vehicle: VehicleSpec, speed: number) {
   const [constant, linear, quadratic] = vehicle.resistance
   return constant + linear * speed + quadratic * speed * speed
 }

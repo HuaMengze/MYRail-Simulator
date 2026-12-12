@@ -130,6 +130,7 @@ export class RailwayView {
   private structures: readonly TrackStructure[]
   private trackExposure: ReturnType<typeof trackRainExposure>
   private wiper = new T.Group()
+  private readonly cityNight = { value: 0 }
   private wetness = 0
   private chunkSurfaces = new WeakMap<T.Group, T.MeshStandardMaterial[]>()
   private chunks = new Map<number, T.Group>()
@@ -300,7 +301,7 @@ export class RailwayView {
           this.sign(label, name, 0, 0, 0, width, Math.max(1.45, width * 0.11), '#1f5061', '#fff4d3')
           group.add(label)
         }, s => this.route.point(this.corridor.position(this.route, s)), this.stationClearance,
-        this.route.stations.some(station => station.id === 'sentral'))
+        this.route.stations.some(station => station.id === 'sentral'), this.cityNight)
       chunk.mapped = true
       if (timing) timing.mappedMs = performance.now() - begin
     } finally { this.sampleCache = undefined }
@@ -1301,6 +1302,7 @@ export class RailwayView {
     const front = position + this.playerFrontOffset
     const siding = state.traffic?.siding ?? null
     if (this.siding !== siding) { this.siding = siding; this.lastChunk = Number.NaN; this.clearChunks() }
+    this.cityNight.value = 1 - environment.daylight
     const wetness = Math.round(environment.wet * 32) / 32
     if (wetness !== this.wetness) {
       this.wetness = wetness

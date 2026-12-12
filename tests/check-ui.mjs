@@ -15,6 +15,9 @@ try {
   for (const touch of [true, false]) {
     const page = await browser.newPage({ hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 })
     page.on('pageerror', error => errors.push(error.message))
+    page.on('console', message => {
+      if (message.type() === 'error' && /GL_INVALID|WebGLProgram|shader error/i.test(message.text())) errors.push(message.text())
+    })
     page.setDefaultTimeout(20000)
     const get = selector => page.locator(selector)
     const press = selector => touch ? get(selector).tap() : get(selector).click()

@@ -1350,6 +1350,36 @@ const styles = ['sentral', 'tbs', 'metro', 'depot', 't1', 't2', 'gateway', 'plat
 for (const style of styles) assert(maps.buildings.some(entry => entry[2] === style))
 for (const kind of ['road', 'rail', 'metro', 'walk', 'taxi', 'runway', 'river']) assert(maps.paths.some(entry => entry[1] === kind))
 const mappedBuildings = new Map(maps.buildings.map(row => [row[1], row]))
+// Shared mall and office edges near Mid Valley were drawing two facades
+// in the same depth range. Probe both the arc and the shorter office wing.
+for (const route of Object.values(routes)) {
+  const frame = s => ground.corridorFrame(route, model, s)
+  const structures = renderedStructures(route)
+  const region = model.region(route, model.position(route, 2126.7) - 190, model.position(route, 2126.7) + 190)
+  const group = new Group()
+  const night = { value: 0 }
+  makeMappedScenery(group, { ...region, paths: [], areas: [] },
+    (s, x, z) => ground.mappedHeight(route, model, structures, frame, s, x, z), () => {},
+    s => route.point(model.position(route, s)), undefined, true, night)
+  const block = group.getObjectByName('Mapped buildings')
+  const rooms = block.geometry.getAttribute('cityRoom')
+  assert.equal(rooms.count, block.geometry.getAttribute('position').count)
+  let highest = 0
+  for (let i = 0; i < rooms.count; i++) {
+    if (rooms.getZ(i)) highest = Math.max(highest, rooms.getY(i))
+  }
+  assert(highest > 13, 'High-rise glazing reaches the upper floors')
+  const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' }
+  block.material.onBeforeCompile(shader)
+  assert.equal(shader.uniforms.cityNight, night, 'New blocks share the view daylight control')
+  for (const [x, y, z] of [[-936.98, 40.56, 1637.99], [-922.59, 37.91, 1665]]) {
+    const ray = new Raycaster(new Vector3(x, y, z - .35), new Vector3(0,0,1), 0, .7)
+    const hits = ray.intersectObject(block)
+    assert.equal(hits.length, 1, 'Mid Valley street facade should have one opaque surface at ' + x)
+  }
+  block.material.dispose()
+  block.geometry.dispose()
+}
 const landmarks = [
   [154451439, 'KTM Mid Valley'], [922804567, 'Mid Valley Megamall'],
   [1164909158, 'Terminal A'], [1164909152, 'Terminal B'], [1164909156, 'Terminal C'], [1164909170, 'Terminal D'],

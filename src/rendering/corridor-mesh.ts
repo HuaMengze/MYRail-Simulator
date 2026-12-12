@@ -1,7 +1,8 @@
+import { CityFacades } from './city-facades'
 import * as T from 'three'
 import { tagWetSurface } from './atmosphere'
 import { insideRing } from './corridor'
-import { exposedWalkway } from './footprint-clearance'
+import { exposedWalkway, sharedPodiumHeight } from './footprint-clearance'
 import { terminalEntrance, terminalFacade, terminalTransferOpening } from './putrajaya-terminal'
 import type { StationClearance } from './station-clearance'
 import type { Area, Building, BuildingStyle, Path, Region } from './corridor'
@@ -16,6 +17,7 @@ class MeshBatch {
   private points = new Float32Array(4096)
   private colors = new Float32Array(4096)
   private length = 0
+  get vertexCount() { return this.length / 3 }
   clip?: (triangle: [Point, Point, Point]) => Point[][]
 
   triangle(a: Point, b: Point, c: Point, color: T.Color) {
@@ -73,13 +75,14 @@ class MeshBatch {
     for (const [a, b, c] of T.ShapeUtils.triangulateShape(outer, inner)) this.triangle(vertices[a], vertices[c], vertices[b], color)
   }
 
-  add(group: T.Group, roughness = 0.88) {
+  add(group: T.Group, roughness = 0.88, city?: CityFacades, night = { value: 0 }) {
     if (!this.length) return
     const geometry = new T.BufferGeometry()
     geometry.setAttribute('position', new T.BufferAttribute(this.points.slice(0, this.length), 3))
     geometry.setAttribute('color', new T.BufferAttribute(this.colors.slice(0, this.length), 3))
     geometry.computeVertexNormals()
     const material = new T.MeshStandardMaterial({ vertexColors: true, roughness, side: T.DoubleSide })
+    city?.apply(geometry, material, night)
     group.add(new T.Mesh(geometry, material))
     return material
   }
@@ -200,7 +203,7 @@ function buildingLevel(row: Building, height: Height): readonly [number, number]
   return [base, Math.max(base + 0.45, roof)]
 }
 
-function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: Label,
+function makeBuilding(batch: MeshBatch, city: CityFacades, row: Building, neighbors: readonly Building[], height: Height, label: Label,
   track: (s: number) => { x: number; z: number }, erlScenery: boolean) {
   const [reference, id, style, name, , minHeight, x, z, outline, holes] = row
   const [base, top] = buildingLevel(row, height)
@@ -208,7 +211,8 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
   const roof = color.clone().lerp(new T.Color('#728083'), 0.36)
   const accent = accentColors[style] ? new T.Color(accentColors[style]!) : null
   const nearest = track(reference)
-  const glass = !['roof', 'platform', 'depot', 'parking', 'tower', 'towerGlass'].includes(style)
+  const cityBlock = style === 'housing' || style === 'urban'
+  const glass = !cityBlock && !['roof', 'platform', 'depot', 'parking', 'tower', 'towerGlass'].includes(style)
   const shelter = openShelter.has(style)
   const downtown = erlScenery && reference < sentralFoundationEnd
   const airport = erlScenery && reference >= airportFoundationStart
@@ -231,10 +235,13 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
       const ax = ring[i], az = ring[i + 1], bx = ring[j], bz = ring[j + 1]
       const dx = bx - ax, dz = bz - az, length = Math.hypot(dx, dz)
       if (length < 0.3) continue
+      const shared = style === 'mall' && ring === outline
+        ? sharedPodiumHeight(ax, az, bx, bz, neighbors, peer => buildingLevel(peer, height)) : -Infinity
+      if (shared >= top) continue
       const midX = (ax + bx) / 2, midZ = (az + bz) / 2
       const edgeShade = color.clone().multiplyScalar(0.9 + ((i + id) % 9) / 48)
       const portal = style === 'mrt-terminal' && ring === outline ? terminalTransferOpening(ax, az, dx, dz, length) : undefined
-      const y0 = foundation(i), y1 = foundation(j)
+      const y0 = Math.max(shared, foundation(i)), y1 = Math.max(shared, foundation(j))
       if (portal && portal.floor < top) {
         const point = (t: number, py: number): Point => [ax + dx * t, py, az + dz * t]
         const baseAt = (t: number) => T.MathUtils.lerp(y0, y1, t)
@@ -246,7 +253,11 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
         wall(right, 1, baseAt(right), y1, top)
         if (floor > Math.max(baseAt(left), baseAt(right))) wall(left, right, baseAt(left), baseAt(right), floor)
         if (head < top) wall(left, right, head, head, top)
-      } else batch.quad([ax, y0, az], [bx, y1, bz], [bx, top, bz], [ax, top, az], edgeShade)
+      } else {
+        const first = batch.vertexCount
+        batch.quad([ax, y0, az], [bx, y1, bz], [bx, top, bz], [ax, top, az], edgeShade)
+        if (cityBlock) city.record(first, batch.vertexCount, ax, az, dx, dz, base, top, id, style === 'housing')
+      }
       const roofSupport = downtown && style === 'roof'
       if ((style === 'platform' || roofSupport) && ring === outline && length > (roofSupport ? 2.4 : 5)) {
         for (let distance = roofSupport ? Math.min(2.5, length / 2) : 2.5;
@@ -265,6 +276,7 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
       const panels = Math.min(accent ? 36 : 16, Math.max(1, Math.floor(length / (accent ? 4 : 5.8))))
       const floors = Math.min(13, Math.max(0, Math.floor((top - base - 0.7) / bandStep)))
       const band = (from: number, to: number, y: number, h: number, shade: T.Color, relief = .026) => {
+        if (y < shared) return
         const nx = -dz / length * relief, nz = dx / length * relief
         const panel = (offset: number, v: number, direction: number): Point => [ax + dx * offset + nx * direction, v, az + dz * offset + nz * direction]
         for (const side of [-1, 1]) batch.quad(panel(from, y, side), panel(to, y, side), panel(to, y + h, side), panel(from, y + h, side), shade)
@@ -309,7 +321,7 @@ function makeBuilding(batch: MeshBatch, row: Building, height: Height, label: La
         }
       }
       if (accent) band(0.025, 0.975, top - (shelter ? 0.34 : 1.05), shelter ? 0.32 : 0.52, accent)
-      if (name && ring === outline && length > 8) {
+      if (name && ring === outline && length > 8 && shared < top - 4) {
         const distance = Math.hypot(midX - nearest.x, midZ - nearest.z)
         const score = distance - Math.min(48, length) * 0.85
         if (!labelEdge || score < labelEdge.score) {
@@ -574,7 +586,8 @@ function placeAircraft(batch: MeshBatch, region: Region, height: Height) {
 }
 
 export function makeMappedScenery(group: T.Group, region: Region, height: Height, label: Label,
-  track: (s: number) => { x: number; z: number }, stationClearance?: StationClearance, erlScenery = false) {
+  track: (s: number) => { x: number; z: number }, stationClearance?: StationClearance, erlScenery = false, night = { value: 0 }) {
+  const city = new CityFacades()
   const buildings = new MeshBatch()
   const groundFeatures = new MeshBatch()
   const waterFeatures = new MeshBatch()
@@ -591,7 +604,7 @@ export function makeMappedScenery(group: T.Group, region: Region, height: Height
   for (const row of region.buildings) {
     if (erlScenery && row[1] === duplicateSentralHousing) continue
     buildings.clip = stationClearance?.forFootprint(row[8])
-    makeBuilding(buildings, row, height, clearLabel, track, erlScenery)
+    makeBuilding(buildings, city, row, region.nearbyBuildings ?? region.buildings, height, clearLabel, track, erlScenery)
   }
   for (const area of region.areas) {
     groundFeatures.clip = waterFeatures.clip = stationClearance?.forMappedSurface(area[4])
@@ -611,7 +624,7 @@ export function makeMappedScenery(group: T.Group, region: Region, height: Height
   groundFeatures.clip = undefined
   placeCoaches(groundFeatures, region, height)
   placeAircraft(groundFeatures, region, height)
-  if (buildings.add(group)) group.children.at(-1)!.name = 'Mapped buildings'
+  if (buildings.add(group, .88, city, night)) group.children.at(-1)!.name = 'Mapped buildings'
   const pavement = groundFeatures.add(group)
   if (pavement) tagWetSurface(pavement, .38, .29)
   waterFeatures.add(group, 0.26)

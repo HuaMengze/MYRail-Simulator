@@ -20,6 +20,32 @@ function bounds(ring: number[]) {
   return result
 }
 
+// Some mall envelopes include the base of a taller shop/office block.
+// Let the taller facade own that edge only when it covers the whole span.
+// The exported footprint coordinates are rounded to decimetres.
+export function sharedPodiumHeight(ax: number, az: number, bx: number, bz: number,
+  neighbors: readonly Building[], levels: (row: Building) => readonly [number, number]) {
+  let shared = -Infinity
+  for (const row of neighbors) {
+    if (row[2] !== 'urban' || row[5] !== 0) continue
+    const ring = row[8]
+    const [left, right, north, south] = bounds(ring)
+    if (ax < left - .15 || ax > right + .15 || az < north - .15 || az > south + .15) continue
+    for (let i = 0; i < ring.length; i += 2) {
+      const j = (i + 2) % ring.length
+      const x = ring[i], z = ring[i + 1], dx = ring[j] - x, dz = ring[j + 1] - z
+      const squared = dx * dx + dz * dz
+      if (squared < .09) continue
+      const covers = (px: number, pz: number) => {
+        const t = Math.max(0, Math.min(1, ((px - x) * dx + (pz - z) * dz) / squared))
+        return Math.hypot(px - x - dx * t, pz - z - dz * t) < .15
+      }
+      if (covers(ax, az) && covers(bx, bz)) shared = Math.max(shared, levels(row)[1])
+    }
+  }
+  return shared
+}
+
 function intersectRing(a: Point, b: Point, ring: number[], boundaries: number[]) {
   const dx = b[0] - a[0], dz = b[2] - a[2]
   for (let i = 0; i < ring.length; i += 2) {

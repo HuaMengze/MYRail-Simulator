@@ -118,7 +118,7 @@ export class Atmosphere {
   readonly sky = skyDome()
   private fog = new T.FogExp2('#adbfbd', .00105)
   private fill = new T.HemisphereLight('#bed7f6', '#586047', 1.9)
-  private sun = new T.DirectionalLight('#fff0ce', 2.1)
+  readonly sun = new T.DirectionalLight('#fff0ce', 2.1)
   private rain = rainVolume()
   private glass = cabDrops()
   private cabLight = new T.PointLight('#fff2dc', 0, 3.1, 1.35)
@@ -171,7 +171,7 @@ export class Atmosphere {
     // Artificial spill at a platform falls away smoothly towards the portals.
     this.fill.color.set(covered ? '#e6efff' : '#c9e1ff')
     this.fill.groundColor.set(covered ? '#817e79' : '#767266')
-    this.fill.intensity = covered ? .43 + daylight*.14 + 1.96 * stationLight
+    this.fill.intensity = covered ? .19 + 2.24 * stationLight
       : .18 + daylight*(1.9 - clouds*.5) + .37 * flash + stationLight * (1 - daylight) * .76
     this.sun.intensity = covered ? .04 : daylight*Math.max(0, environment.sunY) * (2.48 - clouds*2.25)
     this.sun.color.copy(this.scratchColor.copy(whiteSun).lerp(warmSun, twilight))

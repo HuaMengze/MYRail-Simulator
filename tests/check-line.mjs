@@ -13,16 +13,20 @@ let assessRun, erlTractionReference
 let continueWeather, weatherRailGrip, tunnelSpans, integrateMotion, serviceStoppingDistance, supervisedSpeed
 try {
   const { useCabPointer } = await vite.ssrLoadModule('/src/ui/cab-input.ts')
+  const {LookControls,cameraModes}=await vite.ssrLoadModule('/src/rendering/look-controls.ts')
+  const look=new LookControls()
+  assert.deepEqual(cameraModes,['cab','chase','passenger'])
   const commands = [], captured = []
   let activeCabRun = {}
   let cabHandlers
   function PointerHarness() {
     cabHandlers = useCabPointer(() => activeCabRun, x => x === 10 ? 'power' : x === 20 ? 'emergency' : undefined,
+      (dx,dy,width)=>look.drag('cab',dx,dy,width),()=>look.reset(),
       (action, steps) => commands.push([action, steps]))
     return null
   }
   renderToStaticMarkup(createElement(PointerHarness))
-  const pointerTarget = { style: {}, setPointerCapture(id) { captured.push(id) } }
+  const pointerTarget = { clientWidth:800, style: {}, setPointerCapture(id) { captured.push(id) } }
   const pointer = (pointerId, clientX, clientY, options = {}) => ({
     button: 0, isPrimary: true, pointerType: 'touch', pointerId, clientX, clientY,
     currentTarget: pointerTarget, preventDefault() {}, ...options,
@@ -47,6 +51,15 @@ try {
   cabHandlers.onPointerUp(pointer(6, 20, 40))
   assert.deepEqual(captured, [1, 3, 4, 5, 6])
   assert.deepEqual(commands, [['powerUp', 2], ['powerUp', 2], ['emergency', undefined]])
+  assert.equal(look.yaw,0)
+  cabHandlers.onPointerDown(pointer(7,40,110))
+  cabHandlers.onPointerMove(pointer(7,780,115))
+  assert.equal(look.yaw,-Math.PI/2)
+  cabHandlers.onPointerMove(pointer(7,30,115))
+  assert.equal(look.yaw,Math.PI/2)
+  cabHandlers.onPointerUp(pointer(7,30,115))
+  cabHandlers.onDoubleClick(pointer(7,30,115))
+  assert.equal(look.yaw,0)
   console.log('Cab touch and mouse gestures preserve pointer ownership and cancel safely.')
 
   headlightModule = await vite.ssrLoadModule('/src/rendering/train-headlight.ts')
@@ -1737,7 +1750,7 @@ console.log('Checkpoint continuation, corruption handling, emergency braking and
     assert.equal(finish.phase, 'complete',
       label + ' did not finish after ' + Math.round(run.simulatedSeconds) + ' seconds, next stop: ' + route.stations[finish.stationIndex].name)
     assert.deepEqual(finish.scores.map(score => score.stationIndex), route.calls.slice(1), label)
-    assert(finish.scores.every(score => score.error <= stopTolerance), label)
+    assert(finish.scores.every(score => score.error <= (route.stations[score.stationIndex].gateTolerance ?? stopTolerance)), label)
     assert(sawRain && sawDrying && crossedMidnight && minimumGrip < .93, label)
     assert.equal(restoredAtPlatform, rate === 8, label)
     return { position: finish.position, elapsed: finish.elapsed, scores: finish.scores }

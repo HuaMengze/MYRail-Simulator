@@ -1,7 +1,7 @@
 import { Armchair, ArrowLeftRight, AudioLines, Camera, ChevronsDown, CloudRain, Keyboard, Map, Menu, ScanEye, TrainFront, TriangleAlert, X, Zap } from 'lucide-react'
 import type { RefObject } from 'react'
 import { environmentText } from '../locales/environment'
-import { messages } from '../locales/messages'
+import { stoppingText } from '../locales/messages'
 import type { Locale } from '../locales/messages'
 import { passengerText } from '../locales/passenger'
 import { photoText } from '../locales/photo'
@@ -9,10 +9,11 @@ import { sessionText } from '../locales/session'
 import { signalText } from '../locales/signals'
 import { tutorialText } from '../locales/tutorial'
 
-export function ControlsDialog({ helpRef, locale, lessonActive, startLesson }: {
+export function ControlsDialog({ gateTolerance, helpRef, locale, lessonActive, startLesson }: {
+  gateTolerance?: number
   helpRef: RefObject<HTMLDialogElement | null>; locale: Locale; lessonActive: boolean; startLesson(): void
 }) {
-  const t = messages[locale], photography = photoText[locale], riding = passengerText[locale]
+  const t = stoppingText(locale,gateTolerance), photography = photoText[locale], riding = passengerText[locale]
   const training = tutorialText[locale], climate = environmentText[locale], signal = signalText[locale], session = sessionText[locale]
   return <dialog className="help-dialog" ref={helpRef} aria-labelledby="controls-title" onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
     <div className="help-content">

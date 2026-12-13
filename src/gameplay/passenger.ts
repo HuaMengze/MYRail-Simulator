@@ -60,12 +60,19 @@ export function drivePassengerTrain(train: TrainSimulation) {
   }
   const grade = train.route.elevation(position + .5) - train.route.elevation(position - .5)
   const grip = state.stoppingGrip
+  const gated = train.route.stations[state.stationIndex].gateTolerance !== undefined
   // Let the initial approach keep its margin. In the platform, release
   // brake effort as needed to bring the doors onto the queue marks.
   if (speed > 0 && remaining < 48 && (state.brake || speed > 2.2 || remaining < 6)) {
     const stock = train.vehicle
-    const free = runningResistance(stock,speed)/stock.massKg + 9.81*grade
-    const desired = speed**2/(2*Math.max(.02,remaining))
+    // A crest at the platform entrance can remove gravity braking before
+    // the marker. Use the remaining height change, with a tapering reserve
+    // for brake slew and the final 100 ms control interval at gated stops.
+    const meanGrade=gated && remaining>.1
+      ? (train.route.elevation(position+remaining)-train.route.elevation(position))/remaining : grade
+    const free = runningResistance(stock,speed)/stock.massKg + 9.81*meanGrade
+    const reserve=gated ? Math.min(remaining*.12,speed*.22) : 0
+    const desired = speed**2/(2*Math.max(.02,remaining-reserve))
     const rated = stock.serviceDeceleration * (train.usesAdhesionLimit ? 1 : grip)
     const brake = Math.round((desired-free)*brakeNotches/rated)
     setNotches(train,0,remaining <= .08 ? brakeNotches : Math.max(1,Math.min(brakeNotches,brake)))
@@ -73,8 +80,13 @@ export function drivePassengerTrain(train: TrainSimulation) {
   }
   const profileApproach = (train.usesAdhesionLimit && grip < 1 || train.route.electrification === 'third-rail')
     && remaining < speed ** 2 / .70 + 130
+  // After a speed restriction lifts on a descent, the train may still be
+  // accelerating during the transition from traction to service braking.
+  // Reserve the kinetic energy added before acceleration reaches zero.
+  const extraSpeed = Math.max(0, acceleration) ** 2 / (2 * train.vehicle.comfortJerk)
+  const margin = gated ? 7 + extraSpeed * (speed + extraSpeed / 2) / (train.vehicle.serviceDeceleration * grip) : 3
   const brakeForStation = profileApproach
-    ? serviceBrakeWorkMargin(train.vehicle, { speed, acceleration, grade, distance: remaining - 3, grip, controlDelay: .15 },
+    ? serviceBrakeWorkMargin(train.vehicle, { speed, acceleration, grade, distance: remaining - margin, grip, controlDelay: .15 },
       distance => train.route.elevation(position + distance)) <= 0
     : remaining < serviceStoppingDistance(train.vehicle, speed, acceleration, grade, .15, grip) + 3
   if (speed > 0 && (brakeForStation || (state.brake === 5 && remaining < 75))) {

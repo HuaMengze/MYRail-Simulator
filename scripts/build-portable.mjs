@@ -49,6 +49,8 @@ if (!geometry.includes('geography/corridor.json') || !geometry.includes('geograp
   throw new Error('The production build is missing scenery or announcement files.')
 }
 const assets = await Promise.all([
+  ...(await Promise.all(['asphalt_04','concrete_floor_02','leafy_grass','grass_ground','plastered_wall_02','palm_bark','bark_brown_01']
+    .map(id=>resourceFiles('materials/'+id,'.jpg')))).flat().map(file=>makeEmbeddedAsset(file,'image/jpeg')),
   ...geometry.map(file => makeEmbeddedAsset(file, 'application/json')),
   ...announcements.map(file => makeEmbeddedAsset(file, 'audio/mpeg')),
 ])

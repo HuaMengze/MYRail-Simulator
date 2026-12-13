@@ -14,6 +14,8 @@ export interface Station<Id extends string = string> {
   position: number
   platformLength: number
   dwellSeconds: number
+  /** Maximum longitudinal stopping error at platform gates, metres. */
+  gateTolerance?: number
   structure?: 'elevated' | 'underground' | 'trench'
   platformLayout?: { kind: 'island' | 'side'; trackSpacing: number }
     | { kind: 'stacked' | 'split'; trackSpacing: number; level: 'upper' | 'lower' }

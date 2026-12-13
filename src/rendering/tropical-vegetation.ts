@@ -16,24 +16,7 @@ export function barkTrunk() {
   return trunk
 }
 
-// Displace by direction, not vertex number, so duplicate vertices along
-// triangle edges still meet. Keep all lobes inside the clearance radius.
-export function broadleafCrown() {
-  const geometry = new T.IcosahedronGeometry(1, 2)
-  const points = geometry.getAttribute('position')
-  const colors = []
-  for (let i = 0; i < points.count; i++) {
-    const x = points.getX(i), y = points.getY(i), z = points.getZ(i)
-    const noise = Math.sin(15 * x + 13 * z) * Math.cos(12 * y - 5 * z)
-    const lobes = .865 + .13 * noise
-    points.setXYZ(i, x * lobes, y * lobes, z * lobes)
-    const sun = .83 + y * .42 + noise * .26
-    colors.push(sun * (1 + .17 * y), sun, sun * .84)
-  }
-  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  geometry.computeVertexNormals()
-  return geometry
-}
+export { leafyCrown as broadleafCrown } from './canopy-leaves'
 
 export function palmFrond() {
   const shape = new T.BufferGeometry()

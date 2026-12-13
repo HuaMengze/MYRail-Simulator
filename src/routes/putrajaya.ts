@@ -60,7 +60,7 @@ function makeRoute(index: number, direction: Direction): PutrajayaRoute {
     const position = trace[Number(node)][0], name = String(label)
     const platformLayout = stationPlatform(index, i, position, name)
     // Estimated usable deck includes both ends of the 89.2 m train at ±12 m stopping tolerance.
-    return { id: `mrt-py-${ordinal}`, name, position, platformLength: 114, dwellSeconds: 30, structure,
+    return { id: `mrt-py-${ordinal}`, name, position, platformLength: 114, dwellSeconds: 30, gateTolerance: .5, structure,
       ...(platformLayout ? { platformLayout } : {}) }
   }) as unknown as PutrajayaRoute['stations']
   const structures: TrackStructure[] = data.sections.map(([start, end, kind]) =>

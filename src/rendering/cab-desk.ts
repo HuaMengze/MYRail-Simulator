@@ -198,8 +198,7 @@ export class CabDesk {
   }
 
   private updateRepeater(state: Snapshot) {
-    const permitted = Math.floor(state.permitted)
-    const key = [state.signals.aspect, state.protection, state.emergency, state.limit, permitted, this.unit].join('/')
+    const key = [state.signals.aspect, state.protection, state.emergency, state.limit, this.unit].join('/')
     if (key === this.repeaterKey) return
     const pen = this.repeaterFace.getContext('2d')!
     const colors = { danger: '#fe7772', caution: '#ffc773', clear: '#71e6a5' }
@@ -208,16 +207,16 @@ export class CabDesk {
     pen.fillRect(0, 0, 384, 224)
     pen.fillStyle = '#243e3b'
     pen.fillRect(16, 46, 352, 3)
-    pen.fillRect(191, 66, 2, 108)
     pen.fillStyle = state.signals.aspect ? colors[state.signals.aspect] : '#59716d'
     pen.beginPath()
     pen.arc(34, 26, 10, 0, 2 * Math.PI)
     pen.fill()
     pen.font = 'bold 19px monospace'
     pen.fillStyle = '#c4d5ce'
-    pen.fillText('LIMIT', 60, 88)
-    pen.fillText('PERMITTED', 240, 88)
-    pen.fillText(this.unit, 154, 200)
+    pen.textAlign = 'center'
+    pen.fillText('LIMIT', 192, 84)
+    pen.fillText(this.unit, 192, 200)
+    pen.textAlign = 'start'
     if (restricted) {
       pen.fillStyle = colors.danger
       pen.fillText('BRAKE', 257, 33)
@@ -225,9 +224,7 @@ export class CabDesk {
     pen.font = 'bold 63px monospace'
     pen.textAlign = 'center'
     pen.fillStyle = '#d6f1e3'
-    pen.fillText(String(state.limit), 91, 154)
-    pen.fillStyle = restricted || state.protection === 'warning' ? colors.caution : '#d6f1e3'
-    pen.fillText(String(permitted), 291, 154)
+    pen.fillText(String(state.limit), 192, 154)
     pen.textAlign = 'start'
     this.repeaterTexture.needsUpdate = true
     this.repeaterKey = key

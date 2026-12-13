@@ -6,7 +6,7 @@ function turn(a, b) {
   return radToDeg * Math.atan2(a.nx * b.nz - a.nz * b.nx, a.nx * b.nx + a.nz * b.nz)
 }
 
-export function checkAlignment(routes, { sampleTrackPoint }, { continuousRail }, layout) {
+export function checkAlignment(routes, { sampleTrackPoint }, { continuousRail, continuousBallast }, layout) {
   for (const route of routes) {
     const label = route.service + ' ' + route.direction
     const frame = route.trackFrame
@@ -40,6 +40,21 @@ export function checkAlignment(routes, { sampleTrackPoint }, { continuousRail },
     const seam = Math.round(peakAt / 546) * 546
     const at = s => ({ ...frame(s), y: route.elevation(s) })
     const exposure = s => .5 + .35 * Math.sin(s / 20)
+    if (route.electrification!=='third-rail') {
+      const a = continuousBallast(route,at,seam-300,seam,exposure)
+      const b = continuousBallast(route,at,seam,seam+300,exposure)
+      for(const field of ['position','color','uv','normal','trackRainExposure']) {
+        const first = a.getAttribute(field).array, second = b.getAttribute(field).array
+        assert.deepEqual(first.slice(-first.length/201),second.slice(0,second.length/201),label+' ballast seam '+field)
+      }
+      for(const bed of [a,b]) {
+        const pos = bed.getAttribute('position')
+        for(let i=0;i<pos.count;i+=9) {
+          assert(pos.getY(i+4)-pos.getY(i)>.45 && pos.getY(i+4)-pos.getY(i+8)>.45)
+        }
+        bed.dispose()
+      }
+    }
     const steel = new MeshBasicMaterial()
     for (const siding of [undefined, () => -6.7]) {
       const span = (a, b) => new Mesh(continuousRail(route, at, a, b, exposure, siding), steel)

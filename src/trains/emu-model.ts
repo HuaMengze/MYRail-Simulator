@@ -4,14 +4,14 @@ import type { ServiceId } from '../routes/services'
 import { erlConsist, visualBogieWheelbase } from './consist'
 import type { ConsistLayout } from './consist'
 import type { PassengerDisplayState, TrainModel } from './model'
-import { buildPassengerCoach, doorCenters, observationCar, observationDoor, seatCameras, windowCenters } from './passenger-coach'
+import { buildPassengerCoach, trafficVestibule, doorCenters, observationCar, observationDoor, seatCameras, windowCenters } from './passenger-coach'
 import type { CoachLayout } from './passenger-coach'
 import { cabLiveryAccents, erlLivery, erlSideMarking } from './erl-livery'
 import { runningGear } from './erl-running-gear'
 import { erlCabEnd } from './erl-cab-end'
 import { OnboardDisplay } from './onboard-display'
 
-function bodyShell(front: boolean, rear: boolean, openSides: boolean, customEnd: boolean) {
+function bodyShell(front: boolean, rear: boolean, openSides: boolean, customEnd: boolean, apertures?: readonly number[]) {
   const sections = [
     [-11, front ? 1.02 : 1.4, front ? 2.32 : 2.72],
     [-9.6, 1.4, 2.72],
@@ -31,6 +31,24 @@ function bodyShell(front: boolean, rear: boolean, openSides: boolean, customEnd:
       if (openSides && section === 1 && (i === 2 || i === 6)) continue
       const next = (i + 1) % 8
       indices.push(root + i, root + next, root + next + 8, root + i, root + next + 8, root + i + 8)
+    }
+  }
+  // For distant metro trains, keep real door openings without loading the
+  // passenger interior. The sill, jambs and lintel stay in the shell batch.
+  if (apertures) {
+    for (const side of [-1,1]) {
+      const wall=(a:number,b:number,bottom:number,top:number)=>{
+        const k=vertices.length/3, x=side*1.4
+        vertices.push(x,bottom,a, x,bottom,b, x,top,b, x,top,a)
+        indices.push(k,k+1,k+2,k,k+2,k+3)
+      }
+      let from=-9.6
+      for(const z of apertures){
+        wall(from,z-.68,1.16,2.4)
+        wall(z-.68,z+.68,2.34,2.4)
+        from=z+.68
+      }
+      wall(from,9.6,1.16,2.4)
     }
   }
   const far = (sections.length - 1) * 8
@@ -92,6 +110,7 @@ export class EmuModel implements TrainModel {
     const sill = appearance.sillColor ? new T.MeshStandardMaterial({ color: appearance.sillColor, roughness: .62 }) : null
     const marking = erl ? erlSideMarking(erl) : undefined
     const interior = withInterior ? buildPassengerCoach(box, band, service === 'express', appearance.coach) : null
+    const vestibule = !withInterior && appearance.coach?.longitudinalSeats ? trafficVestibule(box,appearance.coach) : null
     if (interior) {
       this.display = new OnboardDisplay(box, appearance.serviceName, appearance.bandColor)
       interior.add(this.display.root)
@@ -116,7 +135,14 @@ export class EmuModel implements TrainModel {
       this.cars.push(car)
       this.root.add(car)
       const detailed = withInterior
-      car.add(new T.Mesh(bodyShell(front, rear, detailed, Boolean(erl || appearance.makeCabEnd)), paint))
+      const apertures=!detailed && appearance.coach?.longitudinalSeats ? this.doorCenters : undefined
+      car.add(new T.Mesh(bodyShell(front, rear, detailed || !!apertures, Boolean(erl || appearance.makeCabEnd), apertures), paint))
+      if(vestibule){
+        car.add(index===0 ? vestibule : vestibule.clone())
+        add(car,roof,0,1.115,0,2.8,.09,19.2).name='Metro vestibule floor'
+        add(car,trim,0,2.365,0,2.8,.08,19.2)
+        for(const end of [-1,1])add(car,trim,0,1.75,end*9.55,2.76,1.22,.08)
+      }
       if ((front || rear) && marking && erl) car.add(front ? marking : marking.clone(), cabLiveryAccents(erl, front ? -1 : 1))
       if (interior) car.add(index === 0 ? interior : interior.clone())
       if (gear) car.add(gear.equipment.clone())
@@ -145,8 +171,9 @@ export class EmuModel implements TrainModel {
             this.doors.push({ mesh: leaf, center, sign, side })
             continue
           }
-          const panel = add(car, doorPaint, side * 1.426, 1.63, center, 0.034, 1.46, 0.69)
-          const window = add(car, glass, side * 1.446, 1.94, center, 0.038, 0.59, 0.39)
+          const panel = add(car, doorPaint, side * (apertures?1.455:1.426), 1.63, center, 0.034, 1.46, 0.69)
+          if(apertures)panel.name='Metro traffic door'
+          const window = add(car, glass, side * (apertures?1.477:1.446), 1.94, center, 0.038, 0.59, 0.39)
           this.doors.push({ mesh: panel, center, sign, side }, { mesh: window, center, sign, side })
           if (!appearance.doorColor) {
             const stripe = add(car, band, side * 1.448, 1.414, center, .010, .086, .69)

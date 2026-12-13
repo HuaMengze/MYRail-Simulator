@@ -6,7 +6,7 @@ function printBoard(info: ErlPlatformInfo, overhead: boolean, transfer: boolean)
   canvas.width = 768
   canvas.height = 224
   const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#101923'
+  ctx.fillStyle = info.name === 'Bandar Tasik Selatan' ? '#762343' : '#101923'
   ctx.fillRect(0, 0, 768, 224)
   ctx.fillStyle = info.platform === 'B' ? '#247c81' : '#ad3d72'
   ctx.fillRect(0, 0, 11, 224)

@@ -124,6 +124,11 @@ export class StationClearance {
       const from = station.position - station.platformLength / 2 - 3
       const to = station.position + station.platformLength / 2 + 3
       this.addSections(track, from, to, platformEnvelope(station))
+      if(station.id==='terminal1'){
+        const approaches={left:-3.15,right:7.06}
+        this.addSections(track,from-22,from,approaches)
+        this.addSections(track,to,to+22,approaches)
+      }
       if (route.fullSceneryClearance) this.addSections(track, from, to, platformEdges, this.surfaceSections, -.35, 7.09)
     }
     for (const [from, to, type] of structures) {

@@ -11,7 +11,8 @@ const leverActions = {
 } as const
 
 type CabGesture = {
-  control: CabControl
+  control: CabControl | 'look'
+  x: number
   run: object
   pointer: number
   anchor: number
@@ -20,17 +21,22 @@ type CabGesture = {
 export function useCabPointer(
   activeRun: () => object | undefined,
   pick: (x: number, y: number) => CabControl | undefined,
+  turn: (dx:number,dy:number,width:number)=>void,
+  center: ()=>void,
   dispatch: (action: Action | 'horn', steps?: number) => void,
 ): HTMLAttributes<HTMLDivElement> {
   const gesture = useRef<CabGesture | undefined>(undefined)
   return {
+    onDoubleClick(event) {
+      if (activeRun() && !pick(event.clientX,event.clientY)) center()
+    },
     onPointerDown(event) {
       if (gesture.current || event.button !== 0 || !event.isPrimary) return
       const run = activeRun()
       const control = run && pick(event.clientX, event.clientY)
-      if (!run || !control) return
+      if (!run) return
       event.preventDefault()
-      gesture.current = { control, run, pointer: event.pointerId, anchor: event.clientY }
+      gesture.current = { control: control ?? 'look', x:event.clientX, run, pointer: event.pointerId, anchor: event.clientY }
       event.currentTarget.setPointerCapture(event.pointerId)
     },
     onPointerMove(event) {
@@ -38,7 +44,7 @@ export function useCabPointer(
       if (!drag) {
         if (event.pointerType === 'mouse') {
           const target = activeRun() && pick(event.clientX, event.clientY)
-          event.currentTarget.style.cursor = target === 'power' || target === 'brake' ? 'ns-resize' : target ? 'pointer' : ''
+          event.currentTarget.style.cursor = target === 'power' || target === 'brake' ? 'ns-resize' : target ? 'pointer' : 'grab'
         }
         return
       }
@@ -48,6 +54,13 @@ export function useCabPointer(
         return
       }
       const { control } = drag
+      if (control==='look') {
+        event.currentTarget.style.cursor='grabbing'
+        turn(event.clientX-drag.x,event.clientY-drag.anchor,event.currentTarget.clientWidth)
+        drag.x=event.clientX
+        drag.anchor=event.clientY
+        return
+      }
       if (control !== 'power' && control !== 'brake') return
       const steps = Math.trunc((event.clientY - drag.anchor) / dragNotch[control])
       if (!steps) return
@@ -60,7 +73,8 @@ export function useCabPointer(
       if (!drag || drag.pointer !== event.pointerId) return
       gesture.current = undefined
       const { control } = drag
-      if (drag.run === activeRun() && control !== 'power' && control !== 'brake'
+      event.currentTarget.style.cursor=''
+      if (control!=='look' && drag.run === activeRun() && control !== 'power' && control !== 'brake'
         && pick(event.clientX, event.clientY) === control) dispatch(control)
     },
     onPointerCancel(event) {

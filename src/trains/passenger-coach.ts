@@ -38,6 +38,33 @@ function boxBatch(parent: T.Group, geometry: T.BufferGeometry, material: T.Mater
   parent.add(batch)
 }
 
+// Low-detail through view for a stopped train on the adjacent track.
+// Keep the door paths and the centre aisle clear on both sides.
+export function trafficVestibule(box:T.BufferGeometry,layout:CoachLayout) {
+  const interior=new T.Group()
+  interior.name='Metro traffic vestibule'
+  const seats:Size[]=[],steel:Size[]=[],fixtures:Size[]=[],panes:Size[]=[]
+  for(const side of [-1,1]){
+    for(const z of layout.windows){
+      seats.push([side*1.04,1.43,z,.44,.12,2.35],[side*1.25,1.64,z,.1,.41,2.35])
+      steel.push([side*1.08,1.27,z,.28,.26,2.24])
+      panes.push([side*1.38,1.86,z,.025,.52,1.28])
+    }
+    for(const z of layout.doors){
+      steel.push([side*.44,1.74,z+.86,.035,1.17,.035])
+      for(const d of [-1,1])steel.push([side*1.34,1.74,z+d*.717,.07,1.2,.049])
+      fixtures.push([side*1.29,1.164,z,.18,.012,1.34])
+    }
+    steel.push([side*.44,2.25,0,.036,.036,18.9])
+    fixtures.push([side*.72,2.31,0,.18,.026,18.95])
+  }
+  boxBatch(interior,box,finish('#23756f',.32),seats,'Metro benches')
+  boxBatch(interior,box,finish('#b5bebf',.27),steel,'Metro grab rails')
+  boxBatch(interior,box,finish('#f9f3da',.64),fixtures,'Metro ceiling and step lights')
+  boxBatch(interior,box,finish('#324753'),panes,'Metro inside windows')
+  return interior
+}
+
 function finish(color: string, glow = .13) {
   return new T.MeshStandardMaterial({ color, roughness: .82, emissive: color, emissiveIntensity: glow })
 }

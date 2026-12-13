@@ -12,6 +12,7 @@ export interface Siding {
   readonly end: number
 }
 export interface TrafficTrain {
+  readonly dwell?: { readonly elapsed: number; readonly remaining: number }
   readonly id: string
   readonly service?: string
   readonly front: number

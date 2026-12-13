@@ -1,3 +1,5 @@
+import { checkLighting } from './check-lighting.mjs'
+import { checkBandar } from './check-bandar.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { BoxGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
@@ -33,6 +35,7 @@ try {
     vite.ssrLoadModule('/src/rendering/putrajaya-platform.ts'),
   ])
   const allRoutes = [...Object.values(railway.serviceRoutes).flatMap(Object.values), ...Object.values(mrt.putrajayaRoutes)]
+  checkLighting(await vite.ssrLoadModule('/src/rendering/station-lighting.ts'),allRoutes)
   checkAlignment(allRoutes, await vite.ssrLoadModule('/src/routes/alignment.ts'),
     await vite.ssrLoadModule('/src/rendering/continuous-rail.ts'), platformLayout)
   const { destinationFor, updateTrafficExterior } = await vite.ssrLoadModule('/src/rendering/train-exterior.ts')
@@ -600,7 +603,7 @@ for (const route of [...Object.values(serviceRoutes.transit), ...Object.values(s
   const view = Object.assign(Object.create(railwayView.RailwayView.prototype), {
     route, corridor, structures, playerTrain: train, playerFrontOffset: placement.trainFrontOffset(route, train.layout),
     shelter: new weatherShelter.RailwayWeatherShelter(route, structures),
-    surfaceSet: { get: () => null }, makeErlWayfinding() {}, sign(group) { group.add(new Group()) },
+    makeErlWayfinding() {}, sign(group) { group.add(new Group()) },
   })
   for (const index of route.calls) {
     const station = route.stations[index], scene = new Group()
@@ -709,6 +712,7 @@ for (const [service, directions] of Object.entries(serviceRoutes)) {
 }
 console.log('ERL head, tail and door margins passed on both services in both directions, including ±12 m.')
 checkMidValley(routes, model, ground, renderedStructures, makeMappedScenery)
+checkBandar(routes, model, ground, renderedStructures, makeMappedScenery)
 for (const route of Object.values(routes)) {
   const structures = renderedStructures(route)
   const frame = s => ground.corridorFrame(route,model,s)
@@ -956,6 +960,33 @@ for (const [style, layer] of [['road', 1], ['walk', 1], ['footway', 0], ['rail',
           const hits = new Raycaster(origin, direction, 0, .24).intersectObjects(supportingMeshes, false)
           assert(hits.length > 0, route.direction + ' ' + station.name + ': ' + label)
         }
+        if (id === 'bandar') {
+          const vault = scene.getObjectByName('Bandar vaulted roof')
+          assert(vault)
+          const edge = scene.getObjectByName('Bandar glazed rail')
+          const shade = scene.getObjectByName('Bandar column contact')
+          const columns = scene.getObjectByName('Station canopy column')
+          assert(edge.isInstancedMesh && edge.material.transparent && edge.count>100)
+          assert.equal(shade.count,columns.count)
+          const placementMatrix = new Matrix4()
+          for (let i=0;i<edge.count;i++) {
+            edge.getMatrixAt(i,placementMatrix)
+            const p = new Vector3().setFromMatrixPosition(placementMatrix)
+            const down = new Raycaster(p,new Vector3(0,-1,0),0,.9)
+            assert(down.intersectObjects(scene.getObjectsByProperty('name','Station platform deck')).length,
+              'Glazed screen must stand inside the boarding deck')
+          }
+          const crown = (s,x) => {
+            const origin = view.track(s,x,10)
+            const hit = new Raycaster(origin, new Vector3(0,-1,0)).intersectObject(vault)[0]
+            assert(hit, 'Bandar roof gap')
+            return hit.point.y
+          }
+          for (const offset of [-93,0,93]) {
+            const s = station.position + offset
+            assert(crown(s,-5.2) > crown(s,-2.05)+1.25)
+          }
+        }
         const canopies = scene.getObjectsByProperty('name', 'Station canopy')
         if (id !== 'terminal1') {
           const boards = scene.getObjectsByProperty('name', 'ERL suspended wayfinding')
@@ -1018,8 +1049,9 @@ for (const [style, layer] of [['road', 1], ['walk', 1], ['footway', 0], ['rail',
     const isMrt = route.electrification === 'third-rail'
     const source = isMrt ? mrtTerrain : model
     const structures = renderedStructures(route)
-    const playerFrontOffset = placement.trainFrontOffset(route, mrtTrain.layout)
-    const view = Object.assign(Object.create(prototype), { route, corridor: source, structures, playerFrontOffset })
+    const playerTrain = isMrt ? mrtTrain : erlFleet.createErlFleet('transit').player
+    const playerFrontOffset = placement.trainFrontOffset(route, playerTrain.layout)
+    const view = Object.assign(Object.create(prototype), { route, corridor: source, structures, playerTrain, playerFrontOffset })
     const station = route.stations.find(stop => stop.id === (isMrt ? 'mrt-py-35' : 'terminal1'))
     const scene = new Group()
     if (isMrt) {
@@ -1037,9 +1069,10 @@ for (const [style, layer] of [['road', 1], ['walk', 1], ['footway', 0], ['rail',
     const half = station.platformLength / 2
     for (let s = Math.max(0, station.position - half - 50); s <= Math.min(route.length, station.position + half + 50); s += 2) {
       const platform = overviewPlatformAt(route.stations, s)
+      const chase = view.chaseEye(s)
       for (const [eye, target] of [
         [view.overviewEye(s, platform), view.track(s + playerFrontOffset, 0, 1.8)],
-        [view.chaseEye(s), view.track(s + playerFrontOffset + 5, 0, 2.45)],
+        [chase, view.track(chase[0] + 21, 0, 2.26)],
       ]) {
         const origin = view.track(...eye)
         const line = target.clone().sub(origin)
@@ -1211,11 +1244,19 @@ for (const [route, starts] of [[routes.airport, [1092, 4914, 20748]], [routes.ci
     const land = new Mesh(terrain, new MeshBasicMaterial({ side: DoubleSide }))
     view.makeScenery(group, start, end, region, terrain)
     let instances = 0
-    for (const mesh of group.children) {
+    group.updateMatrixWorld(true)
+    for (const mesh of group.getObjectsByProperty('isInstancedMesh',true)) {
       const positions = mesh.geometry.getAttribute('position')
       for (let i = 0; i < mesh.count; i++) {
         instances++
         mesh.getMatrixAt(i, matrix)
+        matrix.premultiply(mesh.matrixWorld)
+        if (mesh.name==='Verge grass') {
+          const root = new Vector3().setFromMatrixPosition(matrix)
+          const hit = new Raycaster(root.clone().add(new Vector3(0,.1,0)),new Vector3(0,-1,0),0,.13).intersectObject(land)
+          assert(hit.length && Math.abs(hit[0].point.y-root.y)<.025,'Grass root is outside the sampled triangle')
+          assert(!model.occupied(region,root.x,root.z,.54),'Grass on a road, building or rail')
+        }
         if (mesh.geometry.type === 'CylinderGeometry') {
           const base = new Vector3(0, -.5, 0).applyMatrix4(matrix)
           base.y += 1

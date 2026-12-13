@@ -1,3 +1,4 @@
+import { buildMrtBore } from './mrt-bore'
 import * as T from 'three'
 import type { RailRoute, TrackStructure } from '../routes/model'
 import { tunnelSpans } from '../routes/rail-cover'
@@ -45,6 +46,7 @@ export function tunnelCeilingAtTrackLevel(route: RailRoute, position: number, ra
 }
 
 export function makeTunnelShell(group: T.Group, route: RailRoute, track: Track, from: number, to: number, portalStart: boolean, portalEnd: boolean, finish?: T.Texture) {
+  if(route.electrification==='third-rail')buildMrtBore(group,route,track,from,to)
   const positions: number[] = [], indices: number[] = [], divider: number[] = []
   const color: number[] = [], uv: number[] = []
   const topColor = new T.Color('#384149'), wallColor = new T.Color('#424c53')

@@ -68,3 +68,7 @@
 2. 在 `trains` 提供车辆质量、牵引、制动、阻力和编组参数。模型按 `TrainModel` 暴露车组根节点、逐节车厢及门动画，位置和转向由渲染层处理。
 3. 在应用组装入口接入线路、列车和可用模式。新增服务的本地化、地景、广播和时刻表归对应内容模块。当前 ERL 使用 `gameplay/erl-catalog.ts` 登记线路和车型，`trains/erl-fleet.ts` 创建车队，界面负责组合地景来源和四语资料。其他铁路可通过自己的内容目录和 `ScenerySource` 接入。独立线路和车型已通过模拟测试，尚无通用 MOD 安装入口。
 4. 按 `pnpm build`、`pnpm test` 和浏览器运行路径验证。可在 `tests/check-line.mjs` 参考独立线路和车型的验证案例。无需修改核心运行或运动计算。
+
+## 场景美术
+
+[近景材质与验收](docs/SCENE-ART.md) 记录地表、住宅和样板站的精度及复现命令。`landscape-materials.ts` 与 `rail-surfaces.ts` 按视图管理贴图，`city-facades.ts` 投影房间，`residential-details.ts` 构建实体附件与屋面。换乘建筑由 `bandar-interchange.ts` 根据地图坐标生成，`bandar-platform.ts` 沿轨道生成站棚，`station-lighting.ts` 复用太阳、天气和画质级别，控制全线镜头附近的日照与环境反光。`verge-grass.ts` 实现草地分级，`canopy-leaves.ts` 构建枝叶贴图及几何，`continuous-rail.ts` 生成钢轨和 ERL 主线的连续道床。

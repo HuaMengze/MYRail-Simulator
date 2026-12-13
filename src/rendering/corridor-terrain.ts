@@ -39,7 +39,9 @@ function clearTerrainFaces(coords: number[], colors: number[], indices: number[]
 export function corridorTerrainGeometry(route: RailRoute, corridor: ScenerySource, structures: readonly TrackStructure[],
   frame: (s: number) => ReturnType<typeof corridorFrame>, start: number, end: number, region: Region, clearance?: StationClearance) {
   const coords: number[] = [], colors: number[] = [], indices: number[] = []
-  const offsets = [-850,-620,-450,-360,-250,-180,-128,-96,-72,-54,-40,-30,-24,-18,-13,-9,-7,-5,0,5,7,9,13,18,24,30,40,54,72,96,128,180,250,360,450,620,850]
+  // Long triangles across the verge used to bridge dips in the surveyed road deck.
+  const verge = [5,7,9,13,18,24,30,...Array.from({length:40},(_,i)=>38+i*8),380,410,450,520,620,850]
+  const offsets = [...verge.map(x=>-x).reverse(),0,...verge]
   for (let s = start, row = 0; s <= end; s += 7, row++) {
     const center = frame(s)
     const covered = structures.some(([a, b, kind]) => kind === 'tunnel' && s >= a && s < b)
@@ -47,7 +49,8 @@ export function corridorTerrainGeometry(route: RailRoute, corridor: ScenerySourc
       const point = { x: center.x + offset * center.nx, z: center.z + offset * center.nz,
         y: center.y + groundOffset(route, corridor, structures, center, s, offset) }
       coords.push(point.x, point.y, point.z)
-      const variation = 0.5 + 0.5 * Math.sin(s * 1.89 + offset * 2.48 + Math.sin(s * 0.63 + offset))
+      const variation = 0.5 + .19*Math.sin(point.x*.037+Math.cos(point.z*.052))
+        + .18*Math.cos(point.z*.017-point.x*.013) + .09*Math.sin(point.x*.19+point.z*.11)
       const cover = corridor.cover(region, point.x, point.z)
       if (cover === 'lake' && Math.abs(offset) > 11) coords[coords.length - 2] -= 0.95
       const color = new Color().setHSL(0.235 + variation * 0.065, 0.38 + variation * 0.18, 0.125 + variation * 0.085)

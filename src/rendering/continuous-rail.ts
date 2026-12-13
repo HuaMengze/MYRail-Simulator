@@ -68,3 +68,48 @@ export function continuousRail(route: RailRoute, frameAt: (s: number) => Frame, 
   geometry.setIndex(new BufferAttribute(index, 1))
   return geometry
 }
+
+// ERL crib and shoulders. Shared end rings follow the same sampled frames as
+// the steel. The ballast falls away outside the sleepers into the subgrade.
+const bedProfile = [
+  [-1.915,-.64,-.64,.77,.63],[-1.385,-.174,-.51,.86,.92],
+  [-1.165,-.116,-.12,.99,1],[-.755,-.116,0,1,.73],[0,-.118,0,1,.85],
+  [.755,-.116,0,1,.73],[1.165,-.116,.12,.99,1],
+  [1.385,-.174,.51,.86,.92],[1.915,-.64,.64,.77,.63],
+] as const
+
+export function continuousBallast(route:RailRoute, frameAt:(s:number)=>Frame, from:number, to:number,
+  exposure:(from:number,to:number)=>number) {
+  const stride=2*bedProfile.length, rows=Math.ceil((to-from)/1.5)+1
+  const vertices=rows*stride
+  const xyz=new Float32Array(vertices*3), normals=new Float32Array(vertices*3)
+  const tints=new Float32Array(vertices*3), uv=new Float32Array(vertices*2)
+  const wet=new Float32Array(vertices), faces:number[]=[]
+  let i=0
+  for(let row=0;row<rows;row++) {
+    const s=row===rows-1 ? to : from+(to-from)*row/(rows-1)
+    const f=frameAt(s), sky=exposure(s,s)
+    for (const opposite of [false,true]) {
+      const center=opposite ? opposingTrackOffset(route,s) : 0
+      const level=f.y+(opposite ? opposingTrackHeight(route,s) : 0)
+      for(const [x,h,right,up,tone] of bedProfile) {
+        const lateral=center+x
+        xyz.set([f.x+f.nx*lateral,level+h,f.z+f.nz*lateral],i*3)
+        normals.set([f.nx*right,up,f.nz*right],i*3)
+        tints.set([tone,tone,tone],i*3)
+        uv.set([(x+(opposite ? .4 : 0))/1.82,s/1.82],i*2)
+        wet[i]=sky
+        if(row && i%bedProfile.length!==0) faces.push(i-stride-1,i-stride,i,i-stride-1,i,i-1)
+        i++
+      }
+    }
+  }
+  const geometry=new BufferGeometry()
+  geometry.setAttribute('position',new BufferAttribute(xyz,3))
+  geometry.setAttribute('normal',new BufferAttribute(normals,3))
+  geometry.setAttribute('color',new BufferAttribute(tints,3))
+  geometry.setAttribute('uv',new BufferAttribute(uv,2))
+  geometry.setAttribute('trackRainExposure',new BufferAttribute(wet,1))
+  geometry.setIndex(faces)
+  return geometry
+}

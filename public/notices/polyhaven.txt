@@ -1,0 +1,23 @@
+Concrete Floor 02 by Rob Tuytel, Poly Haven, CC0 1.0
+https://polyhaven.com/a/concrete_floor_02
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+Local unmodified 1k JPGs, 2 m x 2 m. Diffuse = diff, nor_gl = OpenGL normal,
+arm = ambient occlusion (R), roughness (G), metallic (B).
+Source files https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_02/
+
+Charlotte Baglioni, Poly Haven, CC0 1.0. Unmodified 1k JPGs.
+Leafy Grass, 2 m, diffuse, OpenGL normal and packed ARM
+https://polyhaven.com/a/leafy_grass
+Grass Ground, 2.51 m, diffuse
+https://polyhaven.com/a/grass_ground
+Plastered Wall 02, 2.23 m, diffuse
+https://polyhaven.com/a/plastered_wall_02
+
+Palm Bark by Charlotte Baglioni, 1.86 m, unmodified 1k JPG diffuse, CC0 1.0
+https://polyhaven.com/a/palm_bark
+Bark Brown 01 by Rob Tuytel, 1 m, unmodified 1k JPG diffuse, CC0 1.0
+https://polyhaven.com/a/bark_brown_01
+
+Asphalt 04, photo by Sergej Majboroda, processing by Jenelle van Heerden, 4.04 m, unmodified 1k JPG Diffuse, arm and nor_gl, CC0 1.0
+https://polyhaven.com/a/asphalt_04

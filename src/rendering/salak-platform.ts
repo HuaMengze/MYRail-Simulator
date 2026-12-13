@@ -94,6 +94,7 @@ function makeCanopy(group: T.Group, track: Track, center: number, inner: number,
     emissive: '#a3abb1', emissiveIntensity: .28,
   }), .28, .12))
   sheet.name = 'Salak Tinggi wave canopy'
+  sheet.castShadow = true
   group.add(sheet)
   const trim = new T.BufferGeometry()
   trim.setAttribute('position', new T.Float32BufferAttribute(fascia, 3))

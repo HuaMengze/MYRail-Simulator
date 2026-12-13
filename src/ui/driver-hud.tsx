@@ -1,4 +1,4 @@
-import { AudioLines, CloudRain, DoorClosed, DoorOpen, Expand, Map, Minus, Plus, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { AudioLines, CloudRain, DoorClosed, DoorOpen, Expand, Map, Minus, Plus, TriangleAlert } from 'lucide-react'
 import { interfaceText } from '../locales/interface'
 import type { CSSProperties } from 'react'
 import type { Action, Snapshot } from '../engine/simulation'
@@ -29,6 +29,8 @@ export function DriverHud({ state, route, locale, passenger, controls, wipers, r
   const from = route.stations[startIndex].position
   const progress = Math.max(0, Math.min(1, (state.position - from) / Math.max(route.length - from, 1)))
   const ended = state.phase === 'complete' || state.phase === 'overrun'
+  const gateTolerance = route.stations[state.stationIndex].gateTolerance
+  const docking = gateTolerance !== undefined && state.phase === 'approach' && state.remaining < 50
   const stopped = state.phase === 'dwelling'
   const restricted = state.protection === 'intervening'
   const occupied = state.traffic?.occupyingAhead || (passenger && awaitingPassengerClearance(route, state))
@@ -66,7 +68,7 @@ export function DriverHud({ state, route, locale, passenger, controls, wipers, r
       </div>
     </section>}
     <aside className="drive-hud" aria-label={t.speed}>
-      <div className={passenger ? "hud-top ride-summary" : "hud-top"}>
+      <div className="hud-top">
         <div className={'hud-speed' + (speed > state.limit + 0.5 ? ' is-fast' : '')}>
             <svg viewBox="0 0 90 78" aria-hidden="true">
               <path className="speed-track" pathLength="100" d="M15 70 A39 39 0 1 1 75 70"/>
@@ -74,10 +76,10 @@ export function DriverHud({ state, route, locale, passenger, controls, wipers, r
               <path className="speed-ticks" pathLength="100" strokeDasharray="1 4" d="M20 66 A32 32 0 1 1 70 66"/>
             </svg>
             <strong data-testid="speed">{Math.round(speed)}</strong><small>{t.speedUnit}</small></div>
-        {!passenger && <strong className="hud-limit" title={t.limit} data-testid="limit" aria-label={t.limit + ' ' + state.limit + ' ' + t.speedUnit}>{state.limit}</strong>}
+        <strong className="hud-limit" title={t.limit} data-testid="limit" aria-label={t.limit + ' ' + state.limit + ' ' + t.speedUnit}>{state.limit}</strong>
         <div className="hud-stop">
-          <small>{stopHeading(state.phase, locale)}</small><strong data-testid="station">{route.stations[state.stationIndex].name}</strong>
-          <span data-testid="remaining" title={stopped ? lineText[locale].dwell : t.distance}>{stopped ? formatClock(Math.ceil(state.dwellRemaining)) : formatDistance(state.remaining, locale)}</span>
+          <small>{docking ? 'STOP ±' + gateTolerance.toLocaleString(locale) + ' m' : stopHeading(state.phase, locale)}</small><strong data-testid="station">{route.stations[state.stationIndex].name}</strong>
+          <span data-testid="remaining" title={stopped ? lineText[locale].dwell : t.distance}>{stopped ? formatClock(Math.ceil(state.dwellRemaining)) : formatDistance(state.remaining, locale, gateTolerance !== undefined)}</span>
         </div>
       </div>
       {!passenger && <div className="hud-readings">
@@ -85,7 +87,6 @@ export function DriverHud({ state, route, locale, passenger, controls, wipers, r
           <i aria-hidden="true" /><strong data-testid="signal-aspect">{state.signals.aspect ? signal[state.signals.aspect] : '—'}</strong>
           {state.signals.next && <span>{formatDistance(state.signals.distance, locale)}</span>}
         </span>
-        <span className="permitted" title={signal.supervised} aria-label={signal.supervised + ' ' + Math.floor(state.permitted) + ' ' + t.speedUnit}><ShieldCheck size={14} />{Math.floor(state.permitted)} {t.speedUnit}</span>
         {state.nextLimit !== null && !state.doors && <span title={t.upcoming}>{state.nextLimit < state.limit ? '↘' : '↗'} {state.nextLimit} · {formatDistance(state.limitDistance, locale)}</span>}
         {state.railGrip < .97 && <span data-testid="rail-grip">{climate.wetRail} {Math.round(state.railGrip * 100)}%</span>}
         {state.adhesion !== 'normal' && <span className="hud-adhesion" data-testid="rail-adhesion">{climate[state.adhesion]}</span>}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { version } from '../../package.json'
 import {
-  Layers3, Menu, Camera, Play, Settings2, ArrowRight, Volume2, VolumeX, Keyboard, SlidersHorizontal, CircleHelp, History, HardDrive, Map, MapPin, Megaphone, Armchair,
+  Menu, Camera, Play, Settings2, ArrowRight, Volume2, VolumeX, Keyboard, SlidersHorizontal, CircleHelp, History, HardDrive, Map, MapPin, Megaphone, Armchair,
   Maximize, Minimize, RotateCcw, ScanEye, TrainFront, TriangleAlert, Trophy, X,
 } from 'lucide-react'
 import { interfaceText } from '../locales/interface'
@@ -18,7 +18,7 @@ import type { Action, Notice, Snapshot } from '../engine/simulation'
 import type { CameraMode, RailwayView } from '../rendering/railway-view'
 import { TrainAudio } from '../audio/sound'
 import type { ListeningPosition } from '../audio/sound'
-import { lineText, locales, messages } from '../locales/messages'
+import { lineText, locales, messages, stoppingText } from '../locales/messages'
 import { signalText } from '../locales/signals'
 import { formatServiceClock } from '../gameplay/timetable'
 import { findDiagram, publishedDiagrams } from '../gameplay/erl-timetable'
@@ -47,7 +47,6 @@ import type { Announcement } from '../audio/announcements'
 import { platformApproachCue, stationSpeakerPosition } from '../audio/station-announcements'
 import { drivePassengerTrain, parseRideSpeed, rideSpeeds } from '../gameplay/passenger'
 import { passengerText } from '../locales/passenger'
-import type { SeatView } from '../trains/model'
 import { photoKeys } from '../rendering/photo-camera'
 import type { PhotoDirection } from '../rendering/photo-camera'
 import { photoText } from '../locales/photo'
@@ -160,9 +159,7 @@ export function App() {
   })
   const rideSpeedRef = useRef(rideSpeed)
   const passengerRef = useRef(false)
-  const [seat, setSeat] = useState<SeatView>('leftSeat')
   const [coach, setCoach] = useState<number | null>(null)
-  const [inspection, setInspection] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [setup, setSetup] = useState<RunSetupValues | null>(null)
   const [automaticScreenControls, setAutomaticScreenControls] = useState(() => matchMedia(screenControlsQuery).matches)
@@ -196,7 +193,7 @@ export function App() {
   const feedbackTimer = useRef(0)
   const subtitleTimer = useRef(0)
   const platformTimer = useRef(0)
-  const t = messages[locale]
+  const t = useMemo(() => stoppingText(locale, route.stations[state.stationIndex].gateTolerance), [locale, route, state.stationIndex])
   const line = lineText[locale]
   const signal = signalText[locale]
   const schedule = timetableText[locale]
@@ -218,8 +215,6 @@ export function App() {
   const assessment = useMemo(() => state.phase === 'complete' && !passenger
     ? assessRun(state.scores, punctuality, state.energyKWh, isErlRoute(route) ? erlTractionReference(route, startIndex, vehicle) : undefined)
     : null, [state.phase, state.scores, state.energyKWh, punctuality, passenger, route, startIndex, vehicle])
-  const underground = viewRef.current?.cabInTunnel(state.position)
-    ?? route.structures.some(([from, to, kind]) => kind === 'tunnel' && state.position >= from && state.position < to)
   const hint = state.signalPassed ? signal.signalFailed
     : feedback === 'waitSchedule' || (state.timetable && state.timetable.waitRemaining > 0 && state.phase === 'ready') ? schedule.waitSchedule
     : feedback === 'waitDwell' ? line.waitDwell
@@ -311,11 +306,8 @@ export function App() {
     const host = hostRef.current
     let cancelled = false
     let preparingView: RailwayView | undefined
-    let sceneLabel: string | null = null
-    setCameraMode(passengerRef.current ? 'passenger' : 'cab')
-    setSeat('leftSeat')
+    setCameraMode('cab')
     setCoach(null)
-    setInspection(null)
     setSceneError(null)
     if (benchmark || journey) setBenchmarkReport(null)
     setLoading(true)
@@ -358,7 +350,7 @@ export function App() {
         if (obsolete()) return
         preparingView = undefined
         viewRef.current = view
-        setCameraMode(passengerRef.current ? 'passenger' : 'cab')
+        setCameraMode('cab')
         setCoach(view.currentCoach)
         needsFrame = true
       } catch (error) {
@@ -514,12 +506,13 @@ export function App() {
       }
       const view = viewRef.current
       const movingTraffic = view?.hasMovingAdjacentTrains
-        || cached.traffic?.trains.some(train => train.speed > 0 && Math.abs(train.front - cached.position) < 1530)
+        || cached.traffic?.trains.some(train => Math.abs(train.front - cached.position) < 1530 &&
+          (train.speed > 0 || (train.dwell && (train.dwell.elapsed < 1.6 || train.dwell.remaining < 2))))
       const fastWeather = (frameWeather.rain > .025 && exposedToRain)
         || view?.glassAnimationActive || (view?.inCab && frameWeather.wipers === 'on')
       const environmentPaint = Math.floor(simRef.current.simulatedSeconds * (fastWeather ? 60 : 5))
       let measuredWork: RenderWork | undefined
-      if (needsFrame || cached.speed > 0 || position !== cached.position || movingTraffic || now < animateDoorsUntil ||
+      if (needsFrame || view?.look.dirty || cached.speed > 0 || position !== cached.position || movingTraffic || now < animateDoorsUntil ||
         environmentPaint !== lastEnvironmentPaint || worldSecond !== lastWorldPaint) {
         const current = publish ? cached : simRef.current.state
         position = current.position
@@ -542,8 +535,6 @@ export function App() {
         }
         lastEnvironmentPaint = environmentPaint
         lastWorldPaint = worldSecond
-        const label = viewRef.current?.inspectionName ?? null
-        if (label !== sceneLabel) { sceneLabel = label; setInspection(label) }
         needsFrame = false
       }
       if (journey && view && !document.hidden && cached.elapsed > 0) {
@@ -651,8 +642,8 @@ export function App() {
       const riding = passengerRef.current
       view.setQuality(graphics)
       view.setSpeedUnit(unit)
-      // A same-route launch keeps the chosen seat or exterior camera.
-      if (viewRef.current !== view) view.setView(riding ? 'passenger' : 'cab')
+      // Start a new run facing forward.
+      if (viewRef.current !== view) view.setView('cab')
       view.draw(sim.state, environmentFor())
       await view.waitForInitialFrame(obsolete)
       if (sim === simRef.current && settings === environmentRef.current && graphics === qualityRef.current
@@ -749,7 +740,6 @@ export function App() {
     try {
       await afterLoadingPaint()
       await prepareRunFrame(view, obsolete)
-      if (!obsolete()) setInspection(view.inspectionName)
     } catch (error) {
       if (obsolete()) return
       console.warn('Could not prepare the railway scene for this run', error)
@@ -805,8 +795,7 @@ export function App() {
     announceWeather(environmentFor(now))
     if (nextRoute === route && viewRef.current) {
       viewRef.current.resetWeatherEffects()
-      if (changedRide) setCameraMode(viewRef.current.setView(ride ? 'passenger' : 'cab'))
-      setSeat(viewRef.current.currentSeat)
+      if (changedRide || ride) setCameraMode(viewRef.current.setView('cab'))
       setCoach(viewRef.current.currentCoach)
       void prepareRunView(viewRef.current, sim)
     }
@@ -919,11 +908,10 @@ export function App() {
     if (!viewRef.current || preparingRun.current) return
     setCameraMode(viewRef.current.toggleView())
     drawScene(simRef.current.state)
-    setInspection(viewRef.current.inspectionName)
   }
   function changeSeat() {
     if (!viewRef.current || !viewRef.current.insideTrain || viewRef.current.inCab) return
-    setSeat(viewRef.current.nextSeat())
+    viewRef.current.nextSeat()
     drawScene(simRef.current.state)
   }
   function changeCoach(next: number) {
@@ -1010,10 +998,12 @@ export function App() {
     <Megaphone size={17} /><div><p lang="ms">{caption.ms}</p><p lang="en">{caption.en}</p></div>
   </div>
   const cabPointer = useCabPointer(
-    () => !preparingRun.current && !passengerRef.current && !photoRef.current && viewRef.current?.inCab
+    () => !preparingRun.current && !photoRef.current && viewRef.current
       && !menuRef.current?.open && !routeRef.current?.open && !helpRef.current?.open
       && !historyRef.current?.open && !checkpointRef.current?.open && !ended ? simRef.current : undefined,
-    (x, y) => viewRef.current?.cabControlAt(x, y),
+    (x, y) => passengerRef.current ? undefined : viewRef.current?.cabControlAt(x, y),
+    (dx,dy,width) => viewRef.current?.look.drag(cameraMode,dx,dy,width),
+    () => viewRef.current?.look.reset(),
     (action, steps) => action === 'horn' ? playHorn() : apply(action, steps),
   )
   const transferActions = transferOptions.map(({ route, startIndex }) => (
@@ -1030,7 +1020,7 @@ export function App() {
     <main className={'layout' + (photo ? ' photo-active' : '')} ref={frameRef}>
       <div className="drive-layout">
         <section data-map-service={route.serviceId} className={'viewport' + (photo ? ' photo-viewport' : '') + (manualDashboard ? ' manual-dashboard' : '')} aria-label={photo ? photography.title : t.viewport}>
-          <div className={cameraMode === 'cab' && !photo && !passenger ? 'scene cab-scene' : 'scene'} ref={hostRef} data-testid="scene" {...cabPointer} />
+          <div className={photo ? 'scene' : 'scene cab-scene'} data-camera={cameraMode} ref={hostRef} data-testid="scene" {...cabPointer} />
           {photo && <PhotoPanel locale={locale} compact={automaticScreenControls} clean={photoClean} failed={photoFailed} toggleClean={() => setPhotoClean(value => !value)}
             close={togglePhoto} capture={() => void savePhoto()} move={movePhoto} rotate={rotatePhoto} zoom={zoomPhoto} />}
           {loading && <div className="scene-message" role="status" data-testid="scene-loading"><RailMark /><span>{route.service}</span><i />{t.loading}</div>}
@@ -1042,10 +1032,8 @@ export function App() {
               <div><h1 className="service-name">{route.service}</h1><small>{origin.name} <ArrowRight size={12} /> {destination.name}</small></div>
             </div>
             <div className="view-tags">
-              {cameraMode !== 'cab' && <div className="view-tag">{cameraMode === 'passenger' ? riding.passenger + ' · ' + riding[seat] : t[cameraMode]}</div>}
-              {cameraMode === 'overview' && inspection && <div className="view-tag landmark-label" data-testid="landmark">{inspection}</div>}
-              <div className="weather" aria-label={climate.weather}>{underground && cameraMode !== 'overview' ? <Layers3 size={14} /> : <WeatherIcon size={14} />}
-                <span>{underground && cameraMode !== 'overview' ? line.tunnel : climate[weatherStatus.condition]}</span>
+              <div className="weather" aria-label={climate.weather}><WeatherIcon size={14} />
+                <span>{climate[weatherStatus.condition]}</span>
                 <strong data-testid="environment-clock">{formatServiceClock(weatherStatus.localTime, true)}</strong>
               </div>
             </div>
@@ -1074,7 +1062,7 @@ export function App() {
                   {viewRef.current?.passengerCoaches.map(index => <option key={index} value={index}>{riding.coach} {index + 1}</option>)}
                 </select>}
               <button className="glass-button" ref={photoEntry} onClick={togglePhoto} disabled={loading || Boolean(sceneError)} aria-label={photography.title} title={photography.title + ' (P)'}><Camera size={17} /></button>
-              <button className="glass-button" onClick={toggleView} disabled={loading || Boolean(sceneError)} aria-label={t.view} title={t.view + ' (V)'}><ScanEye size={17} /></button>
+              <button className="glass-button" onClick={toggleView} disabled={loading || Boolean(sceneError)} aria-label={t.view} title={t.view + ' (V) · ' + t.look}><ScanEye size={17} /></button>
               <button className="glass-button audio-action" onClick={toggleAudio} aria-label={audio ? t.audioOn : t.audioOff} title={audio ? t.audioOn : t.audioOff}>{audio ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
               {!passenger && <>
                 <button className="glass-button keyboard-help" onClick={() => helpRef.current?.showModal()} aria-label={t.help} aria-haspopup="dialog" title={t.help}><Keyboard size={18} /></button>
@@ -1140,6 +1128,6 @@ export function App() {
     <RouteDialog routeRef={routeRef} open={routeOpen} onClose={() => setRouteOpen(false)} route={route} state={state} locale={locale} startIndex={startIndex} diagram={diagram} canReplay={Boolean(lastAnnouncement)} replay={replay} />
     <CheckpointDialog checkpointRef={checkpointRef} locale={locale} slot={slot} slotFeedback={slotFeedback} ended={ended} saveCheckpoint={saveCheckpoint} resumeCheckpoint={resumeCheckpoint} />
     <HistoryDialog historyRef={historyRef} locale={locale} history={history} />
-    <ControlsDialog helpRef={helpRef} locale={locale} lessonActive={Boolean(lessonStep)} startLesson={() => { menuRef.current?.close(); startLesson() }} />
+    <ControlsDialog gateTolerance={next.gateTolerance} helpRef={helpRef} locale={locale} lessonActive={Boolean(lessonStep)} startLesson={() => { menuRef.current?.close(); startLesson() }} />
   </>
 }

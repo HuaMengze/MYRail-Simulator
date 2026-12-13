@@ -110,6 +110,7 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
       clock, intervention, legInterventions, signalPassed, pendingDeparture, energyKWh,
       signalling: this.signalling.checkpoint(), traffic: this.traffic?.checkpoint() ?? null,
       timetable: this.timetable?.checkpoint() ?? null, scheduledOpposing: this.opposingSchedule ? true : undefined,
+      gateTolerance: this.route.stations[stationIndex].gateTolerance,
       weatherAdhesion: this.railGripSource?.model,
     }
   }
@@ -142,6 +143,14 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
       || (numbers.throttle > 0 && (numbers.brake > 0 || emergency || intervention)) || (signalPassed && !emergency)
       || (!started && (numbers.elapsed !== 0 || numbers.position !== route.stations[startIndex].position || numbers.speed !== 0))) {
       throw new Error('Inconsistent train state')
+    }
+    // Legacy MRT saves could already be boarding anywhere in the former 12 m window.
+    // Align those stationary trains once, preserving the recorded score and timer.
+    if (destination.gateTolerance !== undefined && save.gateTolerance === undefined &&
+      numbers.speed === 0 && started && !missed && !signalPassed &&
+      (doors || completed || numbers.position > destination.position + destination.gateTolerance) &&
+      Math.abs(numbers.position - destination.position) <= stopTolerance) {
+      numbers.position = destination.position
     }
     const expectedScores = route.calls.slice(originCall + 1, currentCall + (doors || completed ? 1 : 0))
     const scores = checkpointList(save.scores, expectedScores.length).map((value, index) => {
@@ -194,7 +203,7 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     const protection = this.intervention ? 'intervening' : speed * 3.6 > permitted + protectionWarning ? 'warning' : 'normal'
     const upcoming = this.route.speedZones.find(zone => zone.from > position && zone.from - position <= lookahead && zone.limit < limit)
     const phase: Phase = this.completed ? 'complete' : this.missed ? 'overrun' : doors ? 'dwelling'
-      : Math.abs(remaining) <= stopTolerance && speed <= stopSpeed ? 'berth'
+      : Math.abs(remaining) <= (this.route.stations[stationIndex].gateTolerance ?? stopTolerance) && speed <= stopSpeed ? 'berth'
       : remaining < 1050 ? 'approach' : this.started ? 'running' : 'ready'
     const adhesion = this.usesAdhesionLimit && railGrip < 1 && !doors && !this.completed && !this.missed
       ? adhesionStatus(this.vehicle, { speed, acceleration, throttle, brake, emergency, intervention: this.intervention,
@@ -265,7 +274,7 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     if (this.completed || this.missed || this.signalPassed) return
     const destination = this.route.stations[this.stationIndex]
     const error = Math.abs(destination.position - this.position)
-    if (error > stopTolerance || this.speed > stopSpeed) return 'doorsLocked'
+    if (error > (destination.gateTolerance ?? stopTolerance) || this.speed > stopSpeed) return 'doorsLocked'
     if (this.brake === 0 && !this.emergency) return 'holdBrake'
     this.scores = [...this.scores, scoreStop(this.stationIndex, error, this.overspeed, this.legInterventions, this.harshTime)]
     this.acceleration = 0
@@ -335,7 +344,8 @@ export class TrainSimulation<Route extends RailRoute = RailRoute> {
     if (v * 3.6 > this.route.speedLimit(this.position) + 2) this.overspeed += dt
     if (v > 1.5 && (acceleration < -0.95 || Math.abs(change / dt) > 0.9)) this.harshTime += dt
     if (signals.aspect === 'danger' && signals.next && this.position > signals.next.position) this.signalPassed = true
-    if (this.signalPassed || this.position > this.route.stations[this.stationIndex].position + stopTolerance) {
+    const stop = this.route.stations[this.stationIndex]
+    if (this.signalPassed || this.position > stop.position + (stop.gateTolerance ?? stopTolerance)) {
       this.emergency = true
       this.throttle = 0
       if (nextSpeed === 0) this.missed = true

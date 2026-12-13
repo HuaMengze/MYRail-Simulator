@@ -1,3 +1,8 @@
+import { RoadTraffic } from './road-traffic'
+import { roadFinish } from './road-finish'
+import type { LandscapeMaterials } from './landscape-materials'
+import { pitchedRoof, residentialDetails } from './residential-details'
+import { bandarHall, bandarLink } from './bandar-interchange'
 import { bangsarLanding, bangsarLink, bangsarRoof, bangsarStation } from './bangsar'
 import { midValley, midValleyStation, mallLink, concourseHeight } from './mid-valley'
 import { CityFacades } from './city-facades'
@@ -15,6 +20,7 @@ import { applyBridgeApproach, measureCrossing, type Crossing, type Height } from
 type Label = (text: string, x: number, y: number, z: number, facing: number, width: number) => void
 
 class MeshBatch {
+  readonly roadRanges:number[]=[]
   private points = new Float32Array(4096)
   private colors = new Float32Array(4096)
   private length = 0
@@ -89,6 +95,7 @@ class MeshBatch {
   }
 }
 
+const residentialPaint = ['#e1cfaa','#b2b8ad','#d4b9a1','#c0cdc6','#e5e0d0','#d4cbb2','#afbec0']
 const wallColors: Record<BuildingStyle, string> = {
   sentral: '#b1ab9c', mall: '#7b8d93', tbs: '#c8c1ae', station: '#9b9f91', metro: '#a2aeb1', 'mrt-terminal': '#b1b5b2',
   bus: '#b8b6a8', parking: '#9d9686', depot: '#a0aaa2', t1: '#bac2bc', tower: '#b6b5ac',
@@ -140,6 +147,20 @@ function ribbonBetween(batch: MeshBatch, a: Point, b: Point, na: Offset, nb: Off
 }
 
 function rising(p: Point, offset: number): Point { return [p[0], p[1] + offset, p[2]] }
+
+function pierBlocksRoad(region:Region, current:Path, [x,,z]:Point) {
+  for(const road of region.nearbyPaths ?? region.paths){
+    const [,kind,layer,width,,v]=road
+    if(road===current || layer<0 || layer>=current[2] || (kind!=='road' && kind!=='street')) continue
+    const margin=width*.5+1.35
+    for(let i=3;i<v.length;i+=3){
+      const dx=v[i]-v[i-3],dz=v[i+1]-v[i-2],px=x-v[i-3],pz=z-v[i-2]
+      const t=T.MathUtils.clamp((dx*px+dz*pz)/(dx*dx+dz*dz||1),0,1)
+      if((px-t*dx)**2+(pz-t*dz)**2<margin**2)return true
+    }
+  }
+  return false
+}
 
 function makeRoadPier(batch: MeshBatch, [x, deck, z]: Point, ground: number) {
   const head = deck - .4
@@ -207,10 +228,11 @@ function buildingLevel(row: Building, height: Height): readonly [number, number]
 function makeBuilding(batch: MeshBatch, city: CityFacades, row: Building, neighbors: readonly Building[], height: Height, label: Label,
   track: (s: number) => { x: number; z: number }, erlScenery: boolean) {
   const [reference, id, style, name, , minHeight, x, z, outline, holes] = row
+  if (erlScenery && bandarHall(batch, id, height, label)) return
   if (erlScenery && id === bangsarRoof) return bangsarStation(batch, height, label)
   if (erlScenery && id === midValleyStation) return midValley(batch, row, height, label)
   const [base, top] = buildingLevel(row, height)
-  const color = new T.Color(wallColors[style]).multiplyScalar(0.85 + (id % 21) / 100)
+  const color = new T.Color(style==='housing' ? residentialPaint[id%residentialPaint.length] : wallColors[style]).multiplyScalar(0.85 + (id % 21) / 100)
   const roof = color.clone().lerp(new T.Color('#728083'), 0.36)
   const accent = accentColors[style] ? new T.Color(accentColors[style]!) : null
   const nearest = track(reference)
@@ -260,6 +282,13 @@ function makeBuilding(batch: MeshBatch, city: CityFacades, row: Building, neighb
         const first = batch.vertexCount
         batch.quad([ax, y0, az], [bx, y1, bz], [bx, top, bz], [ax, top, az], edgeShade)
         if (cityBlock) city.record(first, batch.vertexCount, ax, az, dx, dz, base, top, id, style === 'housing')
+      }
+      // Reserve full fittings for the sample neighbourhood and close, track-facing walls.
+      const sampleArea = erlScenery && reference>8950 && reference<9400
+      const facesLine = (midX-x)*(nearest.x-midX)+(midZ-z)*(nearest.z-midZ)>0
+      if (style==='housing' && ring===outline && grounded && (sampleArea || facesLine)
+        && Math.hypot(midX-nearest.x,midZ-nearest.z)<(sampleArea ? 170 : 55)) {
+        residentialDetails(batch,id,outline,ax,az,bx,bz,base,top)
       }
       const roofSupport = downtown && style === 'roof'
       if ((style === 'platform' || roofSupport) && ring === outline && length > (roofSupport ? 2.4 : 5)) {
@@ -336,6 +365,7 @@ function makeBuilding(batch: MeshBatch, city: CityFacades, row: Building, neighb
     }
   }
   batch.plane(outline, holes, () => top, roof)
+  if (style==='housing' && top-base<14 && !holes.length && grounded) pitchedRoof(batch,outline,top,id)
   if (style === 't1') patternedRoof(batch, outline, top, 38.4, 5.2, new T.Color('#c4c9bf'))
   if (style === 'sentral') patternedRoof(batch, outline, top, 31, 2.8, new T.Color('#9b9690'), true)
   if (style === 'tbs') patternedRoof(batch, outline, top, 34, 3.5, new T.Color('#d1d5cc'), true)
@@ -364,7 +394,7 @@ function makeArea(batch: MeshBatch, waterBatch: MeshBatch, area: Area, height: H
   }, color)
 }
 
-function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: Height, region: Region, clearance: Map<Path, Crossing>, buildingLevels: (row: Building) => readonly [number, number]) {
+function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: Height, region: Region, clearance: Map<Path, Crossing>, buildingLevels: (row: Building) => readonly [number, number], cars?:RoadTraffic) {
   const [, style, layer, width, lanes, source] = row
   const linkKind = bangsarLink(row)
   const vertices = linkKind === 'stairs' ? [-836,775,1157,...source.slice(3)]
@@ -440,6 +470,7 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
   if (gradePath && layer >= 0) smoothRoadGrade(deck, offsetsAlong)
   const link = region.rampLinks?.get(row)
   if (link) applyBridgeApproach(link, row, deck, offsetsAlong, height, clearance)
+  cars?.add(row,deck,offsets,roadLength,height,points)
   for (let i = 1; i < deck.length; i++) {
     if (omit[i - 1] || omit[i]) continue
     const a = deck[i - 1], b = deck[i], na = offsets[i - 1], nb = offsets[i]
@@ -485,7 +516,9 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
     const surfaceColor = railway ? ballastColor : style === 'street' ? softAsphalt : asphalt
     const decked = elevated > 0 || (gradePath && Math.max(a[1] - ground[i - 1], b[1] - ground[i]) > 1.15)
     if (decked) strip(batch, width, 0.61, 0, concrete, -0.005)
+    const first=batch.vertexCount
     strip(batch, decked ? width - 0.10 : width, gradePath && !decked && layer >= 0 ? 1.16 : 0, 0, surfaceColor)
+    if(street) batch.roadRanges.push(first,batch.vertexCount)
     const visibleStart = Math.max(0, paintStart - offsetsAlong[i - 1])
     const visibleEnd = Math.min(length, paintEnd - offsetsAlong[i - 1])
     if (decked && visibleEnd > visibleStart) for (const side of [-1, 1]) {
@@ -495,7 +528,7 @@ function makePath(batch: MeshBatch, waterBatch: MeshBatch, row: Path, height: He
     if (decked && paintedMetres - lastPier >= 39) {
       const p = between(a, b, 0.5)
       const base = height((points[i * 3 - 1] + points[i * 3 + 2]) / 2, p[0], p[2])
-      if ((base.crossing ?? 0) < .98 && Math.min(base.gap, base.opposing?.gap ?? Infinity) > 9 && p[1] - base.ground > 2.4) {
+      if ((base.crossing ?? 0) < .98 && Math.min(base.gap, base.opposing?.gap ?? Infinity) > 9 && p[1] - base.ground > 2.4 && !pierBlocksRoad(region,row,p)) {
         // Embed below the mapped grade so valleys in the triangulated ground do not expose a gap.
         makeRoadPier(batch, p, base.ground)
         lastPier = paintedMetres
@@ -590,8 +623,9 @@ function placeAircraft(batch: MeshBatch, region: Region, height: Height) {
 }
 
 export function makeMappedScenery(group: T.Group, region: Region, height: Height, label: Label,
-  track: (s: number) => { x: number; z: number }, stationClearance?: StationClearance, erlScenery = false, night = { value: 0 }) {
-  const city = new CityFacades()
+  track: (s: number) => { x: number; z: number }, stationClearance?: StationClearance, erlScenery = false, night = { value: 0 }, plaster?: T.Texture, maps?:LandscapeMaterials) {
+  const cars=maps ? new RoadTraffic(stationClearance) : undefined
+  const city = new CityFacades(plaster)
   const buildings = new MeshBatch()
   const groundFeatures = new MeshBatch()
   const waterFeatures = new MeshBatch()
@@ -623,13 +657,17 @@ export function makeMappedScenery(group: T.Group, region: Region, height: Height
   }
   for (const path of region.paths) {
     groundFeatures.clip = waterFeatures.clip = stationClearance?.forMappedSurface(path[5], path[3], 3)
-    makePath(groundFeatures, waterFeatures, path, height, region, clearance, levels)
+    if (erlScenery && bandarLink(groundFeatures, path, height)) continue
+    makePath(groundFeatures, waterFeatures, path, height, region, clearance, levels,cars)
   }
   groundFeatures.clip = undefined
   placeCoaches(groundFeatures, region, height)
   placeAircraft(groundFeatures, region, height)
   if (buildings.add(group, .88, city, night)) group.children.at(-1)!.name = 'Mapped buildings'
   const pavement = groundFeatures.add(group)
+  if (pavement) group.children.at(-1)!.name = 'Mapped infrastructure'
+  if (pavement && maps) roadFinish((group.children.at(-1) as T.Mesh).geometry,pavement,groundFeatures.roadRanges,maps)
   if (pavement) tagWetSurface(pavement, .38, .29)
   waterFeatures.add(group, 0.26)
+  return cars?.attach(group,night)
 }

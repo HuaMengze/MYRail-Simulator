@@ -63,7 +63,8 @@ function sample(path: Path, time: number) {
     else low = middle + 1
   }
   const leg = legs[low]
-  if (time >= leg.arrival) return { distance: leg.to, speed: 0 }
+  if (time >= leg.arrival) return { distance: leg.to, speed: 0,
+    dwell: { elapsed: time - leg.arrival, remaining: leg.departure - time } }
   const moving = time - leg.start, remaining = leg.arrival - time
   const ramp = leg.cruise / leg.acceleration
   if (moving < ramp) return { distance: leg.from + leg.acceleration * moving ** 2 / 2, speed: leg.acceleration * moving }
@@ -104,8 +105,8 @@ export function buildOpposingSchedule(workings: readonly OpposingWorking[], maxS
     for (const { working, path, delay } of scheduled) {
       const running = time - delay
       if (running < path.start || running >= path.end) continue
-      const { distance, speed } = sample(path, running)
-      trains.push({ id: working.id, service: working.service, front: length - distance, speed, direction: -1 })
+      const { distance, speed, dwell } = sample(path, running)
+      trains.push({ id: working.id, service: working.service, front: length - distance, speed, direction: -1, ...(dwell ? {dwell} : {}) })
     }
     return trains
   }

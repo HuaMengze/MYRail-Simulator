@@ -19,7 +19,7 @@ export function finishStation(group: Group, box: BufferGeometry, track: Track, s
   const steel = new Color('#46596b'), frame = new Color('#abb7bd'), ceramic = new Color('#dfdcd1')
   const shadow = new Color('#283943'), glass = new Color('#407082')
   const slat = new Color('#746556')
-  const band = new Color(sentral ? '#722b52' : mrt ? '#ecb430' : airport ? '#953574' : id === 'bandar' ? '#208892' : '#237c86')
+  const band = new Color(sentral ? '#722b52' : mrt ? '#ecb430' : airport ? '#953574' : id === 'bandar' ? '#913353' : '#237c86')
   const parts: Placement[] = [], lamps: Placement[] = []
   const bar = (a: Vector3, b: Vector3, w: number, h: number, color: Color) => {
     const item = segment(a, b, w, h, .008)
@@ -83,7 +83,7 @@ export function finishStation(group: Group, box: BufferGeometry, track: Track, s
         if (bay % 3 === 0 && id !== 'putrajaya') {
           post(mid, support, top - .025, top + .58, .48, steel)
           post(mid, support, top + 1.28, top + 1.6, .396, band)
-          bar(track(mid, support, soffit - .95), track(mid, edge + towards * .84, soffit - .145), .105, .15, frame)
+          if (id !== 'bandar') bar(track(mid, support, soffit - .95), track(mid, edge + towards * .84, soffit - .145), .105, .15, frame)
         }
         // Stainless benches on the rear half, leaving clearance around boards and doors.
         if (bay % 6 === 1 && id !== 'putrajaya') {

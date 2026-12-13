@@ -13,10 +13,14 @@ export function stopHeading(phase: Snapshot['phase'], locale: Locale) {
   return messages[locale].next
 }
 
-export function formatDistance(signedMeters: number, locale: Locale) {
+export function formatDistance(signedMeters: number, locale: Locale, precise = false) {
   const meters = Math.abs(signedMeters)
   const unit = meters >= 1000 ? 'km' : 'm'
   const number = meters >= 1000 ? meters / 1000 : meters
+  if(precise && meters < 10) {
+    const cm = Math.ceil(meters * 100)
+    return (signedMeters < 0 ? '−' : '') + (cm/100).toLocaleString(locale, {minimumFractionDigits:2,maximumFractionDigits:2}) + ' m'
+  }
   const formatted = number.toLocaleString(locale, { maximumFractionDigits: meters >= 1000 ? 2 : 0, minimumFractionDigits: meters >= 1000 ? 2 : 0 })
   return (signedMeters < -0.5 ? '−' : '') + formatted + ' ' + unit
 }

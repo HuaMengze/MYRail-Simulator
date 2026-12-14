@@ -14,6 +14,12 @@ MRT 的 `geography/putrajaya-corridor.json` 由 OpenStreetMap 地图导出生成
 
 MRT 班距和停靠时刻模板来自 data.gov.my 发布的 Rapid KL Rail 静态 GTFS。 [数据文档](https://developer.data.gov.my/realtime-api/gtfs-static)
 
-报站文案是游戏演绎。马来语 MP3 使用 Suarify 的 Kecil TTS Yati v0.5.0 合成，其模型和代码采用 CC BY 4.0。英语使用 Hexgrad 的 Kokoro v1.0 神经合成模型和 Emma 女声，模型采用 Apache 2.0。音频进行了音量调整，加入语言间停顿并编码为 MP3。发布包包含生成后的音频。 [Yati 模型与致谢](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Kokoro 模型与致谢](https://huggingface.co/hexgrad/Kokoro-82M)
+## Beta 7 广播来源
+
+- 布城线车内实录来自 [Kai Xian Wong](https://www.youtube.com/watch?v=5k1JOR72idY)，双向站台提示取自 [Sam Sam 的 PIS](https://pyl-mrt.pages.dev/)。原录音作者要求使用前获许可并署名。
+- 两项机场服务的车内音频取自 [AAR Transit 的 KLIA Transit 实录](https://www.youtube.com/watch?v=U_O6CHkDhh4)。Ekspres 复用车站和换乘片段，欢迎、部分到站和终点提示经拼接。音频经剪辑、滤波、音量调整和 MP3 转码。字幕根据录音整理，未获运营方校订。
+- 上述实录未取得再发布授权，不适用本项目 MIT 许可证。网页构建和单文件构建均包含录音。录音权利归相关权利人所有。
+
+四条机场线站台提示及通用终到站台提示沿用游戏配音。马来语 MP3 使用 Suarify 的 Kecil TTS Yati v0.5.0 合成，其模型和代码采用 CC BY 4.0。英语使用 Hexgrad 的 Kokoro v1.0 神经合成模型和 Emma 女声，模型采用 Apache 2.0。音频进行了音量调整，加入语言间停顿并编码为 MP3。发布包包含生成后的音频。 [Yati 模型与致谢](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Kokoro 模型与致谢](https://huggingface.co/hexgrad/Kokoro-82M)
 
 本目录的 `React.txt`、`React-DOM.txt`、`Three.js.txt` 和 `Lucide.txt` 来自相应发布依赖，保留其许可及版权说明。

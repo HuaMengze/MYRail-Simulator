@@ -14,12 +14,46 @@ MRT 的 `geography/putrajaya-corridor.json` 由 OpenStreetMap 地图导出生成
 
 MRT 班距和停靠时刻模板来自 data.gov.my 发布的 Rapid KL Rail 静态 GTFS。 [数据文档](https://developer.data.gov.my/realtime-api/gtfs-static)
 
-## Beta 7 广播来源
+## Alpha 146 广播来源
 
 - 布城线车内实录来自 [Kai Xian Wong](https://www.youtube.com/watch?v=5k1JOR72idY)，双向站台提示取自 [Sam Sam 的 PIS](https://pyl-mrt.pages.dev/)。原录音作者要求使用前获许可并署名。
 - 两项机场服务的车内音频取自 [AAR Transit 的 KLIA Transit 实录](https://www.youtube.com/watch?v=U_O6CHkDhh4)。Ekspres 复用车站和换乘片段，欢迎、部分到站和终点提示经拼接。音频经剪辑、滤波、音量调整和 MP3 转码。字幕根据录音整理，未获运营方校订。
 - 上述实录未取得再发布授权，不适用本项目 MIT 许可证。网页构建和单文件构建均包含录音。录音权利归相关权利人所有。
 
-四条机场线站台提示及通用终到站台提示沿用游戏配音。马来语 MP3 使用 Suarify 的 Kecil TTS Yati v0.5.0 合成，其模型和代码采用 CC BY 4.0。英语使用 Hexgrad 的 Kokoro v1.0 神经合成模型和 Emma 女声，模型采用 Apache 2.0。音频进行了音量调整，加入语言间停顿并编码为 MP3。发布包包含生成后的音频。 [Yati 模型与致谢](https://huggingface.co/Suarify/kecil-tts-yati-v0.5.0) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Kokoro 模型与致谢](https://huggingface.co/hexgrad/Kokoro-82M)
+四条机场线站台提示合用上述 AAR Transit 录音中的铃声、目的地及 Sam Sam 的 PIS 中的候车提示。通用终到站台提示取自上述布城线实录中的下车提示，使用机场线铃声。以上均为模拟剪辑。
 
 本目录的 `React.txt`、`React-DOM.txt`、`Three.js.txt` 和 `Lucide.txt` 来自相应发布依赖，保留其许可及版权说明。
+
+## LRT Kelana Jaya Line
+
+- 站序、中心线、线路色和对向车班距使用 [马来西亚政府 Rapid Rail GTFS](https://developer.data.gov.my/realtime-api/gtfs-static) 的 KJ 数据。轨道曲线经过平滑和里程重算。地形使用上述 Mapzen Terrarium 高程，沿线建筑、道路、水体采用上述 OpenStreetMap 数据。
+- 37 站下一站语音来自 [RapidKL LRT Kelana Jaya Line Train Announcement](https://www.youtube.com/watch?v=q-jL4tRRFY4)，按铃声剪辑并调整音量。候车、下车及车门方向使用上述布城线通用实录。未取得录音再发布授权。
+- 列车参考 [RailTravel Station 实车照片](https://railtravelstation.com/kelana-jaya-line-bombardier-innovia-metro-300/)，站台参考 [KLCC](https://www.klia2.info/rail/rapidkl-lrt/kelana-jaya-line/klcc/) 和 [Putra Heights](https://www.klia2.info/rail/rapidkl-lrt/kelana-jaya-line/putra-heights/)。Esri World Imagery 仅供站区观察。网页不包含站台照片和卫星图。
+
+## KTM Komuter · Alpha 152
+
+- [KTMB 线路](https://www.ktmb.com.my/komuter-lembah-klang/) 和 [马来西亚 GTFS](https://developer.data.gov.my/realtime-api/gtfs-static) 提供车站、线路色、站间运行及对向车流参考。GTFS 范围为 2026-08-18 至 2026-12-25，非实时服务。
+- © OpenStreetMap contributors，ODbL 1.0。线路关系 [9985624](https://www.openstreetmap.org/relation/9985624)、[9984969](https://www.openstreetmap.org/relation/9984969)，沿线建筑和道路取自马来西亚地区数据。高程使用 AWS Terrain Tiles Terrarium。
+- [RailTravel Station 实景](https://railtravelstation.com/ktm-komuter-klang-valley-sector-2033dn-batu-caves-kl-sentral/) 用于观察 SCS09、黑风洞站及 KL Sentral，未打包照片。
+- 录音剪辑来源为 AAR Transit 的 [黑风洞](https://www.youtube.com/watch?v=P8CmunIBy6A)、[Seputeh 至 Kampung Batu](https://www.youtube.com/watch?v=umA92Plh5JE)、[Bandar Tasik Selatan](https://www.youtube.com/watch?v=ya-E_HnLIBI)、[Kepong](https://www.youtube.com/watch?v=ZnM0xm0l8uE)，[Explore Malaysia 巴生港线](https://www.youtube.com/watch?v=_r5kKl2aZ10) 及 [LYK Rails 芙蓉线](https://www.youtube.com/watch?v=74jHOPMIR5s)。录音不属于原创代码许可范围，未取得公开再发布许可。
+
+## LRT Ampang / Sri Petaling · Alpha 153
+
+- [马来西亚公共交通 GTFS](https://developer.data.gov.my/realtime-api/gtfs-static) Rapid Rail 的 AG、PH 线路、班距和站点。沿线地物 © OpenStreetMap contributors，ODbL 1.0，参考关系 [4466552](https://www.openstreetmap.org/relation/4466552) 和 [3374384](https://www.openstreetmap.org/relation/3374384)。
+- [CRRC 安邦延长线车辆参数](https://www.crrcgc.cc/en/2016-08/02/article_C4CF04D0428A4305856936D1CA4D208C.html) 与 [陈秀连站照片及站台资料](https://www.klia2.info/rail/rapidkl-lrt/ampang-line/chan-sow-lin/) 用作建模参考。
+- 广播剪辑自 JAYSEN LIEW 0501 的 [LRT Ampang/Sri Petaling Lines 2023 Version](https://www.youtube.com/watch?v=ZQRot18MdtA)。SP1 为同一来源内的站名和致谢拼接。录音不属于项目原创代码许可范围，未获得公开再发布授权。
+
+## KL Monorail
+
+MR1–MR10 来自 [AAR Transit](https://www.youtube.com/watch?v=K9YwuA7U6Lw)，MR11 来自 [JAYSEN LIEW 0501](https://www.youtube.com/watch?v=RC14iQCLmws)。未取得再发布许可，后者明确限制重新采样。剪辑区间见开发记录 Alpha 149。线路与班距使用上述 Rapid KL Rail 静态 GTFS。
+
+## MRT Kajang
+
+站点、线色、轨迹和班距来自 [Rapid Rail 静态 GTFS](https://developer.data.gov.my/realtime-api/gtfs-static)，地景来自上述 OSM 数据。[MRT Corp 加影线](https://www.mymrt.com.my/projects/kajang-line/) 提供站数、隧道长度与编组参考。站名广播剪辑自 JAYSEN LIEW 0501 的 [MRT Kajang Line 2026 Version](https://www.youtube.com/watch?v=5YpjvMTLz3M)，作者保留所有权利，未取得再发布授权。
+
+## Skypark Link 与 Shah Alam Line
+
+10 号线主干共用 KTM 地图，支线取自 OpenStreetMap，按 [KTMB 2022 年表第 3 页](https://www.ktmb.com.my/assets/pdf/2022/skyparklink-new-fare-2022.pdf) 模拟 15 班去程、17 班回程。11 号线使用 Rapid Rail GTFS 的 SA 数据。轨迹平滑、坡度、站台结构和车辆性能均有估计。
+
+- [KTMB Skypark Link Train Announcement](https://www.youtube.com/watch?v=Wn_Uzrvg7Kg) 的 51.45–58.75 秒用于 KL Sentral，69.5–83 秒为线路致谢。Subang Jaya 复用 KTM53700。
+- [RailTravel Station 行车实录](https://www.youtube.com/watch?v=Wck8USXRtNU) 用于 SA2 至 SA26 的 19 个停靠点。Bandar Utama 使用上述加影线同名站录音。录音未获得公开再发布授权。

@@ -1,0 +1,1 @@
+import{EmuModel as n}from"./emu-model-ROkbF7v0.js";function u(e,r){const o=()=>new n(r);return{player:new n(r,!0),preceding:{service:e,model:o()},opposing:{service:e,model:o()},createServiceTrain:t=>t===e?o():void 0}}export{u};

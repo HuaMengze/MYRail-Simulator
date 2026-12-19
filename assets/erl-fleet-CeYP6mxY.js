@@ -1,1 +1,0 @@
-import{EmuModel as r}from"./emu-model-ROkbF7v0.js";import"./index-CeREZZ1b.js";import"./BufferGeometryUtils-dBUI0PAl.js";function s(e){const o=e==="transit"?"express":"transit";return{player:new r(e,!0),preceding:{service:e,model:new r(e)},opposing:{service:o,model:new r(o)},createServiceTrain:t=>t==="transit"||t==="express"?new r(t):void 0}}export{s as createErlFleet};

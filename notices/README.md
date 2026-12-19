@@ -55,5 +55,51 @@ MR1–MR10 来自 [AAR Transit](https://www.youtube.com/watch?v=K9YwuA7U6Lw)，M
 
 10 号线主干共用 KTM 地图，支线取自 OpenStreetMap，按 [KTMB 2022 年表第 3 页](https://www.ktmb.com.my/assets/pdf/2022/skyparklink-new-fare-2022.pdf) 模拟 15 班去程、17 班回程。11 号线使用 Rapid Rail GTFS 的 SA 数据。轨迹平滑、坡度、站台结构和车辆性能均有估计。
 
-- [KTMB Skypark Link Train Announcement](https://www.youtube.com/watch?v=Wn_Uzrvg7Kg) 的 51.45–58.75 秒用于 KL Sentral，69.5–83 秒为线路致谢。Subang Jaya 复用 KTM53700。
+- [KTMB Skypark Link Train Announcement](https://www.youtube.com/watch?v=Wn_Uzrvg7Kg) 的 51.45–58.75 秒用于 KL Sentral，69.5–83 秒为线路致谢。Subang Jaya 自 Alpha 174 改用下列实录。
 - [RailTravel Station 行车实录](https://www.youtube.com/watch?v=Wck8USXRtNU) 用于 SA2 至 SA26 的 19 个停靠点。Bandar Utama 使用上述加影线同名站录音。录音未获得公开再发布授权。
+
+## Alpha 172 · 本地音频剪辑
+
+以下片段与既有实录均不属于开源代码许可。尚未取得再发布授权。
+
+- [Kepong Sentral](https://www.youtube.com/watch?v=o08xB2trYDo) 0–9.51 秒。KTM Class 92 [小心脚下](https://www.youtube.com/watch?v=Eij2pl_XAqY) 3.53–9.55 秒。
+- KTM 复用 Taman Wahyu 的报站前缀，拼入 [Tanjung Malim](https://www.youtube.com/watch?v=mgIEujPDzpA)、[Pelabuhan Klang](https://www.youtube.com/watch?v=9587H56-IpA) 和 [ETS 3 的 Pulau Sebang/Tampin](https://www.youtube.com/watch?v=LrdHHtLvPnc) 站名。Sungai Buloh 与 Serdang 来自布城线站名片段。Kajang 2 取加影线与机场线的词段。Terminal Skypark 取 Skypark Link、机场线和原致谢片段。
+- [加影线](https://www.youtube.com/watch?v=5YpjvMTLz3M) 左右提示分别来自 1299–1310 和 1181–1192 秒的马英词段。[莎阿南线](https://www.youtube.com/watch?v=Wck8USXRtNU) 左右提示来自 1065–1075、1828–1839 秒。
+
+## Alpha 173 · 车门与 KTM 站名实录
+
+以下片段取自第三方行车视频，未取得再发布许可。时间为原片秒数。开门时的提示、机械声与车内外环境声可能同时存在。非厂商独立音轨。
+
+| 开门文件 | 原片 | 秒 |
+| --- | --- | --- |
+| class-92.mp3 | [视频](https://www.youtube.com/watch?v=kQqpAyu4zEU) | 7.55–10.83 |
+| amy.mp3 | [视频](https://www.youtube.com/watch?v=XCclLCnmS_c) | 109.67–113.95 |
+| kelana.mp3 | [视频](https://www.youtube.com/watch?v=bo2e6nI06RY) | 316.28–320.8 |
+| desiro.mp3 | [视频](https://www.youtube.com/watch?v=3SvxEBRNzig) | 1043.6–1047.24 |
+| sutra.mp3 | [视频](https://www.youtube.com/watch?v=UiyccMqfhro) | 25.23–28.83 |
+| kajang.mp3 | [视频](https://www.youtube.com/watch?v=5YpjvMTLz3M) | 532.35–535.12 |
+| class-83.mp3 | [视频](https://www.youtube.com/watch?v=rl_S18F4-Lw) | 623.78–625.81 |
+| shah-alam.mp3 | [视频](https://www.youtube.com/watch?v=Wck8USXRtNU) | 1104.39–1107.82 |
+| putrajaya.mp3 | [视频](https://www.youtube.com/watch?v=E8ODpVAVyPI) | 78.13–81.27 |
+
+| 双语下一站 | 原片 | 秒 |
+| --- | --- | --- |
+| Rawang · KTM17800 | [视频](https://www.youtube.com/watch?v=-P-iw3RKqg4) | 580.32–590.04 |
+| Serendah · KTM17300 | [视频](https://www.youtube.com/watch?v=-P-iw3RKqg4) | 784.7–794.98 |
+| Batang Kali · KTM16500 | [视频](https://www.youtube.com/watch?v=-P-iw3RKqg4) | 1021.64–1032 |
+| Rasa · KTM16300 | [视频](https://www.youtube.com/watch?v=-P-iw3RKqg4) | 1125.07–1135.02 |
+| Kuala Kubu Bharu · KTM16100 | [视频](https://www.youtube.com/watch?v=-P-iw3RKqg4) | 1232.19–1243.46 |
+| Senawang · KTM22900 | [视频](https://www.youtube.com/watch?v=X0WOzZOGkp8) | 72.57–82.38 |
+| Sungai Gadut · KTM23100 | [视频](https://www.youtube.com/watch?v=X0WOzZOGkp8) | 387.41–397.22 |
+| Kuang · KTM18100 | [视频](https://www.youtube.com/watch?v=yNydUyjcRDs) | 568.08–577.04 |
+| Labu · KTM22000 | [视频](https://www.youtube.com/watch?v=R9qRo4GNA60) | 43.86–53.46 |
+| Rembau · KTM23900 | [视频](https://www.youtube.com/watch?v=08YIdSfVzgA) | 682.44–692.18 |
+
+## Alpha 174 · 开门前后车内实录核对
+
+以下为抽样查证，未听到常规左右门提示。仅最后一项新增游戏音频，未取得再发布许可。
+
+- 3 号线 [Pandan Jaya 至 Cahaya](https://www.youtube.com/watch?v=xXGnj8Q_z8k&t=103s) 103–123 秒，4 号线 [Awan Besar 至 Sri Petaling](https://www.youtube.com/watch?v=lfxn2cza_Y0&t=138s) 138–162 秒。共线段另查 [Masjid Jamek 至 Chan Sow Lin](https://www.youtube.com/watch?v=XCclLCnmS_c&t=96s) 96–114、339–362 秒。
+- 5 号线 [KLCC 至 Ampang Park](https://www.youtube.com/watch?v=gXLzPaQS3Zo&t=70s) 70–90 秒及 [Taman Melati 至 Sri Rampai](https://www.youtube.com/watch?v=bo2e6nI06RY&t=301s) 301–322 秒。
+- 8 号线 [KL Sentral 至 Titiwangsa](https://www.youtube.com/watch?v=J1wTfBgPV-U&t=259s) 259–284、650–672、753–771 秒。
+- 10 号线 [Skypark Link EMU33，2022 年 7 月 16 日](https://www.youtube.com/watch?v=XvG_E_h_d6k&t=748s) 728–801 秒。next-KS02.mp3 取 751.07–761.68 秒，保留前后提示音及马英站名。该样本来自往 KL Sentral 方向。[反向 EMU30](https://www.youtube.com/watch?v=GYPWD3QoM3w&t=1313s) 1295–1353 秒可听到相同的双语站名及提示音。

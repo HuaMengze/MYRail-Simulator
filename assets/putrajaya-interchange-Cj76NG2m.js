@@ -1,1 +1,0 @@
-import{r as i,p as s,a as c}from"./index-CeREZZ1b.js";function y(o,p){const t=o.serviceId==="mrt-putrajaya",a=o.stations.find(r=>r.id===(t?"mrt-py-35":"putrajaya"));if(!a)return;const n=t?i.airport:s.northbound,e=t?i.city:s.southbound,u=n.stations.find(r=>r.id===(t?"putrajaya":"mrt-py-35"));return{playerStop:a.position,...c(n,e,u.id,p)}}export{y as interchangeService};
